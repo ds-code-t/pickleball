@@ -61,6 +61,30 @@ class AskProgressPointTest {
         assertFalse(after.path("read_at").asText("").isBlank(), after.toString());
     }
 
+    @Test
+    void aStoredQuestionIsListedAndItsAnswerCanBeWaitedOn() throws Exception {
+        String session = run("spine", "session", "new").path("state").path("session").asText();
+        String scope = "--session=" + session;
+        run("ask", "--type=confirm", "--prompt=Proceed?", "--id=confirm", scope);
+        JsonNode recent = run("chat-read", scope).path("recent");
+        assertEquals("ask-confirm", recent.path(0).path("id").asText(), recent.toString());
+        assertEquals("open", recent.path(0).path("state").asText(), recent.toString());
+
+        run("ask-answer", "--id=confirm", "--value=yes", scope);
+        assertEquals("yes", run("answer-wait", "--id=confirm", "--timeout=100", scope).path("value").asText());
+        JsonNode poll = run("ui-poll", scope);
+        assertEquals("confirm", poll.path("id").asText());
+        assertEquals("confirm", poll.path("type").asText());
+        assertEquals("yes", poll.path("value").asText());
+        run("ask", "--type=text", "--prompt=Another question", "--id=next", scope);
+        JsonNode unanswered = run("ui-poll", "--id=next", scope);
+        assertTrue(unanswered.path("value").isMissingNode(), unanswered.toString());
+        assertEquals("yes", run("ui-poll", "--id=confirm", scope).path("value").asText());
+        recent = run("chat-read", scope).path("recent");
+        assertEquals("answered", recent.path(0).path("state").asText(), recent.toString());
+        assertEquals("yes", recent.path(0).path("choice").asText(), recent.toString());
+    }
+
     private JsonNode item(JsonNode envelope, String id) {
         for (JsonNode row : envelope.path("items")) {
             if (id.equals(row.path("id").asText())) return row;

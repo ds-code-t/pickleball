@@ -30,12 +30,12 @@ Tier: human.
 
 # help answer-wait
 Usage: answer-wait --id=<question> [--timeout=<ms>] [--choices=a,b]
-Reads the choice for a question ask or ask-and-wait --async already showed. Same fields as ask-and-wait: id, value, choice, applied. Missing --id exits 2. Timeout exits 1 with error timeout and closes the card. The wait does not hold the command lane.
+Reads the choice for a question opened with ask or ask-and-wait --async. Same fields as ask-and-wait: id, value, choice, applied. Missing --id exits 2. Timeout exits 1 with error timeout and closes the card. The wait does not hold the command lane.
 Tier: control.
 
 # help ask
 Usage: ask --say=<question>|@file [--choices=Yes,No] [--handle=<target>] [--id=<question>] [--sensitive=true] [--min-show=<ms>] [--run-id=<id>] [--type=text|choice|confirm] [--prompt=<question>|@file] [--options=<a,b>]
---min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a text field named pkb-answer and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type writes a card with no live page. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
+--min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a text field named pkb-answer and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
 Tier: control.
 
 # help ask-and-wait

@@ -307,16 +307,18 @@ final class UiBatch {
             chatRows.removeIf(row -> "agent".equals(row.get("source")));
             chatRows.removeIf(UiBatch::overlayEcho);
             List<Map<String, String>> agentEvents = eventRows(chat.exit() == 0 ? chat.body().get("agentEvents") : null);
-            String matched = wantAnswer ? choiceFor(eventRows, wantId) : null;
-            if (matched == null && wantAnswer) {
-                Map<String, String> stored = AnswerRecovery.find(project, runId, 0L, wantId, List.of());
-                if (stored != null && stored.get("value") != null && !stored.get("value").isBlank()) {
-                    matched = stored.get("value");
+            AskCards.Card card = wantAnswer ? AskCards.resolve(project, args.get("session"), wantId) : null;
+            String matched = card != null && !card.value().isBlank() ? card.value() : null;
+            if (matched == null && wantAnswer && card == null) {
+                matched = choiceFor(eventRows, wantId);
+                if (matched == null) {
+                    Map<String, String> stored = AnswerRecovery.find(project, runId, 0L, wantId, List.of());
+                    if (stored != null) matched = stored.get("value");
                 }
             }
             boolean due = System.nanoTime() >= deadline;
             boolean ready = wantAnswer
-                    ? matched != null || due
+                    ? matched != null || (card != null && card.answered()) || due
                     : !eventRows.isEmpty() || !chatRows.isEmpty() || !agentEvents.isEmpty() || due;
             if (ready) {
                 UiState.sync(project, runId, args);
@@ -331,7 +333,14 @@ final class UiBatch {
                     body.put("choice", matched);
                     body.put("applied", true);
                 }
-                attachAnswer(project, args, body);
+                if (wantAnswer) {
+                    if (card != null && card.answered()) {
+                        body.putIfAbsent("id", card.id());
+                        body.putIfAbsent("type", card.type());
+                    }
+                } else {
+                    attachAnswer(project, args, body);
+                }
                 body.put("next", events.body().get("next"));
                 List<?> raw = chat.exit() == 0 && chat.body().get("messages") instanceof List<?> list ? list : List.of();
                 if (!raw.isEmpty() && raw.get(raw.size() - 1) instanceof Map<?, ?> last && last.get("id") != null) {

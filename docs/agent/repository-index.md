@@ -132,6 +132,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-field-report-regression.md`
 - `docs/maintainer/3.0.0-field-report-status.md`
 - `docs/maintainer/3.0.0-hcr-fixes/batch-client.md`
+- `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/scoreboard.md`
 - `docs/maintainer/3.0.0-java-dom-design.md`
 - `docs/maintainer/3.0.0-linked-tracking-design.md`

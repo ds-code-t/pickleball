@@ -948,6 +948,8 @@ final class PageSurfaces {
             row.remove("value");
             row.put("filled", "true");
         }
+        row.remove("cardSession");
+        row.remove("cardToken");
         row.put("at", AgentStore.now());
         row.put("codes", List.of("agent_injected", "overlay"));
         row.put("sentence", OVERLAY_SENTENCE);
@@ -956,6 +958,14 @@ final class PageSurfaces {
         row.putIfAbsent("sessionId", session);
         Path file = AgentStore.root(project, runId).resolve("overlay-events.jsonl");
         if (duplicateEvent(file, row)) return;
+        if ("answer".equals(event.get("type")) && event.containsKey("cardToken")) {
+            try {
+                AskCards.answer(project, event.get("cardSession"), event.get("id"), event.get("cardToken"),
+                        event.get("value"), "true".equals(event.get("filled")));
+            } catch (IllegalArgumentException ignored) {
+                // An unrelated or invalid answer remains visible as an input event.
+            }
+        }
         AgentStore.appendCapped(file, AgentStore.JSON.writeValueAsString(row));
         CompositeLog.info("overlay", "input type=" + event.getOrDefault("type", ""));
         ChatLog.send(project, runId, "overlay", "system", "", "overlay input " + event.getOrDefault("type", "") + " " + event.getOrDefault("id", ""));
@@ -1199,7 +1209,7 @@ final class PageSurfaces {
         return box;
     }
 
-    private static void drainLiveInputs(Path project, String runId) throws IOException {
+    static void drainLiveInputs(Path project, String runId) throws IOException {
         flushPushed(project, runId);
         for (Managed managed : MANAGED) {
             if (!(managed.driver instanceof JavascriptExecutor)) continue;

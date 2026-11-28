@@ -23,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * One controller for observe, launch, windows, chat, highlight, overlay, HTML,
@@ -34,7 +33,6 @@ public final class AgentControl {
     }
 
     /** Each ask without {@code --id} gets the next id. {@code q1} is not reused. */
-    private static final AtomicInteger ASK_SEQ = new AtomicInteger();
 
     private AgentControl() {
     }
@@ -260,7 +258,7 @@ public final class AgentControl {
                 case "guide-back" -> guideMove(project, runId, values, -1);
                 case "guide-done" -> guideDone(project, runId, values);
                 case "ask" -> ask(project, runId, values);
-                case "ask-answer" -> askAnswer(project, runId, values);
+                case "ask-answer" -> askAnswer(project, values);
                 case "ask-and-wait" -> askAndWait(project, runId, values);
                 case "answer-wait" -> answerWait(project, runId, values);
                 case "wait-any" -> waitAny(project, runId, values);
@@ -958,13 +956,10 @@ public final class AgentControl {
         }
         if (say.isBlank()) return fail(2, "ask requires --say=<question>");
         Map<String, Object> spec = new LinkedHashMap<>();
-        spec.put("id", present(args.get("id")) ? args.get("id").trim() : "q" + ASK_SEQ.incrementAndGet());
         spec.put("say", say);
-        if (present(args.get("choices"))) {
-            List<String> choices = choiceList(args.get("choices"));
-            if (choices.size() > 6) return fail(2, "ask --choices holds at most 6 answers");
-            if (!choices.isEmpty()) spec.put("choices", choices);
-        }
+        List<String> choices = choiceList(args.get("choices"));
+        if (choices.size() > 6) return fail(2, "ask --choices holds at most 6 answers");
+        if (!choices.isEmpty()) spec.put("choices", choices);
         if (!PageSurfaces.hasLivePage()) return fail(1, "ask needs a live browser page; run launch first");
         if (present(args.get("handle"))) spec.put("t", expandHandle(args.get("handle")));
         if ("true".equalsIgnoreCase(String.valueOf(args.get("sensitive")))) spec.put("sensitive", true);
@@ -975,20 +970,13 @@ public final class AgentControl {
                 return fail(2, "ask --min-show is milliseconds");
             }
         }
-        String reply = PageSurfaces.runtimeCall("ask", spec, true);
-        if (reply == null || "null".equals(reply)) return fail(1, "ask did not show on the page");
-        List<String> shownChoices = spec.get("choices") instanceof List<?> listed
-                ? listed.stream().map(String::valueOf).toList()
-                : List.of();
-        AskCards.open(
-                project,
-                args.get("session"),
-                String.valueOf(spec.get("id")),
-                shownChoices.isEmpty() ? "text" : "choice",
-                String.valueOf(spec.get("say")),
-                shownChoices
-        );
-        PAGE_CARDS.put(String.valueOf(spec.get("id")), new PageCard(runId, args.get("session"), List.copyOf(shownChoices)));
+        AskCards.Card card = AskCards.open(project, args.get("session"), args.get("id"),
+                choices.isEmpty() ? "text" : "choice", say, choices, runId, Boolean.TRUE.equals(spec.get("sensitive")));
+        String reply = showCard(project, card, spec);
+        if (reply == null || "null".equals(reply)) {
+            AskCards.mark(project, card, "closed", false);
+            return fail(1, "ask did not show on the page");
+        }
         CompositeLog.info("ui", "ask " + reply);
         Map<String, Object> body = ok("Question shown on the page; the answer arrives as an answer event in overlay-poll.");
         body.put("op", "ask");
@@ -996,81 +984,65 @@ public final class AgentControl {
         return new Result(0, body);
     }
 
-    /** Stores the listed choice. A value outside {@code --options} is exit 2. */
-    private static Result askAnswer(Path project, String runId, Map<String, String> args) throws Exception {
-        String session = present(args.get("session")) ? args.get("session") : runId;
-        String id = args.get("id");
-        if (present(id)) {
-            Result page = answerPageCard(project, id.trim(), args.get("value"));
-            if (page != null) return page;
-        }
-        AskCards.answer(project, session, id, args.get("value"));
-        Map<String, Object> card = AskCards.answered(project, session);
-        Map<String, Object> body = ok("Answer stored. ui-poll returns type and value.");
-        body.put("op", "ask-answer");
-        if (card != null) {
-            body.put("id", card.get("id"));
-            body.put("type", card.get("type"));
-            body.put("value", card.get("value"));
-            body.put("session", card.get("session"));
-        }
-        return new Result(0, body);
+    private static String showCard(Path project, AskCards.Card card, Map<String, Object> spec) throws Exception {
+        spec.put("id", card.id());
+        spec.put("cardToken", card.token());
+        spec.put("cardSession", card.session());
+        String reply = PageSurfaces.runtimeCall("ask", spec, true);
+        if (reply != null && !"null".equals(reply)) AskCards.mark(project, card, "open", true);
+        return reply;
     }
 
-    /**
-     * HCR-9: a page card ({@code ask --say}) is answered like a click on it. The answer row goes to the run's
-     * overlay events, where {@code ask-and-wait}, {@code answer-wait} and {@code ui-poll} read answers, and the
-     * card closes on the page. Null when no page card with this id is known, so the stored-card error stays.
-     */
-    private static Result answerPageCard(Path project, String id, String value) throws Exception {
-        String useValue = value == null ? "" : value.trim();
-        PageCard shown = PAGE_CARDS.get(id);
-        if (shown == null) return null;
-        String runId = shown.runId();
-        if (!shown.choices().isEmpty() && !shown.choices().contains(useValue) && !useValue.isBlank()) {
-            return fail(2, "error: option is not listed\nfix: use one of " + String.join(", ", shown.choices()));
+    /** Stores the answer once and projects it onto the page and the overlay event stream. */
+    private static Result askAnswer(Path project, Map<String, String> args) throws Exception {
+        String session = args.get("session");
+        String id = args.get("id");
+        AskCards.Card card = AskCards.resolve(project, session, id);
+        if (card == null) return fail(2, "error: no ask card " + id + "\nfix: ask --type=choice --id=" + id);
+        boolean page = card.shown() && card.open();
+        card = AskCards.answer(project, card.session(), card.id(), card.token(), args.get("value"), false);
+        if (card == null) return fail(2, "error: ask card changed\nfix: read the current card and retry");
+        if (present(card.run())) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", "answer");
+            row.put("id", card.id());
+            if (card.sensitive()) {
+                row.put("filled", true);
+            } else {
+                row.put("choice", card.value());
+                row.put("value", card.value());
+            }
+            row.put("by", "agent");
+            row.put("source", "ask-answer");
+            row.put("at", AgentStore.now());
+            AgentStore.appendCapped(AgentStore.root(project, card.run()).resolve("overlay-events.jsonl"),
+                    AgentStore.JSON.writeValueAsString(row));
         }
-        if (useValue.isBlank()) return fail(2, "error: missing answer\nfix: ask-answer --id=" + id + " --value=<one of the card's choices>");
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("type", "answer");
-        row.put("id", id);
-        row.put("choice", useValue);
-        row.put("value", useValue);
-        row.put("by", "agent");
-        row.put("source", "ask-answer");
-        row.put("at", AgentStore.now());
-        AgentStore.appendCapped(AgentStore.root(project, runId).resolve("overlay-events.jsonl"), AgentStore.JSON.writeValueAsString(row));
         tools.dscode.common.agentfast.PushWake.signal();
         boolean closed = false;
-        if (PageSurfaces.hasLivePage()) {
+        if (page && PageSurfaces.hasLivePage()) {
             try {
-                PageSurfaces.runtimeCall("askClose", id, false);
-                closed = true;
+                String reply = PageSurfaces.runtimeCall("askFinish",
+                        Map.of("id", card.id(), "token", card.token(), "reason", "answered"), false);
+                closed = "true".equals(reply);
             } catch (RuntimeException failure) {
                 CompositeLog.info("ui", "ask-answer close skipped " + failure.getMessage());
             }
         }
-        PAGE_CARDS.remove(id);
-        try {
-            AskCards.answer(project, shown.session(), id, useValue);
-        } catch (IllegalArgumentException | IOException ignored) {
-            // The stored copy is a convenience for ui-poll; the answer event above is the answer.
+        if (!page || !present(id)) {
+            Map<String, Object> body = ok("Answer stored. ui-poll returns type and value.");
+            body.put("op", "ask-answer");
+            for (String key : List.of("id", "type", "value", "session")) body.put(key, card.reply().get(key));
+            return new Result(0, body);
         }
         Map<String, Object> body = ok("Page card answered.");
         body.put("op", "ask-answer");
-        body.put("id", id);
+        body.put("id", card.id());
         body.put("type", "page");
-        body.put("value", useValue);
+        body.put("value", card.reply().get("value"));
         body.put("closed", closed);
         return new Result(0, body);
     }
-
-    /** A page card ({@code ask --say}) this process showed: the asking run id, its session, and its choices. */
-    record PageCard(String runId, String session, List<String> choices) {
-    }
-
-    /** Page cards by card id, so any run id may answer the card the asker is waiting on. */
-    static final Map<String, PageCard> PAGE_CARDS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** A card with no live page. {@code choice} answers must be one of {@code --options}. */
     private static Result typedAsk(Path project, String runId, Map<String, String> args) throws Exception {
@@ -1090,26 +1062,24 @@ public final class AgentControl {
         if ("choice".equals(type) && options.isEmpty()) return fail(2, "ask --type=choice requires --options");
         if ("confirm".equals(type) && options.isEmpty()) options = List.of("yes", "no");
         String id = present(args.get("id")) ? args.get("id").trim() : "";
-        Map<String, Object> card = AskCards.open(project, args.get("session"), id, type, prompt, options);
+        boolean sensitive = "true".equalsIgnoreCase(args.get("sensitive"));
+        AskCards.Card card = AskCards.open(project, args.get("session"), id, type, prompt, options, runId, sensitive);
         Map<String, Object> body = ok("Question card stored. ui-poll returns type and value after the answer.");
         body.put("op", "ask");
-        body.put("session", card.get("session"));
-        body.putAll(card);
+        body.putAll(card.reply());
         // HCR-9: with a live page the typed card is shown too (choice and confirm as buttons, text as a field).
         boolean shown = false;
         if (PageSurfaces.hasLivePage()) {
-            String cardId = String.valueOf(card.get("id"));
             Map<String, Object> spec = new LinkedHashMap<>();
-            spec.put("id", cardId);
             spec.put("say", prompt);
             if (!"text".equals(type)) spec.put("choices", options);
+            if (sensitive) spec.put("sensitive", true);
             try {
-                String reply = PageSurfaces.runtimeCall("ask", spec, true);
+                String reply = showCard(project, card, spec);
                 shown = reply != null && !"null".equals(reply);
             } catch (RuntimeException failure) {
                 CompositeLog.info("ui", "typed ask not shown " + failure.getMessage());
             }
-            if (shown) PAGE_CARDS.put(cardId, new PageCard(runId, args.get("session"), "text".equals(type) ? List.of() : List.copyOf(options)));
         }
         body.put("shown", shown);
         return new Result(0, body);
@@ -1128,7 +1098,6 @@ public final class AgentControl {
             tools.dscode.control.protocol.AgentFastLog.log(project, "wait", "async id=" + id);
             return new Result(0, body);
         }
-        int before = inputCount(project, runId);
         long started = System.currentTimeMillis();
         Result shown = ask(project, runId, args);
         if (shown.exit() != 0) return shown;
@@ -1138,12 +1107,12 @@ public final class AgentControl {
         try {
             timeout = timeoutMillis(args, 3000L);
         } catch (NumberFormatException failure) {
-            PageSurfaces.runtimeCall("askClose", id, false);
+            finishCard(project, args.get("session"), id, "closed");
             return fail(2, "timeout is milliseconds");
         }
-        String value = pollAnswer(project, runId, before, started, id, choices, timeout);
+        String value = pollAnswer(project, runId, args.get("session"), started, id, choices, timeout);
         if (value == null) {
-            PageSurfaces.runtimeCall("askTimeout", id, false);
+            finishCard(project, args.get("session"), id, "timed-out");
             Result failed = fail(1, "timeout");
             failed.body().put("op", "ask-and-wait");
             failed.body().put("id", id);
@@ -1167,12 +1136,11 @@ public final class AgentControl {
         } catch (NumberFormatException failure) {
             return fail(2, "timeout is milliseconds");
         }
-        int before = inputCount(project, runId);
         long started = System.currentTimeMillis();
         tools.dscode.control.protocol.AgentFastLog.log(project, "wait", "answer-wait id=" + id);
-        String value = pollAnswer(project, runId, before, started, id, choices, timeout);
+        String value = pollAnswer(project, runId, args.get("session"), started, id, choices, timeout);
         if (value == null) {
-            PageSurfaces.runtimeCall("askTimeout", id, false);
+            finishCard(project, args.get("session"), id, "timed-out");
             Result failed = fail(1, "timeout");
             failed.body().put("op", "answer-wait");
             failed.body().put("id", id);
@@ -1387,11 +1355,22 @@ public final class AgentControl {
         return new Result(0, body);
     }
 
+    private static void finishCard(Path project, String session, String id, String state) throws Exception {
+        AskCards.Card card = AskCards.resolve(project, session, id);
+        if (card == null) return;
+        AskCards.mark(project, card, state, card.shown());
+        if (card.shown()) {
+            PageSurfaces.runtimeCall("askFinish",
+                    Map.of("id", id, "token", card.token(), "reason", "timed-out".equals(state) ? "timeout" : "closed"),
+                    false);
+        }
+    }
+
     /** The clicked label, or null when the deadline passes with no answer for this id. */
     private static String pollAnswer(
             Path project,
             String runId,
-            int before,
+            String session,
             long started,
             String id,
             List<String> choices,
@@ -1401,20 +1380,20 @@ public final class AgentControl {
         while (true) {
             long wakeSeen = tools.dscode.common.agentfast.PushWake.generation();
             try {
-                for (Map<String, Object> event : PageSurfaces.pollInput(project, runId, before)) {
-                    String picked = acceptedChoice(event, id, choices);
-                    if (picked != null) return picked;
-                }
-            } catch (RuntimeException | java.io.IOException failure) {
+                PageSurfaces.drainLiveInputs(project, runId);
+            } catch (RuntimeException | IOException failure) {
                 CompositeLog.info("ui", "ask poll skipped " + failure.getMessage());
             }
-            Map<String, String> stored = AnswerRecovery.find(project, runId, started, id, choices);
-            if (stored != null && !stored.getOrDefault("value", "").isBlank()) return stored.get("value");
-            if (System.nanoTime() >= deadline) {
-                stored = AnswerRecovery.find(project, runId, started, id, choices);
-                if (stored != null && !stored.getOrDefault("value", "").isBlank()) return stored.get("value");
-                return null;
+            AskCards.Card card = AskCards.resolve(project, session, id);
+            if (card != null) {
+                String value = card.value();
+                if (!value.isBlank() && (choices.size() < 2 || choices.contains(value))) return value;
+            } else {
+                // Runs recorded before the unified card store may only have an answer event.
+                Map<String, String> recovered = AnswerRecovery.find(project, runId, started, id, choices);
+                if (recovered != null && !recovered.getOrDefault("value", "").isBlank()) return recovered.get("value");
             }
+            if (System.nanoTime() >= deadline) return null;
             tools.dscode.common.agentfast.PushWake.await(wakeSeen, 50, deadline);
         }
     }
@@ -1602,20 +1581,17 @@ public final class AgentControl {
         body.put("count", messages.size());
         body.put("messages", messages);
         body.put("markedRead", mark ? marked.size() : 0);
-        body.put("recent", recentCards());
+        body.put("recent", recentCards(project, runId, args.get("session")));
         return new Result(0, body);
     }
 
-    /** The page's card trail: the last few question cards and their state (open, answered, closed, timed-out). */
-    static List<Object> recentCards() {
+    public static List<Object> recentCards(Path project, String runId, String session) {
         try {
-            String reply = PageSurfaces.runtimeCall("cardTrailRead", null, false);
-            if (reply == null || "null".equals(reply)) return List.of();
-            Object parsed = AgentStore.JSON.readValue(reply, Object.class);
-            return parsed instanceof List<?> list ? new ArrayList<>(list) : List.of();
-        } catch (Exception failure) {
-            return List.of();
+            PageSurfaces.drainLiveInputs(project, runId);
+        } catch (IOException | RuntimeException failure) {
+            CompositeLog.info("ui", "card input poll skipped " + failure.getMessage());
         }
+        return AskCards.recent(project, session);
     }
 
     private static Result chatPoll(Path project, String runId, Map<String, String> args, String agentId) throws Exception {
@@ -2372,8 +2348,7 @@ public final class AgentControl {
     }
 
     /**
-     * A click, read, or ack from the page sets {@code read_at}. An answer event stores the card.
-     * A choice that is not on the card stays on the event and does not fail the poll.
+     * A click, read, or ack from the page sets {@code read_at}.
      */
     private static void acceptOverlayInput(
             Path project,
@@ -2391,15 +2366,6 @@ public final class AgentControl {
             String type = String.valueOf(event.get("type"));
             if ("click".equals(type) || "read".equals(type) || "ack".equals(type)) {
                 OverlayReceipts.ack(project, session, String.valueOf(id));
-            } else if ("answer".equals(type)) {
-                Object choice = event.get("choice");
-                if (choice == null) choice = event.get("value");
-                if (choice == null || String.valueOf(choice).isBlank()) continue;
-                try {
-                    AskCards.answer(project, session, String.valueOf(id), String.valueOf(choice));
-                } catch (IllegalArgumentException ignored) {
-                    // Missing card, or a choice outside --options.
-                }
             }
         }
     }

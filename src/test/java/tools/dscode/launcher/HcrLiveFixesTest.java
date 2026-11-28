@@ -158,6 +158,7 @@ class HcrLiveFixesTest {
     void askAnswerAnswersAPageCardAndTypedAsksRender() throws Exception {
         start();
         assertEquals(0, agent("ask", "--say=Proceed?", "--choices=Yes,No", "--id=q1").code);
+        assertEquals(0, helper("session-mode", "--human=off").code);
         Capture answered = helper("ask-answer", "--id=q1", "--value=Yes");
         assertEquals(0, answered.code, answered.err + answered.out);
         Capture waited = agent("answer-wait", "--id=q1", "--timeout=5000", "--choices=Yes,No");
@@ -166,6 +167,44 @@ class HcrLiveFixesTest {
         Capture typed = agent("ask", "--type=confirm", "--prompt=Sure?", "--id=c1");
         assertEquals(0, typed.code, typed.err + typed.out);
         assertTrue(typed.out.contains("\"shown\":true"), typed.out);
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void pageAndTypedQuestionsShareAnswerAndListingState() throws Exception {
+        start();
+        reply(agent("ask", "--say=Continue?", "--choices=Yes,No", "--id=page"));
+        reply(agent("ask", "--type=confirm", "--prompt=Ship?", "--options=[\"Ship, now\"]", "--id=typed"));
+        JsonNode open = reply(agent("chat-read")).path("recent");
+        assertEquals("open", card(open, "page").path("state").asText());
+        assertEquals("open", card(open, "typed").path("state").asText());
+
+        reply(helper("session-mode", "--human=off"));
+        JsonNode answered = reply(helper("ask-answer", "--id=page", "--value=Yes"));
+        assertEquals("page", answered.path("type").asText(), answered.toString());
+        assertTrue(answered.path("closed").asBoolean(), answered.toString());
+        assertEquals("Yes", reply(agent("answer-wait", "--id=page", "--timeout=500")).path("value").asText());
+        reply(helper("session-mode", "--human=on"));
+        reply(helper("act", "--target=browser:auto", "--kind=click", "--query=Ship, now"));
+        JsonNode poll = reply(agent("ui-poll", "--id=typed", "--wait=2"));
+        assertEquals("confirm", poll.path("type").asText(), poll.toString());
+        assertEquals("Ship, now", poll.path("value").asText(), poll.toString());
+        JsonNode recent = reply(agent("chat-read")).path("recent");
+        assertEquals("Yes", card(recent, "page").path("choice").asText());
+        assertEquals("Ship, now", card(recent, "typed").path("choice").asText());
+        assertEquals(recent, reply(agent("snap", "--target=browser:auto")).path("recent"));
+    }
+
+    private static JsonNode reply(Capture capture) throws Exception {
+        assertEquals(0, capture.code, capture.err + capture.out);
+        return JSON.readTree(jsonLine(capture.out));
+    }
+
+    private static JsonNode card(JsonNode recent, String id) {
+        for (JsonNode row : recent) {
+            if (("ask-" + id).equals(row.path("id").asText())) return row;
+        }
+        throw new AssertionError("Missing card " + id + " in " + recent);
     }
 
     private Path start() throws Exception {

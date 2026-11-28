@@ -1705,7 +1705,7 @@ public final class TargetVerb {
                 body.putAll(sinceDiff);
                 rows = changedRows(rows, sinceDiff);
             }
-            List<Object> recent = CollabRows.trail(root);
+            List<Object> recent = tools.dscode.common.agentcontrol.AgentControl.recentCards(project, runId, args.get("session"));
             if (!recent.isEmpty()) body.put("recent", recent);
             if (!panelState.isBlank()) body.put("panel", panelState);
             body.put("mode", mode);

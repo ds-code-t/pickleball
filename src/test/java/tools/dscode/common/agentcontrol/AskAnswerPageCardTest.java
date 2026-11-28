@@ -1,6 +1,5 @@
 package tools.dscode.common.agentcontrol;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,14 +15,15 @@ class AskAnswerPageCardTest {
     @TempDir
     Path project;
 
-    @AfterEach
-    void clear() {
-        AgentControl.PAGE_CARDS.clear();
+    private void shown(String id) throws Exception {
+        AskCards.Card card = AskCards.open(project, null, id, "choice", "Proceed?",
+                List.of("Yes", "No"), "asker", false);
+        AskCards.mark(project, card, "open", true);
     }
 
     @Test
-    void anotherRunIdAnswersThePageCardTheAskerWaitsOn() {
-        AgentControl.PAGE_CARDS.put("q9", new AgentControl.PageCard("asker", null, List.of("Yes", "No")));
+    void anotherRunIdAnswersThePageCardTheAskerWaitsOn() throws Exception {
+        shown("q9");
         AgentControl.Result answered = AgentControl.execute(project, "helper", "ask-answer",
                 Map.of("id", "q9", "value", "Yes"), List.of(), "helper");
         assertEquals(0, answered.exit(), String.valueOf(answered.body()));
@@ -37,8 +37,8 @@ class AskAnswerPageCardTest {
     }
 
     @Test
-    void anUnlistedOptionIsRefusedAndAnUnknownIdKeepsTheStoredCardError() {
-        AgentControl.PAGE_CARDS.put("q8", new AgentControl.PageCard("asker", null, List.of("Yes", "No")));
+    void anUnlistedOptionIsRefusedAndAnUnknownIdKeepsTheStoredCardError() throws Exception {
+        shown("q8");
         AgentControl.Result refused = AgentControl.execute(project, "asker", "ask-answer",
                 Map.of("id", "q8", "value", "Maybe"), List.of(), "agent-1");
         assertEquals(2, refused.exit());

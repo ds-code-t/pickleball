@@ -166,7 +166,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-06 (M-HV-02 Collaboration fields in the human view (A→H))** — Covers: `ElementRecord`, snap `--include`, redaction, `data-pkb-*` attributes.
 - Steps (A): `pkb form-fill --fields=pw=secret1|email=a2@example.com`, `pkb highlight --query=Go --preset=yellow`, `pkb ask --say=Pick-one --choices=Alpha,Beta --id=q-hv`, and `pkb chat-send --text=hello-hv`.
 - Assert (H): `pkb snap --include=values,highlights,cards,chat` shows `value=redacted` on Password, `value=a2@example.com`, `highlight=yellow` on Go, `card=q-hv "Pick-one" open` on the Alpha and Beta rows, and a `message` row `msg=<id> agent <status>` for `hello-hv`. `--include=values` alone drops the other keys.
-- Cleanup (A): `pkb unhighlight`, and H closes the card by clicking Alpha (`pkb act --kind=click --query=Alpha`). `ask-answer` only answers stored cards (`ask --type=...`), not page cards.
+- Cleanup (A): `pkb unhighlight`, and H closes the card by clicking Alpha (`pkb act --kind=click --query=Alpha`). The agent can also answer either form with `ask-answer`.
 
 **HCR-07 (M-HV-03 Aria view and aria refs (H))** — Covers: `aria-snap`, `act --aria-ref`, Playwright on the start session.
 - Steps (H): `pkb aria-snap --mode=ai`, then `pkb act --aria-ref=<eN of Go> --kind=click`.
@@ -209,7 +209,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: the first wait exits 1 with `timeout`, and H sees the card `timed-out` or gone. The second wait returns `Yes`.
 
 **HCR-16 (M-CA-03 Text, confirm, and sensitive cards (A→H))** — Covers: `ask --type=text|confirm`, `--sensitive=true`, `ui-poll --id`.
-- Steps: A runs `pkb ask --say=Your-code --id=q-text --sensitive=true` (a page card with no `--choices` shows the field `pkb-answer` and a Send button; `ask --type=...` writes a stored card that never renders, so it is not used here). H types `1234` in the field (`pkb act --kind=type --query=pkb-answer --value=1234`) and clicks Send (`pkb act --kind=click --query=Send`). A runs `pkb ui-poll --id=q-text --wait=30`. Repeat with `pkb ask --say=Proceed --choices=Yes,No --id=q-conf`, and H clicks Yes. Card controls carry no `purpose`, so do not search with `--purpose=card-option`.
+- Steps: A runs `pkb ask --type=text --prompt=Your-code --id=q-text --sensitive=true` (the page shows the field `pkb-answer` and a Send button). H types `1234` in the field (`pkb act --kind=type --query=pkb-answer --value=1234`) and clicks Send (`pkb act --kind=click --query=Send`). A runs `pkb ui-poll --id=q-text --wait=30`. Repeat with `pkb ask --type=confirm --prompt=Proceed --options=Yes,No --id=q-conf`, and H clicks Yes. The field and choice buttons support `--purpose=card-input` and `--purpose=card-option`.
 - Assert: A gets an answer event for each card. The sensitive value is not in `overlay-poll` or `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. resolved: a text card has a field named `pkb-answer` and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The event is `type=answer`.
 
 **HCR-17 (M-CA-04 wait-any watch (A→H))** — Covers: `wait-any --watch=<short id>:click`.
@@ -217,8 +217,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: `fired=watch`. Clicking another control does not fire it.
 
 **HCR-18 (M-CA-05 Agent answers a card (A, H check))** — Covers: `ask-answer`.
-- Steps: A runs `pkb ask --type=choice --prompt=Agent-answers --options=One,Two --id=q-aa` (a stored card), then `pkb ask-answer --id=q-aa --value=Two`. `ask-answer` does not see page cards from `ask --say`.
-- Assert: `pkb ui-poll --id=q-aa` returns `type=answer value=Two`. A stored card has no live page, so there is no H snap assertion.
+- Steps: A runs `pkb ask --say=Agent-answers --choices=One,Two --id=q-aa`, then `pkb ask-answer --id=q-aa --value=Two`. Repeat with `--type=choice --prompt=Agent-answers --options=One,Two`.
+- Assert: `pkb ui-poll --id=q-aa` returns `type=choice value=Two`, and `answer-wait --id=q-aa` returns `Two`. H sees the card close and `snap` and `chat-read` list `ask-q-aa` as answered.
 
 **HCR-19 (M-CA-06 Quoted value chip (A→H))** — Covers: `.pkb-value` chip rendering.
 - Steps: A writes `C:\pkb-manual\say.txt` containing `Enter "abc" in Email`, then `pkb ask --say=@C:\pkb-manual\say.txt --id=q-chip`. resolved: `ask --say=@file` and `ask --prompt=@file` read that file. A path is relative to the project, or absolute. A missing file is `error:` and `fix:` and does not ask for a live page.

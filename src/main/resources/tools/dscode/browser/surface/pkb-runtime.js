@@ -1688,10 +1688,8 @@
       }
       push(value);
     }
-    if (Array.isArray(raw)) {
-      if (raw.length === 1) fromString(raw[0]);
-      else raw.forEach(push);
-    } else fromString(raw);
+    if (Array.isArray(raw)) raw.forEach(push);
+    else fromString(raw);
     return out;
   }
 
@@ -1718,16 +1716,16 @@
       metaPurpose = 'callout';
       var picked = String(value == null ? '' : value);
       var note = el('div', 'pkb-confirm');
-      note.appendChild(document.createTextNode('Answer sent: ' + picked));
+      note.appendChild(document.createTextNode(spec.sensitive ? 'Answer sent' : 'Answer sent: ' + picked));
       node.appendChild(note);
       if (btn) setFeedback(btn, 'sending');
-      var ev = {type: 'answer', id: id, choice: picked, value: picked};
+      var ev = {type: 'answer', id: id, choice: picked, value: picked,
+        cardToken: spec.cardToken, cardSession: spec.cardSession};
       if (spec.sensitive) { delete ev.value; delete ev.choice; ev.filled = true; }
       var bound = pushEvent(ev);
       if (btn) setFeedback(btn, bound ? 'delivered' : 'sending');
       node.setAttribute('data-pkb-card-state', 'answered');
-      cardTrail(id, spec.say, 'answered', spec.sensitive ? '' : picked);
-      setTimeout(function () { askClose(id, 'answered'); }, ANSWER_CONFIRM_MS);
+      setTimeout(function () { if (asks.get(id)?.node === node) askClose(id, 'answered'); }, ANSWER_CONFIRM_MS);
     }
     if (choices.length) {
       choices.forEach(function (choice, i) {
@@ -1746,6 +1744,7 @@
       field = el('input');
       field.type = spec.sensitive ? 'password' : 'text';
       field.name = 'pkb-answer';
+      tagMeta(field, 'card-input');
       field.setAttribute('aria-label', String(spec.say || 'Answer'));
       if (spec.placeholder) field.placeholder = String(spec.placeholder);
       node.appendChild(field);
@@ -1761,35 +1760,13 @@
     node.setAttribute('data-pkb-card-title', String(spec.say || '').slice(0, 80));
     node.setAttribute('data-pkb-card-state', 'open');
     tagMeta(node, 'callout card');
-    cardTrail(id, spec.say, 'open', '');
     isolateKeys(node);
     root.appendChild(node);
-    asks.set(id, {id: id, node: node, t: spec.t, anchor: spec.t ? findTarget(spec.t) : null, scrollers: [],
+    asks.set(id, {id: id, node: node, token: spec.cardToken, t: spec.t, anchor: spec.t ? findTarget(spec.t) : null, scrollers: [],
       shownAt: Date.now(), minShow: Math.max(0, +spec.minShow || 0)});
     update();
     if (field) { try { field.focus({preventScroll: true}); } catch (ignored) { /* focus refused */ } }
     return {id: id, choices: choices.length};
-  }
-
-  // The last few cards stay readable after they close: one JSON attribute on <html>, from any world.
-  function cardTrail(id, title, state, choice) {
-    try {
-      var root = document.documentElement;
-      var trail = JSON.parse(root.getAttribute('data-pkb-card-trail') || '[]');
-      if (!Array.isArray(trail)) trail = [];
-      var key = 'ask-' + id;
-      var row = null;
-      trail.forEach(function (r) { if (r && r.id === key) row = r; });
-      if (!row) { row = {id: key, title: String(title || '').slice(0, 80), at: Date.now()}; trail.push(row); }
-      if (row.state === 'answered' && state === 'closed') return;
-      // A re-ask under the same id is a new card: its title is current and the old choice is gone.
-      if (state === 'open') { if (title) row.title = String(title).slice(0, 80); delete row.choice; row.at = Date.now(); }
-      row.state = state;
-      if (choice) row.choice = String(choice).slice(0, 80);
-      row.changed = Date.now();
-      if (trail.length > 8) trail = trail.slice(-8);
-      root.setAttribute('data-pkb-card-trail', JSON.stringify(trail));
-    } catch (ignored) { /* attribute refused */ }
   }
 
   function askClose(id, reason) {
@@ -1804,7 +1781,6 @@
       }
       return true;
     }
-    cardTrail(String(id), a.node.getAttribute('data-pkb-card-title'), reason === 'timeout' ? 'timed-out' : (reason || 'closed'), '');
     a.node.remove();
     asks.delete(String(id));
     if (idle() && layer && layer.isConnected) layer.remove();
@@ -3717,8 +3693,9 @@
     ask: ask,
     askClose: askClose,
     askTimeout: function (id) { return askClose(id, 'timeout'); },
-    cardTrailRead: function () {
-      try { return JSON.parse(document.documentElement.getAttribute('data-pkb-card-trail') || '[]'); } catch (bad) { return []; }
+    askFinish: function (spec) {
+      var card = asks.get(String(spec.id));
+      return !!card && card.token === spec.token && askClose(spec.id, spec.reason);
     },
     snapshot: snapshot,
     restoreWhenReady: restoreWhenReady,
