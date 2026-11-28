@@ -250,6 +250,17 @@ class HcrLiveFixesTest {
         return start(PAGE);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void evalFailureReportsTheJavaScriptException() throws Exception {
+        start();
+        Capture failed = agent("eval", "--expr=throw new Error('eval probe')", "--compact");
+        JsonNode reply = JSON.readTree(jsonLine(failed.out));
+        assertEquals(1, failed.code, failed.err + failed.out);
+        assertEquals("eval failed: Error: eval probe", reply.path("err").path("msg").asText());
+        assertEquals("", failed.err);
+    }
+
     private Path start(String html) throws Exception {
         assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Path page = temp.resolve("hcr.html");

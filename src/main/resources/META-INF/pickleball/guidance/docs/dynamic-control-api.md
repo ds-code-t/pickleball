@@ -74,7 +74,7 @@ A click waits only for a loading mask that covers the target. The mask is in the
 
 ## Agent reply envelope
 
-Every agent call returns one object. Older fields stay (`error`, `lines`, `ref`, `elapsedMs`, `ok`). The envelope fields are always present:
+Every agent call returns one object. Older fields stay (`error`, `lines`, `ref`, `elapsedMs`, `ok`). The default envelope includes the following fields:
 
 | Field | Meaning |
 |------|---------|
@@ -93,7 +93,11 @@ Every agent call returns one object. Older fields stay (`error`, `lines`, `ref`,
 | `code` | Additive stable code on a failure whose text matches: `E_NOT_FOUND`, `E_AMBIGUOUS`, `E_STALE_REF`, `E_TIER`, `E_UNSUPPORTED_TARGET`, `E_NOT_APPLIED_UNVERIFIED`, or `E_BUDGET`. An existing `E_*` value is kept. A timeout and any other text omit `code`. |
 | `retryable` | `true` for `E_NOT_FOUND`, `E_STALE_REF`, `E_NOT_APPLIED_UNVERIFIED`, and `E_BUDGET`. `false` for the other codes. Omitted when `code` is omitted. |
 
-`store --json` and domengine JSON are this same envelope. The previous JSON object is the one `items` entry. `command`, `count`, `total`, and `rows` are not copied onto the envelope. Callers read `items`. `find`, `snap --format=json`, `act`, and `desktop query` put an element record on the hit: `handle`, `identity` (`chain` array), `role`, `name`, `tag`, `bounds` (`x`, `y`, `width`, `height`), `backendNodeId`, and `frame`. A row that already has `ref`, `visible`, `enabled`, `interactive`, `via`, or a collaboration key (`value`, `checked`, `purpose`, `badge`, `highlight`, `guide`, `card`, `msg`), or `shadow` and `shadow_path`, keeps that key, including `visible=false`. A missing key is not invented. Other backend fields sit under `extra` and are omitted unless `--fields` names them. The Workbench store and tracking views read that one `items` entry before they label rows.
+Use `--compact` on CLI agent replies such as `find`, `snap`, and `eval` to omit `recent`, `cursors`, `state`, `timing`, `elapsedMs`, and `doc_version` when it duplicates `docVersion`. The reply retains `items`, the `next` continuation token, `ms`, and the exit status. When a verb returns a failure envelope, compact output reports the message and recovery hint in `err` and suppresses the stderr error and usage echo. Use `--format=lines` for the line rendering. Explicit help is available through `help <verb>`.
+
+A failed browser `eval` includes the first line of the JavaScript exception. An explicit `downloads --dir=<path>` is relative to the caller's working directory, with the calling run's project download folder used by default. Explicit paths for `domengine desktop launch --exe=<path>` resolve from the caller's directory. A bare name falls back to PATH when no local file matches.
+
+`store --json` and domengine JSON are this same default envelope. The previous JSON object is the one `items` entry. `command`, `count`, `total`, and `rows` are not copied onto the envelope. Callers read `items`. `find`, `snap --format=json`, `act`, and `desktop query` put an element record on the hit: `handle`, `identity` (`chain` array), `role`, `name`, `tag`, `bounds` (`x`, `y`, `width`, `height`), `backendNodeId`, and `frame`. A row that already has `ref`, `visible`, `enabled`, `interactive`, `via`, or a collaboration key (`value`, `checked`, `purpose`, `badge`, `highlight`, `guide`, `card`, `msg`), or `shadow` and `shadow_path`, keeps that key, including `visible=false`. A missing key is not invented. Other backend fields sit under `extra` and are omitted unless `--fields` names them. The Workbench store and tracking views read that one `items` entry before they label rows.
 
 `--format=lines` prints that same envelope as lines (`v=1 ok=...`, one `state` line, then each item as a readable line, not a raw JSON object, then `next` and `trunc`). `--format=json` returns object items. The default stays JSON of the line strings for snap. A lines view is smaller than the JSON object. A token of letters, digits, and `_./:@+-` is bare. Anything else, including a newline or a non-ASCII character, is a JSON string (`\n`, `\uXXXX`).
 

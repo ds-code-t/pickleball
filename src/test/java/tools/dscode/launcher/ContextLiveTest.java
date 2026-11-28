@@ -276,7 +276,10 @@ class ContextLiveTest {
         Path p = project("downloads");
         ok(p, "browser-events", "--start");
         go(p, "/");
-        JsonNode set = ok(p, "downloads", "--dir=dl");
+        Path downloadDir = p.toAbsolutePath().resolve("dl");
+        Path callerRelative = Path.of("").toAbsolutePath().relativize(downloadDir);
+        JsonNode set = ok(p, "downloads", "--dir=" + callerRelative);
+        assertEquals(downloadDir, Path.of(set.path("dir").asText()));
         assertEquals("cdp", set.path("via").asText(), set.toString());
         ok(p, "pw", "locator", "click", "--selector=#dl");
         JsonNode waited = ok(p, "downloads", "--wait", "--timeout=10000");

@@ -79,12 +79,16 @@ class BatchClientTest {
     void launcherReadsFileAndContinuesAfterMalformedRow() throws Exception {
         withController(() -> {
             Path file = project.resolve("batch with spaces.ndjson");
-            Files.writeString(file, "\n{}\n[\"controller-ping\"]\n");
+            Files.writeString(file, "\n{}\n[\"ref\",\"--id=s9.h99\",\"--compact\"]\n[\"controller-ping\"]\n");
             Process batch = launch(LAUNCHER, "batch", "--file=" + file);
             try (var replies = batch.inputReader(StandardCharsets.UTF_8)) {
                 JsonNode error = JSON.readTree(replies.readLine());
                 assertEquals("batch", error.path("op").asText());
                 assertFalse(error.path("ok").asBoolean());
+                JsonNode compact = JSON.readTree(replies.readLine());
+                assertEquals("ref", compact.path("op").asText());
+                assertEquals("unknown ref", compact.path("err").path("msg").asText());
+                assertFalse(compact.has("state"));
                 assertTrue(JSON.readTree(replies.readLine()).path("ok").asBoolean());
                 assertNull(replies.readLine());
                 assertEquals(2, batch.waitFor());

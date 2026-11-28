@@ -136,6 +136,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`
 - `docs/maintainer/3.0.0-hcr-fixes/placements-in-h-views.md`
+- `docs/maintainer/3.0.0-hcr-fixes/reply-noise.md`
 - `docs/maintainer/3.0.0-hcr-fixes/scoreboard.md`
 - `docs/maintainer/3.0.0-hcr-fixes/short-id-scope.md`
 - `docs/maintainer/3.0.0-hcr-fixes/unanchored-cards.md`
@@ -1428,6 +1429,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/Release218RecommendationsTest.java`
 - `src/test/java/tools/dscode/launcher/RendererShownRunTest.java`
 - `src/test/java/tools/dscode/launcher/RendererStoreSessionTest.java`
+- `src/test/java/tools/dscode/launcher/ReplyNoiseTest.java`
 - `src/test/java/tools/dscode/launcher/RetestFixesLiveTest.java`
 - `src/test/java/tools/dscode/launcher/RouteLiveTest.java`
 - `src/test/java/tools/dscode/launcher/ScreencastLiveTest.java`

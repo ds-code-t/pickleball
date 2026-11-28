@@ -406,9 +406,11 @@ final class ContextCommands {
             }
             throw new IllegalStateException("error: no download finished in time\nfix: downloads --list, or raise --timeout");
         }
-        String rel = f.getOrDefault("dir", ".pickleball/runs/" + callerRun(f, host.run()) + "/downloads");
-        Path dir = host.project().resolve(rel).normalize();
-        if (!dir.startsWith(host.project().normalize())) throw new IllegalArgumentException("error: --dir must stay inside the project\nfix: downloads --dir=downloads");
+        Path requested = Path.of(f.getOrDefault("dir", ".pickleball/runs/" + callerRun(f, host.run()) + "/downloads"));
+        Path dir = host.project().resolve(requested).normalize();
+        if (!requested.isAbsolute() && !dir.startsWith(host.project().normalize())) {
+            throw new IllegalArgumentException("error: invalid relative download directory\nfix: pass an absolute --dir");
+        }
         Files.createDirectories(dir);
         d.dir = dir;
         d.deny = f.containsKey("deny");

@@ -2609,6 +2609,8 @@ public final class WorkbenchAgentCommands {
             PrintStream out,
             PrintStream err
     ) {
+        String compactFlag = flag(parsed, "--compact");
+        boolean compact = compactFlag != null && (compactFlag.isBlank() || Boolean.parseBoolean(compactFlag));
         Map<String, String> args = new LinkedHashMap<>();
         copyFlag(args, parsed, "template");
         copyFlag(args, parsed, "type");
@@ -2855,8 +2857,9 @@ public final class WorkbenchAgentCommands {
                     body.put("recovered", true);
                     long totalMs = Math.max(0L, (System.nanoTime() - forwardStarted) / 1_000_000L);
                     try {
-                        out.println(QuietWarnings.dropNoise(tools.dscode.common.agentfast.AgentEnvelope.ensure(
-                                JSON.writeValueAsString(body), command, totalMs, parsed.project(), boundRunId(parsed))));
+                        String printed = tools.dscode.common.agentfast.AgentEnvelope.ensure(
+                                JSON.writeValueAsString(body), command, totalMs, parsed.project(), boundRunId(parsed));
+                        printAgentReply(out, printed, compact ? args.get("format") : null, compact);
                     } catch (java.io.IOException failure) {
                         err.println(failure.getMessage());
                         return 1;
@@ -2874,9 +2877,8 @@ public final class WorkbenchAgentCommands {
                     parsed.project(),
                     boundRunId(parsed)
             );
-            if ("lines".equals(args.get("format"))) printed = tools.dscode.common.agentfast.AgentEnvelope.renderLines(printed);
-            out.println(QuietWarnings.dropNoise(printed));
-            if (posted.exit() != 0) {
+            printAgentReply(out, printed, args.get("format"), compact);
+            if (posted.exit() != 0 && !compact) {
                 String error = "agent command failed";
                 try {
                     var node = JSON.readTree(posted.bodyJson());
@@ -2889,14 +2891,15 @@ public final class WorkbenchAgentCommands {
             return posted.exit();
         }
         if (failFastWithoutBrowser(command, args)) {
-            err.print(WorkbenchCliHelp.structured("no live browser", "run start --url= --browser="));
-            out.println(QuietWarnings.dropNoise(tools.dscode.common.agentfast.AgentEnvelope.ensure(
+            if (!compact) err.print(WorkbenchCliHelp.structured("no live browser", "run start --url= --browser="));
+            String printed = tools.dscode.common.agentfast.AgentEnvelope.ensure(
                     "{\"ok\":false,\"error\":\"no live browser\",\"op\":\"" + command + "\"}",
                     command,
                     0,
                     parsed.project(),
                     boundRunId(parsed)
-            )));
+            );
+            printAgentReply(out, printed, compact ? args.get("format") : null, compact);
             return 1;
         }
         AgentControl.Result result = AgentControl.execute(
@@ -2915,17 +2918,22 @@ public final class WorkbenchAgentCommands {
                     parsed.project(),
                     boundRunId(parsed)
             );
-            if ("lines".equals(args.get("format"))) printed = tools.dscode.common.agentfast.AgentEnvelope.renderLines(printed);
-            out.println(QuietWarnings.dropNoise(printed));
+            printAgentReply(out, printed, args.get("format"), compact);
         } catch (java.io.IOException failure) {
             err.println(failure.getMessage());
             return 1;
         }
-        if (result.exit() != 0) {
+        if (result.exit() != 0 && !compact) {
             Object error = result.body().get("error");
             err.print(failureLine(error == null ? "agent command failed" : String.valueOf(error), command));
         }
         return result.exit();
+    }
+
+    private static void printAgentReply(PrintStream out, String reply, String format, boolean compact) {
+        if (compact) reply = tools.dscode.common.agentfast.AgentEnvelope.compact(reply);
+        if ("lines".equals(format)) reply = tools.dscode.common.agentfast.AgentEnvelope.renderLines(reply);
+        out.println(QuietWarnings.dropNoise(reply));
     }
 
     private static List<String> splitChoiceList(String raw) {

@@ -2460,7 +2460,7 @@ public final class TargetVerb {
                         ? pkbContext(page.session.connection())
                         : pkbContext(page.session.connection(), session, runId);
                 if (context <= 0) {
-                    Outcome failed = fail("eval", "eval failed");
+                    Outcome failed = fail("eval", "eval failed: pkb execution context is unavailable");
                     stamp(failed.body(), page.session.connection(), null);
                     if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
                     return failed;
@@ -2471,7 +2471,12 @@ public final class TargetVerb {
                     ? page.session.connection().call("Runtime.evaluate", params, Duration.ofSeconds(10))
                     : page.session.connection().call("Runtime.evaluate", params, session, Duration.ofSeconds(10));
             if (value.has("exceptionDetails")) {
-                Outcome failed = fail("eval", "eval failed");
+                JsonNode details = value.path("exceptionDetails");
+                String description = details.path("exception").path("description").asText("");
+                String message = description.lines().findFirst().orElse("");
+                if (message.isBlank()) message = details.path("exception").path("value").asText("");
+                if (message.isBlank()) message = details.path("text").asText("JavaScript exception");
+                Outcome failed = fail("eval", "eval failed: " + message);
                 stamp(failed.body(), page.session.connection(), null);
                 if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
                 return failed;
