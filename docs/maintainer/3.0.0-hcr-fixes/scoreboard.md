@@ -61,3 +61,26 @@ These were "owner decision" items in the HCR run; Dan approved all four on 2026-
 | 21 | H views of placements, CDP highlight rows and tab badges are view and exposure design. |
 | (a) remaining slowdowns (first call after idle, `start` 23 s) | The idle report has one sample and the browser start lacks stage timing. See [batch client design](batch-client.md). |
 | Noise (triple errors, `recent`/`cursors` on every reply, `--compact`, `--limit` newest, `--fields` format, `eval failed` text, `main.db` size, relative `--dir`/`--exe`) | Cross-cutting reply-shape changes. |
+
+## Codex round (2026-11-28, branch `3.0.0-codex-fixes`)
+
+Implemented by the Codex CLI on Dan's Windows PC, one fresh run per item; each run wrote a design note in this folder, a failing-first test, ran targeted Windows tests and the three validators. Merged into the spine after log audit and diff review (no guardrail violations).
+
+| Item | Status | Commits | Design note |
+|---|---|---|---|
+| (a) Slowdowns: `pkb batch` one-JVM client | Partly fixed (batch client; first-call idle and 23 s `start` left) | `e3ffb045a`, `ea7e356dc` | `batch-client.md` |
+| (b) 9 rest: one card store | Fixed | `4afcd11f2`, `1a5b564d7` | `one-card-store.md` |
+| (c) 13 rest: shared short ids, unknown id errors | Fixed | `1d562005d`, `fc08aea62` | `short-id-scope.md` |
+| (d) 14 rest: per-run event streams and spills (`--shared` for the combined view) | Fixed | `5c51e6745`, `37fc581d6` | `per-run-streams.md` |
+| (e) 22 rest: unanchored cards keep clear of controls | Fixed | `81ce05e9d`, `1d756a573` | `unanchored-cards.md` |
+| (f) 26 rest: covered controls `visible=false` + `coveredBy` in snap/find/explain | Fixed | `1c01c6b52`, `9d401a51a` | `covered-visibility.md` |
+| (g) 21: placements in H views | In progress (Codex usage limit; resumes after the reset) | | |
+| (h) Reply noise | Not started | | |
+
+Windows targeted tests for the Codex round (PowerShell, from the repo root):
+
+```
+.\gradlew.bat "-Ppkb.test.forks=1" :test --tests BatchClientTest --tests VerbCatalogTest --tests WorkbenchCliCoverageGateTest --tests GuidanceCommandGoldenTest --tests ControllerReliabilityTest --tests AskAnswerPageCardTest --tests AskProgressPointTest --tests OverlayReceiptAskTest --tests PersonFeedbackTest --tests RetestFixesLiveTest --tests ShortIdScopeWarningTest --tests ShortIdPlacementTest --tests AgentDataFoundationTest --tests LeanReplyTest --tests ConsumerFixesP4CliTest --tests FieldReportRegressionTest --tests PerfReportHostRunTest --tests CallerRunTest --tests SurfaceAssetsTest --tests ActHonestyTest --tests ConsumerFixesP3ViewTest --tests FormatViewTest --tests CompactSnapshotTest :testLive --tests LiveStopVerbTest --tests AgentControllerTest --tests AskIdTest --tests CollabFixesLiveTest --tests HcrLiveFixesTest --tests TwoActorRecipeLiveTest --tests ConsumerFixesP4WaitTest --tests PerfLiveTest --tests BrowserEventsLiveTest --tests DomPushLiveTest --tests OverlayRuntimeLiveTest --tests SnapBudgetTest
+```
+
+Manual headed checks named by the items: HCR-16 and HCR-18 (b), HCR-17 and HCR-24 (c), HCR-44 and HCR-65 (d), HCR-25 (e), HCR-05 (f).
