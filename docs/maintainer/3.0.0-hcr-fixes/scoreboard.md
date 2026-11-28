@@ -59,7 +59,7 @@ These were "owner decision" items in the HCR run; Dan approved all four on 2026-
 
 | Item | Reason |
 |---|---|
-| (a) remaining slowdowns (first call after idle, `start` 23 s) | The idle report has one sample and the browser start lacks stage timing. See [batch client design](batch-client.md). |
+| (a) remaining slowdowns (first call after idle, `start` 23 s) | Partly fixed in `<timing-commit>`. Added client, controller and browser startup timings. Windows headed and headless Chrome fixture starts took 2.6–2.9 s with the existing navigation. The 23 s start and 19.6 s idle spike remain open on the HCR consumer application. Targeted tests covered idle timing, the controller, existing timing fields and live start/stop. See [measurements](start-idle-timing.md). |
 | (h) Noise | Partly fixed in `6d72375e1` and `1f5726108`. The earlier compact, eval and caller-relative download fixes still apply. The follow-up selects the newest matching rows with an explicit read limit, keeps projection in the original format, rejects unknown projection keys, and stops unchanged hydration writes from growing the Store change log. `BrowserEventsLiveTest`, `FormatViewTest`, `ReplyNoiseTest`, and `ChangesCliTest`. Windows targeted checks passed (53 Gradle tests and four focused Maven runs). No headed check. Remaining: measure the 135 MB HCR Store and decide how to reclaim its existing data. See [measurements](reply-noise-rest.md). |
 
 ## Codex round (2026-11-28, branch `3.0.0-codex-fixes`)
@@ -68,7 +68,7 @@ Implemented by the Codex CLI on Dan's Windows PC, one fresh run per item; each r
 
 | Item | Status | Commits | Design note |
 |---|---|---|---|
-| (a) Slowdowns: `pkb batch` one-JVM client | Partly fixed (batch client; first-call idle and 23 s `start` left) | `e3ffb045a`, `ea7e356dc` | `batch-client.md` |
+| (a) Slowdowns: `pkb batch` and start/idle timing (item j) | Partly fixed. Batch client and stage timings shipped. The HCR outliers still need a consumer reproduction. | `e3ffb045a`, `ea7e356dc`, `<timing-commit>` | `batch-client.md`, `start-idle-timing.md` |
 | (b) 9 rest: one card store | Fixed | `4afcd11f2`, `1a5b564d7` | `one-card-store.md` |
 | (c) 13 rest: shared short ids, unknown id errors | Fixed | `1d562005d`, `fc08aea62` | `short-id-scope.md` |
 | (d) 14 rest: per-run event streams and spills (`--shared` for the combined view) | Fixed | `5c51e6745`, `37fc581d6` | `per-run-streams.md` |

@@ -20,7 +20,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * One long-lived JVM per project. It owns agent verbs for that project so
@@ -51,13 +53,15 @@ public final class AgentController {
         Files.createDirectories(project.resolve(".pickleball"));
         STOP.set(false);
         STOP_AFTER.set(false);
+        AtomicLong lastReply = new AtomicLong(System.nanoTime());
         try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
             write(project, server.getLocalPort());
             while (!STOP.get()) {
                 Socket socket = server.accept();
+                long accepted = System.nanoTime();
                 Thread worker = new Thread(() -> {
                     try (Socket ignored = socket) {
-                        serveOne(project, socket);
+                        serveOne(project, socket, accepted, lastReply);
                     } catch (Exception failure) {
                         if (!STOP.get()) System.err.println("controller request failed: " + failure.getMessage());
                     }
@@ -70,7 +74,8 @@ public final class AgentController {
         }
     }
 
-    private static void serveOne(Path project, Socket socket) throws Exception {
+    private static void serveOne(Path project, Socket socket, long accepted, AtomicLong lastReply)
+            throws Exception {
         socket.setSoTimeout(120_000);
         BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         PrintWriter writer = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
@@ -98,10 +103,10 @@ public final class AgentController {
             stopper.start();
             return;
         }
+        long started = System.nanoTime();
         if ("ping".equals(op)) {
-            long started = System.nanoTime();
             String body = tools.dscode.common.agentfast.AgentEnvelope.ping(project, "ping", started);
-            writer.println(reply(0, body.endsWith("\n") ? body : body + "\n", ""));
+            timedReply(writer, 0, body.endsWith("\n") ? body : body + "\n", "", accepted, started, lastReply);
             afterReply(writer);
             return;
         }
@@ -123,11 +128,12 @@ public final class AgentController {
             );
         } catch (RuntimeException failure) {
             String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-            writer.println(reply(1, "", "error: " + message + "\n"));
+            timedReply(writer, 1, "", "error: " + message + "\n", accepted, started, lastReply);
             afterReply(writer);
             return;
         }
-        writer.println(reply(exit, outBytes.toString(StandardCharsets.UTF_8), errBytes.toString(StandardCharsets.UTF_8)));
+        timedReply(writer, exit, outBytes.toString(StandardCharsets.UTF_8), errBytes.toString(StandardCharsets.UTF_8),
+                accepted, started, lastReply);
         afterReply(writer);
     }
 
@@ -155,11 +161,26 @@ public final class AgentController {
     }
 
     private static String reply(int exit, String out, String err) throws Exception {
+        return JSON.writeValueAsString(replyFields(exit, out, err));
+    }
+
+    private static void timedReply(PrintWriter writer, int exit, String out, String err,
+                                   long accepted, long started, AtomicLong lastReply) throws Exception {
+        long finished = System.nanoTime();
+        long previous = lastReply.getAndUpdate(last -> Math.max(last, finished));
+        ObjectNode node = replyFields(exit, out, err);
+        node.put("controllerIdleMs", TimeUnit.NANOSECONDS.toMillis(Math.max(0, accepted - previous)));
+        node.put("controllerDispatchMs", TimeUnit.NANOSECONDS.toMillis(started - accepted));
+        node.put("controllerVerbMs", TimeUnit.NANOSECONDS.toMillis(finished - started));
+        writer.println(JSON.writeValueAsString(node));
+    }
+
+    private static ObjectNode replyFields(int exit, String out, String err) {
         ObjectNode node = JSON.createObjectNode();
         node.put("exit", exit);
         node.put("out", out == null ? "" : out);
         node.put("err", err == null ? "" : err);
-        return JSON.writeValueAsString(node);
+        return node;
     }
 
     private static void write(Path project, int port) throws Exception {

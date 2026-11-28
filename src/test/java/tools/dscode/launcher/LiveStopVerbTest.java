@@ -89,6 +89,15 @@ class LiveStopVerbTest {
         Files.writeString(page, "<!doctype html><title>stop</title><button>Go</button>");
         Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
         assertEquals(0, started.code(), started.out() + started.err());
+        assertTrue(started.out().contains("navigated=true"), started.out());
+        Path logs = project.resolve(".pickleball/logs");
+        String hostLog = Files.readString(logs.resolve("live-browser.log"));
+        for (String stage : new String[]{"hostPrepareMs", "browserLaunchMs", "firstPageMs",
+                "preloadAndNavigateMs", "controlEngineJoinMs", "surfaceReadyMs"}) {
+            assertTrue(java.util.regex.Pattern.compile(stage + "=\\d+").matcher(hostLog).find(), hostLog);
+        }
+        String cliLog = Files.readString(logs.resolve("consumer-cli.log"));
+        assertTrue(cliLog.contains("hostHealthWaitMs="), cliLog);
         Capture stopped = agent("live-stop");
         assertEquals(0, stopped.code(), stopped.out() + stopped.err());
         assertTrue(stopped.out().contains("stopped=true"), stopped.out() + stopped.err());

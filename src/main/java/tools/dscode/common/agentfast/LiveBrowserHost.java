@@ -17,6 +17,7 @@ import org.openqa.selenium.WebDriver;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -146,10 +148,16 @@ public final class LiveBrowserHost {
             System.err.flush();
             Path profile = project.resolve(".pickleball").resolve("live-browser").resolve(id).resolve("profile");
             Files.createDirectories(profile);
+            System.err.println("start-timing session=" + id + " hostPrepareMs="
+                    + ManagementFactory.getRuntimeMXBean().getUptime());
+            long launchStarted = System.nanoTime();
             BrowserSession session = BrowserSession.launch(
                     id, "about:blank", headed, true, profile, List.of(), extra,
                     binary == null || binary.isBlank() ? null : binary
             );
+            long firstPageStarted = System.nanoTime();
+            System.err.println("start-timing session=" + id + " browserLaunchMs="
+                    + TimeUnit.NANOSECONDS.toMillis(firstPageStarted - launchStarted));
             CHROME.set(session);
             armSurface(session);
             boolean navigated = true;
@@ -169,7 +177,11 @@ public final class LiveBrowserHost {
                     navError = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
                 }
             }
+            long attachStarted = System.nanoTime();
             boolean pageAttached = attachPage(session);
+            System.err.println("start-timing session=" + id + " firstPageMs="
+                    + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - firstPageStarted)
+                    + " preloadAndNavigateMs=" + TimeUnit.NANOSECONDS.toMillis(attachStarted - firstPageStarted));
             long pid = ProcessHandle.current().pid();
             String base = "http://127.0.0.1:" + port;
             LiveHostFile.write(project, new LiveHostFile.Host(
@@ -277,8 +289,13 @@ public final class LiveBrowserHost {
             } finally {
                 AgentDriverHooks.host(false);
             }
+            long joinStarted = System.nanoTime();
             CompositeRuntime.joinBrowser(session.cdp);
+            long surfaceStarted = System.nanoTime();
             installSurfaceNow(session);
+            System.err.println("start-timing session=" + SESSION_ID + " controlEngineJoinMs="
+                    + TimeUnit.NANOSECONDS.toMillis(surfaceStarted - joinStarted)
+                    + " surfaceReadyMs=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - surfaceStarted));
             session.connection().addEventListener(event -> {
                 if (!"Page.loadEventFired".equals(event.path("method").asText(""))) return;
                 Thread replay = new Thread(() -> {

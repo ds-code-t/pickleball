@@ -105,6 +105,32 @@ A failed browser `eval` includes the first line of the JavaScript exception. An 
 
 `controller-start` starts one JVM for the project. The handle is `.pickleball/agent-controller.json` (`pid`, `port`, `token`). Later CLI verbs send one JSON request to that process and read one reply. A standalone invocation still starts a client JVM. `controller-stop` asks that process to exit and deletes the handle. `controller-status` prints `running=true` or `running=false`. `controller-ping` returns the envelope without running a verb. A verb with no controller runs in-process and does not wait. The classpath is `classpath.cache` or the launching program's classes, not a wrapper classpath that lacks `PkbMain`. Alive means `ProcessHandle` plus a loopback connect, including on Windows. `PKB_NO_AGENT_HOP=1` stays in-process. The live worker bridge and MCP still run the same verbs. MCP's hot path posts the verb and flag map to `POST /v1/verb`, and the worker calls `VerbDispatch.run`. Every `VerbDispatch` call requires `--session=<id>` or the default session from `spine session new`. A missing session exits 2 with `error: missing session` and `fix: spine session new`. Dispatch does not create a session. `pkb_mcp_transport=cli` is the debug shell-out. Default is `direct`. The controller does not replace them. The log is `.pickleball/agent-controller.log`. Replies escape non-ASCII as `\uXXXX` and the client writes UTF-8 bytes, so `café` and `名前` survive the hop.
 
+### Browser start and controller timing
+
+Set `PKB_CLIENT_TIMING=1` in the client environment to print a `client-timing` line on stderr for each controller reply, including replies through `batch`. Existing stdout, `ms`, and `timing` stay compatible. Timings use integer milliseconds.
+
+| Field | What it measures |
+|---|---|
+| `jvmAgeMs` | Client JVM uptime just before the request socket connects. A one-shot client's value includes JVM initialization and launcher setup. In batch this is the persistent JVM's age, including time waiting for input. |
+| `controllerLookupMs` | Reading the project handle, checking its PID, and probing the controller port. Included in `jvmAgeMs`. |
+| `controllerConnectMs` | Opening the request socket. |
+| `controllerRoundTripMs` | From the connected socket through receipt of the reply line. Includes transport, controller dispatch, verb execution and reply serialization. |
+| `controllerIdleMs` | Gap from the last completed timed request to socket accept, or from controller initialization on the first request. Treat this as idle time when calls are serial. |
+| `controllerDispatchMs` | From socket accept to authenticated dispatch, including receipt and parsing of the request. |
+| `controllerVerbMs` | From authenticated dispatch to completion of the verb and collection of its output. |
+| `controllerReadyMs` | For `controller-start` that spawns a new controller, from process launch through the first verified listening handle. |
+
+A controller from an older build reports `-1` for the three server-side fields. Measure wall time outside Java to include wrapper startup and any time before JVM initialization.
+
+For `start` and `live-start`, look for `start-timing` lines keyed by session ID in the existing project logs under `.pickleball/logs/`.
+
+| Log | Fields |
+|---|---|
+| `consumer-cli.log` | `prepareMs` covers argument resolution and closing an existing host. `spawnHostMs` covers child preparation and spawn. `hostHealthWaitMs` covers waiting for the child to answer healthy. `publishSessionMs` covers publishing the session and preparing its reply, including the panel when requested. This log is controlled by `pkb_consumer_log`. |
+| `live-browser.log` | `hostPrepareMs` covers child JVM startup and host setup. `browserLaunchMs` covers Chrome startup and the initial CDP connection. `firstPageMs` covers first-page setup, with `preloadAndNavigateMs`, `controlEngineJoinMs` and `surfaceReadyMs` detailing preload and destination navigation, Control Engine startup and CDP join, and current-document readiness and runtime installation. |
+
+The host stages fall within the parent launch and health wait, so use the two logs to drill into a slow stage. A failed startup can leave a partial sequence in the host log.
+
 ### Batch client
 
 Start the project controller with `controller-start` or `export-guidance --warm`, then use `pkb batch` from the project directory. With the resolved consumer classpath, run `java -cp <classpath> tools.dscode.launcher.PkbMain batch` or pass `batch` to `tools.dscode.launcher.PickleballWorkbenchLauncher`. Direct Java invocation keeps stdin available for an interactive client.

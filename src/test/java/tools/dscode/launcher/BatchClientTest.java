@@ -98,6 +98,38 @@ class BatchClientTest {
         });
     }
 
+    @Test
+    @Timeout(45)
+    void reportsControllerStagesForFirstRequestAfterIdle() throws Exception {
+        withController(() -> {
+            ProcessBuilder builder = new ProcessBuilder(StoreTestProcesses.java(List.of(
+                    "-cp", System.getProperty("java.class.path"), CLIENT, "batch")))
+                    .directory(project.toFile());
+            builder.environment().put("PKB_CLIENT_TIMING", "1");
+            Process batch = builder.start();
+            try (var input = batch.outputWriter(StandardCharsets.UTF_8);
+                 var replies = batch.inputReader(StandardCharsets.UTF_8)) {
+                input.write("[\"controller-ping\"]\n");
+                input.flush();
+                assertTrue(JSON.readTree(replies.readLine()).has("ms"));
+                Thread.sleep(200);
+                input.write("[\"ref\",\"--id=s9.h99\"]\n");
+                input.flush();
+                assertEquals("ref", JSON.readTree(replies.readLine()).path("op").asText());
+                batch.getOutputStream().close();
+                assertEquals(1, batch.waitFor());
+                String diagnostics = new String(batch.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+                var timing = java.util.regex.Pattern.compile(
+                        "client-timing .*controllerIdleMs=(\\d+) .*controllerDispatchMs=\\d+ controllerVerbMs=\\d+")
+                        .matcher(diagnostics.lines().reduce((first, last) -> last).orElse(""));
+                assertTrue(timing.find(), diagnostics);
+                assertTrue(Long.parseLong(timing.group(1)) >= 150, diagnostics);
+            } finally {
+                batch.destroyForcibly();
+            }
+        });
+    }
+
     private void withController(CheckedAction test) throws Exception {
         Process server = launch(CLIENT, "controller-serve", project.toString());
         try {

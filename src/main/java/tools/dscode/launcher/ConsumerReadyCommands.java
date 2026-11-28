@@ -75,6 +75,7 @@ final class ConsumerReadyCommands {
             out.println(outcome.stopped() ? "stopped=true" : "stopped=false");
             return 0;
         }
+        long startEntered = System.nanoTime();
         String engine = flag(parsed, "--engine");
         if (engine != null && !engine.isBlank()) {
             err.println("error: --engine=" + engine.trim() + " is not a browser engine");
@@ -140,6 +141,7 @@ final class ConsumerReadyCommands {
         String token = UUID.randomUUID().toString().replace("-", "");
         boolean headed = headed(parsed, browser);
         Path logFile = project.resolve(".pickleball").resolve("logs").resolve("live-browser.log");
+        long spawnStarted = System.nanoTime();
         Process process;
         try {
             process = spawnHost(project, id, url.trim(), browser.trim(), token, headed, binary, logFile, size);
@@ -147,12 +149,15 @@ final class ConsumerReadyCommands {
             err.println("error: could not start the live browser\nfix: " + failure.getMessage() + "\n");
             return 1;
         }
+        long hostWaitStarted = System.nanoTime();
+        long healthyAt;
         try {
             if (!awaitHealthy(process, project, id, logFile, err)) {
                 destroyHost(process);
                 stopQuiet(project);
                 return 1;
             }
+            healthyAt = System.nanoTime();
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("id", id);
             body.put("url", url.trim());
@@ -223,6 +228,10 @@ final class ConsumerReadyCommands {
             // The line fields above are already the session id.
         }
         log(project, id, "start url=" + url.trim() + " browser=" + browser.trim() + " headed=" + headed);
+        log(project, id, "start-timing prepareMs=" + TimeUnit.NANOSECONDS.toMillis(spawnStarted - startEntered)
+                + " spawnHostMs=" + TimeUnit.NANOSECONDS.toMillis(hostWaitStarted - spawnStarted)
+                + " hostHealthWaitMs=" + TimeUnit.NANOSECONDS.toMillis(healthyAt - hostWaitStarted)
+                + " publishSessionMs=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - healthyAt));
         if (!navigated) return 0;
         return panel && !panelOpen ? 1 : 0;
     }

@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.io.PrintWriter;
+import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -34,6 +36,7 @@ public final class PkbMain {
     private static final Pattern TOKEN = Pattern.compile("\"token\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern VERSION = Pattern.compile("\"pickleballVersion\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern COMPLETE = Pattern.compile("\"complete\"\\s*:\\s*(true|false)");
+    private static final boolean CLIENT_TIMING = "1".equals(System.getenv("PKB_CLIENT_TIMING"));
     private static final String MAIN_CLASS_ENTRY = "tools/dscode/launcher/PkbMain.class";
 
     private PkbMain() {
@@ -63,20 +66,22 @@ public final class PkbMain {
         }
         String command = argv.length == 0 ? "" : argv[0];
         if ("controller-start".equals(command)) {
-            return start(projectOf(argv), argv);
+            return start(projectOf(argv), stderr);
         }
         return runClient(projectOf(argv), argv, stdout, stderr);
     }
 
     static int runClient(Path project, String[] argv, PrintStream stdout, PrintStream stderr) {
         String command = argv.length == 0 ? "" : argv[0];
+        long lookupStarted = System.nanoTime();
         Handle handle = read(project);
+        long lookupMs = elapsedMs(lookupStarted);
         if ("controller-stop".equals(command)) {
             if (handle == null) {
                 System.out.println("stopped");
                 return 0;
             }
-            return roundTrip(handle, "stop", List.of(), false, false, stdout, stderr);
+            return roundTrip(handle, "stop", List.of(), false, false, lookupMs, stdout, stderr);
         }
         if ("controller-status".equals(command)) {
             if (handle == null) {
@@ -95,10 +100,10 @@ public final class PkbMain {
             return HOP_MISS;
         }
         String op = "controller-ping".equals(command) ? "ping" : "";
-        return roundTrip(handle, op, java.util.Arrays.asList(argv), true, !controllerCommand(command), stdout, stderr);
+        return roundTrip(handle, op, java.util.Arrays.asList(argv), true, !controllerCommand(command), lookupMs, stdout, stderr);
     }
 
-    private static int start(Path project, String[] argv) throws Exception {
+    private static int start(Path project, PrintStream stderr) throws Exception {
         Handle existing = read(project);
         if (existing != null) {
             System.out.println("running=true pid=" + existing.pid + " port=" + existing.port);
@@ -128,6 +133,7 @@ public final class PkbMain {
         command.add(project.toString());
         Path log = project.resolve(".pickleball").resolve("agent-controller.log");
         Files.createDirectories(log.getParent());
+        long controllerStarted = System.nanoTime();
         Process process = new ProcessBuilder(command)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
                 .redirectError(ProcessBuilder.Redirect.appendTo(log.toFile()))
@@ -137,6 +143,7 @@ public final class PkbMain {
             Handle handle = read(project);
             if (handle != null) {
                 System.out.println("running=true pid=" + handle.pid + " port=" + handle.port);
+                if (CLIENT_TIMING) stderr.println("client-timing controllerReadyMs=" + elapsedMs(controllerStarted));
                 return 0;
             }
             if (!process.isAlive()) {
@@ -153,9 +160,13 @@ public final class PkbMain {
     }
 
     private static int roundTrip(Handle handle, String op, List<String> argv, boolean printBody, boolean hopMiss,
-                                 PrintStream stdout, PrintStream stderr) {
+                                 long lookupMs, PrintStream stdout, PrintStream stderr) {
+        long jvmAgeMs = CLIENT_TIMING ? ManagementFactory.getRuntimeMXBean().getUptime() : 0;
+        long connectStarted = System.nanoTime();
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), handle.port), 1000);
+            long connectMs = elapsedMs(connectStarted);
+            long requestStarted = System.nanoTime();
             socket.setSoTimeout(120_000);
             PrintWriter writer = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
             writer.println(request(handle.token, op, argv));
@@ -166,7 +177,8 @@ public final class PkbMain {
                 stderr.println("fix: controller-start");
                 return 1;
             }
-            int exit = number(line, "exit", 1);
+            long roundTripMs = elapsedMs(requestStarted);
+            int exit = (int) number(line, "exit", 1);
             if (printBody) {
                 String out = stringField(line, "out");
                 String err = stringField(line, "err");
@@ -174,6 +186,13 @@ public final class PkbMain {
                 if (!err.isEmpty()) writeUtf8(stderr, err.endsWith("\n") ? err : err + "\n");
             } else if ("stop".equals(op)) {
                 stdout.println("stopped");
+            }
+            if (CLIENT_TIMING && printBody) {
+                stderr.println("client-timing jvmAgeMs=" + jvmAgeMs + " controllerLookupMs=" + lookupMs
+                        + " controllerConnectMs=" + connectMs + " controllerRoundTripMs=" + roundTripMs
+                        + " controllerIdleMs=" + number(line, "controllerIdleMs", -1)
+                        + " controllerDispatchMs=" + number(line, "controllerDispatchMs", -1)
+                        + " controllerVerbMs=" + number(line, "controllerVerbMs", -1));
             }
             return exit;
         } catch (Exception failure) {
@@ -438,11 +457,15 @@ public final class PkbMain {
         return "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    private static int number(String json, String field, int fallback) {
+    private static long elapsedMs(long started) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    private static long number(String json, String field, long fallback) {
         Matcher matcher = Pattern.compile("\"" + field + "\"\\s*:\\s*(-?\\d+)").matcher(json);
         if (!matcher.find()) return fallback;
         try {
-            return Integer.parseInt(matcher.group(1));
+            return Long.parseLong(matcher.group(1));
         } catch (NumberFormatException failure) {
             return fallback;
         }

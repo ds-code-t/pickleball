@@ -20,6 +20,8 @@ PKB-HCR question cards. Both `ask` forms share one session card store. `ask-answ
 
 PKB-HCR browser streams. `browser-events` and `perf --report` support per-run reads and spills on one protocol host. Use `--shared` for the combined view.
 
+PKB-HCR startup timing. `PKB_CLIENT_TIMING=1` reports client and controller stages on stderr, and the browser start logs break down Chrome launch and first-page setup.
+
 PKB-HCR client startup. `batch` runs repeated controller verbs in one client JVM and flushes one NDJSON reply per UTF-8 argument array from stdin or a file.
 
 Regression tiers. The 3.0.0-spine regression plan (the maintainer roadmap page for regression tiers) defines three tiers. The full tier covers every suite, browser, and platform and runs only when Dan explicitly asks. The short tier is Chrome on Windows. It runs only at the end of all work, after every phase and fix has passed its targeted tests. The manual human-collaboration tier is tagged PKB-HCR (pickleball Human Collaboration Regression): a numbered catalog of 75 agent-run instructions (HCR-01 through HCR-75). Each test names its role. As the human collaborator, the agent uses only Human Mode tools and the human view. As the agent, it uses every tool: consumer direct control, HTML injection, overlays, listeners, CDP, BiDi, Playwright, and the network and DevTools verbs. The whole catalog runs only when Dan explicitly asks. A single test may run without asking when a new implementation may have affected what it covers. A results template sits next to the spine scoreboards. Failures from any tier are fixed in one batch, and that tier runs again only after all the targeted fix tests pass together. Before this, one Windows-only final regression ran after R6.
