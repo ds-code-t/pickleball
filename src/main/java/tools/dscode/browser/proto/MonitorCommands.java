@@ -273,7 +273,7 @@ public final class MonitorCommands {
     // ---- audits ----
 
     static ObjectNode audits(ProtoHost host, Map<String, String> f) throws Exception {
-        if (!host.stateMap().containsKey("events.source")) EventCommands.start(host, Map.of());
+        if (!host.stateMap().containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
         if (f.containsKey("check-forms")) {
             CdpSession.Target t = ContextCommands.target(host, f);
             JsonNode issues = host.cdp().send(t.sessionId, "Audits.checkFormsIssues", Map.of()).path("formIssues");
@@ -301,7 +301,7 @@ public final class MonitorCommands {
     // ---- service workers ----
 
     static ObjectNode sw(ProtoHost host, Map<String, String> f) {
-        if (!host.stateMap().containsKey("events.source")) EventCommands.start(host, Map.of());
+        if (!host.stateMap().containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
         State state = state(host);
         if (f.containsKey("bypass")) {
             boolean on = !"false".equals(f.get("bypass"));

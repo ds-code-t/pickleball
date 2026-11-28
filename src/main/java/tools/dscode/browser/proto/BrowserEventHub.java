@@ -31,7 +31,8 @@ import java.util.regex.Pattern;
 /**
  * One per live session: a bounded ring of {@code urn:pickleball:browser-event:1} rows with a monotonic {@code seq}
  * cursor. Backend projectors call {@link #add}; rows are redacted before they land, deduped across backends, and
- * spilled to {@code .pickleball/runs/<run>/browser-events-YYYY-MM-DD.ndjson} (size-capped, one rotation).
+ * copied to subscribed runs and spilled to their daily files (size-capped, one rotation). The shared view
+ * keeps one row per event and uses the same sequence as the run views.
  * {@code pkb_browser_events=off} stops ring and spill; {@code pkb_browser_events_kinds=} keeps the listed kinds.
  */
 public final class BrowserEventHub {
@@ -45,7 +46,21 @@ public final class BrowserEventHub {
     private final String run;
     private final int capacity;
     private final long maxBytes;
+    private final boolean sharedSpill;
     private final Deque<ObjectNode> ring = new ArrayDeque<>();
+    private final Map<Path, RunStream> streams = new LinkedHashMap<>();
+
+    private static final class RunStream {
+        final String run;
+        final Deque<ObjectNode> rows = new ArrayDeque<>();
+        Set<String> subscribedKinds = Set.of();
+        String step;
+        String scenario;
+
+        RunStream(String run) {
+            this.run = run;
+        }
+    }
     private final AtomicLong seq = new AtomicLong();
     private final Map<String, Long> recent = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
@@ -57,11 +72,14 @@ public final class BrowserEventHub {
     private volatile Set<String> kinds;
     private volatile boolean enabled;
     private volatile String primary;
-    private volatile String step;
-    private volatile String scenario;
 
     public BrowserEventHub(Path project, String session, String run) {
+        this(project, session, run, false);
+    }
+
+    BrowserEventHub(Path project, String session, String run, boolean sharedSpill) {
         this.project = project;
+        this.sharedSpill = sharedSpill;
         this.session = session;
         this.run = run == null || run.isBlank() ? "live" : run;
         this.capacity = intSetting("pkb_browser_events_ring", 5000);
@@ -105,7 +123,7 @@ public final class BrowserEventHub {
         return kinds;
     }
 
-    /** Subscribed kinds (null = all). Called when browser-events --start names kinds. */
+    /** Host-wide configured kinds (null = all). */
     public void kinds(Set<String> next) {
         kinds = next == null || next.isEmpty() ? null : new LinkedHashSet<>(next);
     }
@@ -119,9 +137,35 @@ public final class BrowserEventHub {
         primary = source;
     }
 
+    private RunStream stream(String owner) {
+        // These names also identify directories. Keep the same identity as the filesystem path.
+        return streams.computeIfAbsent(Path.of(owner), ignored -> new RunStream(owner));
+    }
+
+    synchronized void subscribe(String owner, Set<String> requested, boolean replace) {
+        RunStream stream = stream(owner);
+        if (replace || stream.subscribedKinds != null && stream.subscribedKinds.isEmpty()) {
+            stream.subscribedKinds = requested == null ? null : Set.copyOf(requested);
+        }
+    }
+
+    synchronized void includeKind(String owner, String kind) {
+        RunStream stream = stream(owner);
+        if (stream.subscribedKinds != null) {
+            Set<String> requested = new LinkedHashSet<>(stream.subscribedKinds);
+            requested.add(kind);
+            stream.subscribedKinds = requested;
+        }
+    }
+
     public void context(String nextStep, String nextScenario) {
-        step = nextStep;
-        scenario = nextScenario;
+        context(run, nextStep, nextScenario);
+    }
+
+    synchronized void context(String owner, String nextStep, String nextScenario) {
+        RunStream stream = stream(owner);
+        stream.step = nextStep;
+        stream.scenario = nextScenario;
     }
 
     public void tap(Consumer<ObjectNode> listener) {
@@ -146,10 +190,15 @@ public final class BrowserEventHub {
     }
 
     /** Adds a row unless off, filtered, or a duplicate. Returns the stored row (with seq) or null. */
-    public synchronized ObjectNode add(ObjectNode row) {
+    public ObjectNode add(ObjectNode row) {
+        return add(row, null);
+    }
+
+    synchronized ObjectNode add(ObjectNode row, String owner) {
         if (!enabled || row == null) return null;
         String kind = row.path("kind").asText("");
         if (kinds != null && !kinds.contains(kind)) return null;
+        List<RunStream> owners = owners(kind, owner);
         String key = dedupeKey(row);
         long now = System.currentTimeMillis();
         if (key != null) {
@@ -165,9 +214,6 @@ public final class BrowserEventHub {
         stored.put("seq", seq.incrementAndGet());
         stored.put("at", OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
         stored.put("session", session);
-        stored.put("run", run);
-        if (step != null) stored.put("step", step);
-        if (scenario != null) stored.put("scenario", scenario);
         stored.setAll(row);
         String text = stored.path("text").asText(null);
         if (text != null) {
@@ -183,18 +229,44 @@ public final class BrowserEventHub {
             else stored.set(headers, ProtoRedact.headers(raw, redacted(stored), false));
         }
         if (stored.has("redacted") && stored.get("redacted").isEmpty()) stored.remove("redacted");
-        ring.addLast(stored);
-        while (ring.size() > capacity) ring.removeFirst();
-        spill(stored);
+        ObjectNode shared = owners.isEmpty() ? stored.put("run", run) : null;
+        for (RunStream stream : owners) {
+            ObjectNode scoped = stored.deepCopy().put("run", stream.run);
+            if (stream.step != null) scoped.put("step", stream.step);
+            if (stream.scenario != null) scoped.put("scenario", stream.scenario);
+            append(stream.rows, scoped);
+            spill(scoped, spillFile(stream.run));
+            if (shared == null) shared = scoped;
+        }
+        append(ring, shared);
+        if (sharedSpill) spill(shared, sharedSpillFile());
         for (Consumer<ObjectNode> tap : taps) {
             try {
-                tap.accept(stored);
+                tap.accept(shared);
             } catch (RuntimeException ignored) {
                 // A tap never stops the stream.
             }
         }
         notifyAll();
-        return stored;
+        return shared;
+    }
+
+    private List<RunStream> owners(String kind, String owner) {
+        if (owner != null) return List.of(stream(owner));
+        List<RunStream> owners = new ArrayList<>();
+        boolean subscribed = false;
+        for (RunStream stream : streams.values()) {
+            Set<String> requested = stream.subscribedKinds;
+            if (requested == null || !requested.isEmpty()) subscribed = true;
+            if (requested == null || requested.contains(kind)) owners.add(stream);
+        }
+        // Standalone capture, for example Selenium scenario events, uses the host run.
+        return subscribed ? owners : List.of(stream(run));
+    }
+
+    private void append(Deque<ObjectNode> rows, ObjectNode row) {
+        rows.addLast(row);
+        while (rows.size() > capacity) rows.removeFirst();
     }
 
     static ArrayNode redacted(ObjectNode row) {
@@ -214,9 +286,13 @@ public final class BrowserEventHub {
     }
 
     /** Rows after {@code since} (a seq number or an ISO time), filtered; waits up to waitMs for the first one. */
-    public synchronized List<ObjectNode> read(String since, Set<String> onlyKinds, String match, String level, int limit, long waitMs) {
+    public List<ObjectNode> read(String since, Set<String> onlyKinds, String match, String level, int limit, long waitMs) {
+        return read(null, since, onlyKinds, match, level, limit, waitMs);
+    }
+
+    synchronized List<ObjectNode> read(String owner, String since, Set<String> onlyKinds, String match, String level, int limit, long waitMs) {
         long deadline = System.currentTimeMillis() + Math.max(0, waitMs);
-        List<ObjectNode> out = select(since, onlyKinds, match, level, limit);
+        List<ObjectNode> out = select(owner, since, onlyKinds, match, level, limit);
         while (out.isEmpty() && System.currentTimeMillis() < deadline) {
             try {
                 wait(Math.max(1, deadline - System.currentTimeMillis()));
@@ -224,12 +300,12 @@ public final class BrowserEventHub {
                 Thread.currentThread().interrupt();
                 break;
             }
-            out = select(since, onlyKinds, match, level, limit);
+            out = select(owner, since, onlyKinds, match, level, limit);
         }
         return out;
     }
 
-    private List<ObjectNode> select(String since, Set<String> onlyKinds, String match, String level, int limit) {
+    private List<ObjectNode> select(String owner, String since, Set<String> onlyKinds, String match, String level, int limit) {
         long afterSeq = 0;
         OffsetDateTime afterTime = null;
         if (since != null && !since.isBlank()) {
@@ -239,7 +315,9 @@ public final class BrowserEventHub {
         }
         Pattern regex = match != null && match.startsWith("re:") ? Pattern.compile(match.substring(3)) : null;
         List<ObjectNode> out = new ArrayList<>();
-        for (ObjectNode row : ring) {
+        RunStream stream = owner == null ? null : streams.get(Path.of(owner));
+        if (owner != null && stream == null) return out;
+        for (ObjectNode row : owner == null ? ring : stream.rows) {
             if (row.path("seq").asLong() <= afterSeq) continue;
             if (afterTime != null && !OffsetDateTime.parse(row.path("at").asText()).isAfter(afterTime)) continue;
             if (onlyKinds != null && !onlyKinds.contains(row.path("kind").asText())) continue;
@@ -255,16 +333,27 @@ public final class BrowserEventHub {
     }
 
     public Path spillFile() {
-        return project.resolve(".pickleball").resolve("runs").resolve(run).resolve("browser-events-" + LocalDate.now() + ".ndjson");
+        return spillFile(run);
     }
 
-    private void spill(ObjectNode row) {
-        Path file = spillFile();
+    Path spillFile(String owner) {
+        return dailySpill(project.resolve(".pickleball").resolve("runs").resolve(owner));
+    }
+
+    Path sharedSpillFile() {
+        return dailySpill(ProtoHost.dir(project));
+    }
+
+    private static Path dailySpill(Path folder) {
+        return folder.resolve("browser-events-" + LocalDate.now() + ".ndjson");
+    }
+
+    private void spill(ObjectNode row, Path file) {
         try {
             Files.createDirectories(file.getParent());
             byte[] bytes = (row.toString() + "\n").getBytes(StandardCharsets.UTF_8);
             long size = Files.isRegularFile(file) ? Files.size(file) : 0;
-            if (size + bytes.length > maxBytes) {
+            if (size > 0 && size + bytes.length > maxBytes) {
                 Files.move(file, file.resolveSibling(file.getFileName() + ".1"), StandardCopyOption.REPLACE_EXISTING);
             }
             Files.write(file, bytes, StandardOpenOption.CREATE, StandardOpenOption.APPEND);

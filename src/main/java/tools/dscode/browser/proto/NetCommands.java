@@ -154,7 +154,7 @@ final class NetCommands {
     /** {@code net --capture-bodies=none|api|all [--max-kb=256]}. */
     static ObjectNode net(ProtoHost host, Map<String, String> f) {
         Bodies b = bodies(host);
-        if (!host.stateMap().containsKey("events.source")) EventCommands.start(host, Map.of());
+        if (!host.stateMap().containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
         String mode = f.getOrDefault("capture-bodies", b.mode).toLowerCase(Locale.ROOT);
         if (!List.of("none", "api", "all").contains(mode)) {
             throw new IllegalArgumentException("error: --capture-bodies is none, api or all\nfix: net --capture-bodies=api --max-kb=256");
@@ -229,7 +229,7 @@ final class NetCommands {
         Map<String, Object> state = host.stateMap();
         if (f.containsKey("start")) {
             if (state.containsKey("har.mode")) throw new IllegalArgumentException("error: a HAR is already recording\nfix: har --stop --out=<file>");
-            if (!state.containsKey("events.source")) EventCommands.start(host, Map.of());
+            if (!state.containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
             String content = f.getOrDefault("content", "omit");
             if (!List.of("omit", "embed", "attach").contains(content)) throw new IllegalArgumentException("error: --content is omit, embed or attach\nfix: har --start --content=embed");
             String filter = f.get("url-filter");

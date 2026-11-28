@@ -517,7 +517,7 @@ final class ContextCommands {
     static String callerRun(Map<String, String> f, String hostRun) {
         for (String key : List.of("_run", "run-id")) {
             String value = f == null ? null : f.get(key);
-            if (value != null && value.trim().matches("[A-Za-z0-9._-]{1,64}")) return value.trim();
+            if (value != null && ProtoHost.validRunId(value.trim())) return value.trim();
         }
         return hostRun;
     }

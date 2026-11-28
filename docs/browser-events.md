@@ -11,7 +11,7 @@ Schema `urn:pickleball:browser-event:1`. One JSON object per row; fields are omi
 | `seq` | Monotonic per session; the cursor for `--since`. |
 | `at` | ISO-8601 time with offset, when the row was recorded. |
 | `session` | The protocol host session id. |
-| `run` | Run id (`--run-id`, `PKB_RUN_ID`, else `live`). `step` and `scenario` are set by `browser-events --step= --scenario=`. |
+| `run` | The run receiving the row. A shared browser observation can appear in several runs with the same `seq`. The combined view shows it once, with the first receiving run or the host run if no run subscribed to that kind. `browser-events --step= --scenario=` sets context for its caller. |
 | `context` | Tab or target id (CDP target id, BiDi browsing context). |
 | `frame` | Frame id for navigation rows. |
 | `source` | `playwright`, `bidi`, `cdp`, `classic`, or `runtime`. |
@@ -31,6 +31,8 @@ browser-events --status | --stop
 
 The first call starts the project's protocol host and subscribes once, on Playwright when the session is Playwright-attached, else BiDi, else CDP. The reply names the backend (`via`). `--since` returns only rows after that seq (or that time). `--follow` prints NDJSON rows as they arrive for up to `--wait-ms` (default 10000, max 120000), then one `{"cursor":...}` line; it runs in the CLI process, so a follow never blocks the start-host worker or the command lane. When two backends report the same event (same `requestId` and phase, or the same console text within 50 ms), the row from the backend that served the subscription is kept.
 
+Use `--run-id=<id>` or `PKB_RUN_ID` to select the run for start, read, follow, or status. Run IDs name directories and follow the platform's path matching rules. `--start --kinds=...` sets that run's capture kinds for future events without restarting the backend. A scoped read or follow starts capture for a new run with all configured kinds. Its own `--kinds` only filters the reply. `--dom` adds DOM batches to the calling run's capture and uses the host's shared observer. Without a run ID, reads use the combined view. Pass `--shared` to request it explicitly, including when `PKB_RUN_ID` is set. Use the same view and filters when resuming a follow. There is no historical backfill when a run starts capturing.
+
 ## Toggles and retention
 
 | Key | Default | Meaning |
@@ -38,11 +40,11 @@ The first call starts the project's protocol host and subscribes once, on Playwr
 | `pkb_browser_events` | on | `off` keeps no rows and writes no file. |
 | `pkb_browser_events_kinds` | all | Comma list of kinds to keep. `--kinds` on `--start` narrows it further. |
 | `pkb_browser_events_max_kb` | 8192 | Spill cap per file; the full file rotates once to `.1`. |
-| `pkb_browser_events_ring` | 5000 | Rows kept in memory for `--since`. |
+| `pkb_browser_events_ring` | 5000 | Rows kept per run and in the combined view for `--since`. |
 | `pkb_proto_log` | on | `.pickleball/logs/proto-YYYY-MM-DD.log` (capped at 2 MB per day); `off` turns it off. |
 | `pkb_proto_host_idle_min` | 240 | The host stops itself after this many idle minutes. |
 
-Rows spill to `.pickleball/runs/<run>/browser-events-YYYY-MM-DD.ndjson`.
+Run rows spill to `.pickleball/runs/<run>/browser-events-YYYY-MM-DD.ndjson`. The combined spill is `.pickleball/proto/browser-events-YYYY-MM-DD.ndjson`. Each file rotates independently.
 
 ## Redaction
 
@@ -106,11 +108,11 @@ WebSocket rows (`kind=ws`): `created`, `handshake`, `frame-sent`, `frame-receive
 
 ## Performance, traces and memory
 
-`perf --vitals` reports LCP, CLS, INP, FCP and TTFB. Pickleball's own PerformanceObserver script (no library) is installed for new documents in an isolated world (CDP `Page.addScriptToEvaluateOnNewDocument` with a world name, BiDi `script.addPreloadScript` in a sandbox; Playwright init scripts run in the page world) and read from that world. The metrics follow the published definitions: LCP is the last `largest-contentful-paint` entry before input ([web.dev/articles/lcp](https://web.dev/articles/lcp)); CLS is the largest session window of `layout-shift` entries without recent input, with gaps under 1 s and windows under 5 s ([web.dev/articles/cls](https://web.dev/articles/cls)); INP is the worst interaction latency from `event` entries grouped by `interactionId`, or the 98th percentile from 50 interactions on ([web.dev/articles/inp](https://web.dev/articles/inp)); FCP is the `first-contentful-paint` paint entry ([web.dev/articles/fcp](https://web.dev/articles/fcp)); TTFB is `responseStart` minus `activationStart` of the navigation entry ([web.dev/articles/ttfb](https://web.dev/articles/ttfb)). Each value is a `kind=perf subkind=vital` row (`metric`, `value`, `url`); on Chromium, CDP `PerformanceTimeline` events add `subkind=timeline` rows. Run `perf --vitals` once before navigating so the observer sees the whole page load.
+`perf --vitals` reports LCP, CLS, INP, FCP and TTFB. Pickleball's own PerformanceObserver script (no library) is installed for new documents in an isolated world (CDP `Page.addScriptToEvaluateOnNewDocument` with a world name, BiDi `script.addPreloadScript` in a sandbox; Playwright init scripts run in the page world) and read from that world. The metrics follow the published definitions: LCP is the last `largest-contentful-paint` entry before input ([web.dev/articles/lcp](https://web.dev/articles/lcp)); CLS is the largest session window of `layout-shift` entries without recent input, with gaps under 1 s and windows under 5 s ([web.dev/articles/cls](https://web.dev/articles/cls)); INP is the worst interaction latency from `event` entries grouped by `interactionId`, or the 98th percentile from 50 interactions on ([web.dev/articles/inp](https://web.dev/articles/inp)); FCP is the `first-contentful-paint` paint entry ([web.dev/articles/fcp](https://web.dev/articles/fcp)); TTFB is `responseStart` minus `activationStart` of the navigation entry ([web.dev/articles/ttfb](https://web.dev/articles/ttfb)). Each value is a `kind=perf subkind=vital` row owned by the caller (`metric`, `value`, `url`); on Chromium, CDP `PerformanceTimeline` events add `subkind=timeline` rows. Run `perf --vitals` once before navigating so the observer sees the whole page load.
 
 `perf --metrics` returns CDP `Performance.getMetrics`, or navigation timing and `performance.memory` from the page on other backends. `perf --trace-start [--categories=]` and `perf --trace-stop --out=trace.json` record CDP `Tracing` as Chrome trace-event JSON (open it in DevTools or Perfetto); `--format=playwright` records a Playwright trace zip instead, and `--aria-snapshots`/`--screen-snapshots` pass through (also on `pw trace start`). `memory --gc` collects garbage (Playwright `requestGC`, CDP `HeapProfiler.collectGarbage`); `memory --snapshot --out= --max-mb=` streams a heap snapshot to a file and stops at the cap (`truncated:true`).
 
-The run summary (`workbench/summary.json`) gains a `browser` section and `workbench/browser.html` when the run has a browser-events spill: vitals per navigation, the 10 slowest requests, failed requests and JS errors (URLs, timings and first lines only; no bodies or headers). `perf --report [--run-id=]` builds the same section on demand.
+The run summary (`workbench/summary.json`) gains a `browser` section and `workbench/browser.html` when the run has a browser-events spill: vitals per navigation, the 10 slowest requests, failed requests and JS errors (URLs, timings and first lines only; no bodies or headers). `perf --report [--run-id=<id>]` builds the same section on demand from the selected run. It also honors `PKB_RUN_ID` and defaults to `live`. `perf --report --shared` reads the combined spill and writes `.pickleball/proto/workbench/browser.html`. With an older host record, the legacy fallback still names the spill it read in `spillRun`.
 
 ## Security, audits, workers, service workers, storage and lifecycle
 

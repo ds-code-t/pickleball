@@ -37,6 +37,7 @@ final class DomCommands {
     }
 
     static synchronized ObjectNode watch(ProtoHost host, Map<String, String> f) {
+        host.hub().includeKind(ContextCommands.callerRun(f, host.run()), "dom");
         Object existing = host.stateMap().get("dom.via");
         if (existing != null) {
             return status(host).put("started", false);

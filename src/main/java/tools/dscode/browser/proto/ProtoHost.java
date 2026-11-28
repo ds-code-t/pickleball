@@ -93,12 +93,12 @@ public final class ProtoHost {
         this.project = project;
         this.cdpEndpoint = blank(cdpEndpoint);
         this.bidiEndpoint = blank(bidiEndpoint);
-        this.run = run == null || run.isBlank() ? "live" : run;
+        this.run = validRunId(run) ? run : "live";
         this.session = "s" + Long.toString(System.currentTimeMillis(), 36);
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
         this.token = HexFormat.of().formatHex(bytes);
-        this.hub = new BrowserEventHub(project, session, this.run);
+        this.hub = new BrowserEventHub(project, session, this.run, true);
     }
 
     private static String blank(String value) {
@@ -123,6 +123,10 @@ public final class ProtoHost {
         return out;
     }
 
+    public static boolean validRunId(String run) {
+        return run != null && run.matches("[A-Za-z0-9._-]{1,64}") && !run.endsWith(".");
+    }
+
     public static Path dir(Path project) {
         return project.resolve(".pickleball").resolve("proto");
     }
@@ -144,7 +148,7 @@ public final class ProtoHost {
         server = http;
         ObjectNode info = ProtoJson.obj();
         info.put("port", http.getAddress().getPort()).put("token", token).put("pid", ProcessHandle.current().pid())
-                .put("session", session).put("run", run).put("started", OffsetDateTime.now().toString());
+                .put("session", session).put("run", run).put("perRunEvents", true).put("started", OffsetDateTime.now().toString());
         if (cdpEndpoint != null) info.put("cdp", cdpEndpoint);
         if (bidiEndpoint != null) info.put("bidi", bidiEndpoint);
         Path file = hostFile(project);

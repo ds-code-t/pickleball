@@ -24,7 +24,8 @@ final class EventCommands {
             out.put("protocols", host.protocols().summary()).put("cursor", host.hub().cursor());
             Object source = host.stateMap().get("events.source");
             out.put("events", source == null ? "off" : String.valueOf(source));
-            out.put("spill", host.hub().spillFile().toString());
+            out.put("spill", (f.containsKey("shared") ? host.hub().sharedSpillFile()
+                    : host.hub().spillFile(ContextCommands.callerRun(f, host.run()))).toString());
             Object dom = host.stateMap().get("dom.via");
             out.put("dom", dom == null ? "off" : String.valueOf(dom));
             out.put("routes", RouteCommands.state(host).rules.size());
@@ -47,7 +48,7 @@ final class EventCommands {
         ProtoHost.register("events.start", EventCommands::start);
         ProtoHost.register("events.read", EventCommands::read);
         ProtoHost.register("events.context", (host, f) -> {
-            host.hub().context(f.get("step"), f.get("scenario"));
+            host.hub().context(ContextCommands.callerRun(f, host.run()), f.get("step"), f.get("scenario"));
             return ProtoJson.obj().put("op", "browser-events").put("step", f.getOrDefault("step", "")).put("scenario", f.getOrDefault("scenario", ""));
         });
     }
@@ -67,16 +68,28 @@ final class EventCommands {
         return out;
     }
 
-    /** Starts the subscription once on the backend the fallback order picks; later calls return the same source. */
-    static synchronized ObjectNode start(ProtoHost host, Map<String, String> f) {
+    /** Registers a caller's stream and starts the backend subscription if needed. */
+    static ObjectNode start(ProtoHost host, Map<String, String> f) {
+        String owner = ContextCommands.callerRun(f, host.run());
+        Set<String> asked = kinds(f);
+        host.hub().subscribe(owner, asked, true);
+        ObjectNode out = ensureStarted(host, f);
+        if (host.hub().enabled()) {
+            out.put("spill", host.hub().spillFile(owner).toString());
+            Set<String> configured = host.hub().kinds();
+            Set<String> active = asked == null ? configured : configured == null ? asked : intersect(configured, asked);
+            out.put("kinds", active == null ? "all" : String.join(",", active));
+        }
+        return out;
+    }
+
+    /** Starts the subscription once on the backend the fallback order picks. */
+    static synchronized ObjectNode ensureStarted(ProtoHost host, Map<String, String> f) {
         Object existing = host.stateMap().get("events.source");
         if (existing != null) {
             return ProtoJson.obj().put("op", "browser-events").put("via", String.valueOf(existing)).put("started", false)
                     .put("cursor", host.hub().cursor());
         }
-        Set<String> config = host.hub().kinds();
-        Set<String> asked = kinds(f);
-        if (asked != null) host.hub().kinds(config == null ? asked : intersect(config, asked));
         if (!host.hub().enabled()) {
             return ProtoJson.obj().put("op", "browser-events").put("via", "none").put("started", false)
                     .put("note", "pkb_browser_events=off: no rows are kept or spilled");
@@ -94,11 +107,8 @@ final class EventCommands {
         host.hub().primary(served.value());
         // E10: security, audits, service workers, storage, lifecycle and worker targets.
         MonitorCommands.attach(host, served.value());
-        ObjectNode out = ProtoJson.obj().put("op", "browser-events").put("via", served.value()).put("started", true)
-                .put("cursor", host.hub().cursor()).put("spill", host.hub().spillFile().toString());
-        Set<String> active = host.hub().kinds();
-        out.put("kinds", active == null ? "all" : String.join(",", active));
-        return out;
+        return ProtoJson.obj().put("op", "browser-events").put("via", served.value()).put("started", true)
+                .put("cursor", host.hub().cursor());
     }
 
     private static Set<String> intersect(Set<String> a, Set<String> b) {
@@ -170,18 +180,18 @@ final class EventCommands {
     }
 
     static ObjectNode read(ProtoHost host, Map<String, String> f) throws Exception {
-        String via = "none";
-        if (!host.stateMap().containsKey("events.source")) {
-            // An implicit start from a read subscribes to every kind; --kinds on a read only filters what is returned.
-            Map<String, String> plain = new java.util.LinkedHashMap<>(f);
-            plain.remove("kinds");
-            plain.remove("kind");
-            via = start(host, plain).path("via").asText();
+        Set<String> requested = kinds(f);
+        String caller = ContextCommands.callerRun(f, null);
+        String owner = f.containsKey("shared") ? null : caller;
+        if (owner != null || !host.stateMap().containsKey("events.source") && caller == null) {
+            // Read filters are independent of the run's capture settings.
+            host.hub().subscribe(owner == null ? host.run() : owner, null, false);
         }
-        else via = String.valueOf(host.stateMap().get("events.source"));
+        String via = ensureStarted(host, f).path("via").asText();
         int limit = parseInt(f.get("limit"), 200);
         long waitMs = Math.min(120_000, parseInt(f.get("wait-ms"), 0));
-        List<ObjectNode> rows = host.hub().read(f.get("since"), kinds(f), f.get("match"), f.get("level"), limit, waitMs);
+        long emptyCursor = cursorOf(f.get("since"), host);
+        List<ObjectNode> rows = host.hub().read(owner, f.get("since"), requested, f.get("match"), f.get("level"), limit, waitMs);
         if (f.containsKey("reveal")) {
             rows = rows.stream().map(ObjectNode::deepCopy).toList();
             MonitorCommands.reveal(host, rows);
@@ -189,7 +199,7 @@ final class EventCommands {
         ObjectNode out = ProtoJson.obj().put("op", "browser-events").put("schema", BrowserEventHub.SCHEMA).put("via", via);
         ArrayNode array = out.putArray("rows");
         rows.forEach(array::add);
-        out.put("cursor", rows.isEmpty() ? cursorOf(f.get("since"), host) : rows.get(rows.size() - 1).path("seq").asLong());
+        out.put("cursor", rows.isEmpty() ? emptyCursor : rows.get(rows.size() - 1).path("seq").asLong());
         return out;
     }
 

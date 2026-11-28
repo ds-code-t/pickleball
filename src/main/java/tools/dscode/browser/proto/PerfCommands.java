@@ -94,7 +94,9 @@ final class PerfCommands {
 
     /** Installs the observer script for new documents once per backend, then reads the values in its world. */
     static ObjectNode vitals(ProtoHost host, Map<String, String> f) {
-        if (!host.stateMap().containsKey("events.source")) EventCommands.start(host, Map.of());
+        String owner = ContextCommands.callerRun(f, host.run());
+        host.hub().subscribe(owner, null, false);
+        EventCommands.ensureStarted(host, Map.of());
         BrowserProtocols.Served<String> served = host.protocols().serve("perf", f.get("via"), backend -> switch (backend) {
             case CDP -> {
                 CdpSession.Target t = ContextCommands.target(host, f);
@@ -128,7 +130,7 @@ final class PerfCommands {
             if (v.path(metric).isNull() || v.path(metric).isMissingNode()) continue;
             ObjectNode row = host.hub().row(served.via().id(), "perf", "vital").put("metric", metric).put("url", url);
             row.set("value", v.get(metric));
-            host.hub().add(row);
+            host.hub().add(row, owner);
         }
         ObjectNode out = ProtoJson.obj().put("op", "perf").put("mode", "vitals").put("via", served.via().id()).put("url", url);
         out.set("vitals", v);

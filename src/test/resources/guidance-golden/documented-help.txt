@@ -151,7 +151,7 @@ Reports chrome, session, health, headed, pid, bridge, worker, lease, leaseLeft, 
 Tier: human.
 
 # help errors
-Usage: errors [--since=<seq|iso>] [--follow] [--limit=<n>] [--wait-ms=<n>] [--via=auto|playwright|bidi|cdp] [--cdp-endpoint=<url> | --target=browser:cdp=<ws>] [--bidi-endpoint=<ws>]
+Usage: errors [--since=<seq|iso>] [--follow] [--limit=<n>] [--wait-ms=<n>] [--via=auto|playwright|bidi|cdp] [--cdp-endpoint=<url> | --target=browser:cdp=<ws>] [--bidi-endpoint=<ws>] [--run-id=<id>] [--shared]
 Page errors and unhandled promise rejections from the browser event stream (browser-events --kinds=error): message, stack, url, line and column, plus original source, line and column when the page's source map is reachable over its own network. Same cursor and --follow as browser-events.
 Tier: control.
 

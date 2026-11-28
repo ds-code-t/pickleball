@@ -84,6 +84,75 @@ class PerfLiveTest {
     }
 
     @Test
+    void twoRunsReadAndReportTheirOwnRowsOnOneHost() throws Exception {
+        Path p = project("per-run-streams");
+        go(p);
+        ok(p, "browser-events", "--start", "--kinds=console", "--run-id=helper");
+        ok(p, "browser-events", "--start", "--kinds=perf", "--run-id=agent");
+        ok(p, "pw", "page", "eval", "--expr=console.log('helper marker')");
+        ok(p, "perf", "--vitals", "--run-id=agent");
+
+        JsonNode agent = ok(p, "browser-events", "--run-id=agent").path("rows");
+        assertTrue(agent.toString().contains("\"metric\":\"ttfb\""), agent.toString());
+        for (JsonNode row : agent) {
+            assertEquals("agent", row.path("run").asText(), row.toString());
+            assertEquals("perf", row.path("kind").asText(), row.toString());
+        }
+        var agentFollow = PwCommandLiveTest.agentIn(p, "browser-events", "--run-id=agent",
+                "--follow", "--since=0", "--limit=1", "--wait-ms=0");
+        assertEquals(0, agentFollow.code(), agentFollow.err());
+        assertEquals("agent", new ObjectMapper().readTree(agentFollow.out().lines().findFirst().orElseThrow()).path("run").asText());
+        JsonNode helper = ok(p, "browser-events", "--run-id=helper", "--match=helper marker", "--wait-ms=2000").path("rows");
+        assertEquals(1, helper.size(), helper.toString());
+        assertEquals("helper", helper.get(0).path("run").asText());
+        JsonNode shared = ok(p, "browser-events", "--run-id=agent", "--shared").path("rows");
+        assertTrue(shared.toString().contains("helper marker"), shared.toString());
+        assertTrue(shared.toString().contains("\"run\":\"agent\""), shared.toString());
+
+        JsonNode agentReport = ok(p, "perf", "--report", "--run-id=agent");
+        assertTrue(agentReport.path("vitals").size() > 0, agentReport.toString());
+        assertFalse(agentReport.has("spillRun"), agentReport.toString());
+        JsonNode helperReport = ok(p, "perf", "--report", "--run-id=helper");
+        assertEquals(0, helperReport.path("vitals").size(), helperReport.toString());
+        JsonNode combinedReport = ok(p, "perf", "--report", "--shared");
+        assertEquals(agentReport.path("vitals"), combinedReport.path("vitals"), combinedReport.toString());
+        assertTrue(Files.isRegularFile(p.resolve(combinedReport.path("html").asText())));
+        var absent = PwCommandLiveTest.agentIn(p, "perf", "--report", "--run-id=absent");
+        assertEquals(1, absent.code(), absent.out());
+        assertTrue(absent.err().contains("no browser-events spill"), absent.err());
+        for (String run : List.of("agent", "helper")) {
+            Path spill = p.resolve(".pickleball/runs/" + run + "/browser-events-" + java.time.LocalDate.now() + ".ndjson");
+            List<String> lines = Files.readAllLines(spill);
+            assertFalse(lines.isEmpty(), spill.toString());
+            for (String line : lines) assertEquals(run, new ObjectMapper().readTree(line).path("run").asText());
+        }
+
+        // A second subscriber to the same kind gets the same sequence with its own run and context.
+        long cursor = ok(p, "browser-events", "--start", "--kinds=console", "--run-id=agent").path("cursor").asLong();
+        ok(p, "browser-events", "--step=agent step", "--run-id=agent");
+        ok(p, "pw", "page", "eval", "--expr=console.log('shared marker')");
+        JsonNode helperCopy = ok(p, "browser-events", "--run-id=helper", "--match=shared marker",
+                "--since=" + cursor, "--wait-ms=2000").path("rows").get(0);
+        JsonNode agentCopy = ok(p, "browser-events", "--run-id=agent", "--match=shared marker",
+                "--since=" + cursor, "--wait-ms=2000").path("rows").get(0);
+        assertEquals(helperCopy.path("seq"), agentCopy.path("seq"));
+        assertEquals("agent", agentCopy.path("run").asText());
+        assertEquals("agent step", agentCopy.path("step").asText());
+        assertFalse(helperCopy.has("step"), helperCopy.toString());
+        assertEquals(1, ok(p, "browser-events", "--shared", "--match=shared marker", "--since=" + cursor).path("rows").size());
+
+        // The agent arms the DOM stream and a page action without an agent ID triggers it.
+        long domCursor = ok(p, "browser-events", "--dom", "--selector=body", "--run-id=agent").path("cursor").asLong();
+        ok(p, "pw", "page", "eval", "--expr=document.body.appendChild(document.createElement('aside'))");
+        JsonNode dom = ok(p, "browser-events", "--run-id=agent", "--kinds=dom",
+                "--since=" + domCursor, "--wait-ms=2000").path("rows");
+        assertTrue(dom.size() > 0, dom.toString());
+        assertEquals("agent", dom.get(0).path("run").asText());
+        assertTrue(ok(p, "browser-events", "--run-id=helper", "--kinds=dom",
+                "--since=" + domCursor).path("rows").isEmpty());
+    }
+
+    @Test
     void covers_command_perf() throws Exception {
         Path p = project("perf");
         go(p);

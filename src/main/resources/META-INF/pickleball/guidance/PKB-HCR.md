@@ -338,6 +338,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-44 (M-LS-01 DOM push stream (H→A))** — Covers: `browser-events --start --dom`, `ProtocolHost`, `MutationObserver` binding, own-surface filter.
 - Steps: A runs `pkb browser-events --start --dom --selector=#rows`. H clicks `Add row`. A runs `pkb browser-events --kinds=dom --limit=5`, then `pkb browser-events --status`. A runs `pkb chat-send --text=noise`, then `pkb browser-events --kinds=dom --limit=5` again.
 - Assert: one `kind=dom subkind=mutation` row with `added` 1 and target `div#rows`. The chat bubble is not in the stream (no `--own`). The status shows events on (the 2026-11-24 note: `--start --dom` alone showed `events=off`; record).
+- Per-run check for report row 14. Use different run IDs for H and A. Start the DOM capture with A's run ID and have H click Add row. A's scoped read and spill contain the mutation with A's `run` tag. In H's scoped read the row appears only if H had also subscribed to `dom`. The combined read with `--shared` shows the mutation once.
 
 **HCR-45 (M-LS-02 Agent waits that wake on push (H→A))** — Covers: `watch`, `wait --until-change`, `wait --condition=new-control`, the `wake` field.
 - Steps: A starts `pkb watch --selector=#rows --until=change --duration=60000`. H clicks `Add row`. Repeat with `pkb wait --until-change --selector=#rows --timeout=60000` and `pkb wait --condition=new-control --timeout=60000`.
@@ -425,6 +426,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 **HCR-65 (M-DT-16 Performance, memory, screencast (A))** — Covers: `perf`, `memory`, `screencast`.
 - Steps (A): `pkb perf --metrics`, then `pkb perf --vitals`, `pkb perf --trace-start`, then H clicks Go, then `pkb perf --trace-stop --out=C:\pkb-manual\trace.json` and `pkb perf --report --slowest=3`. Then `pkb memory --gc`, `pkb memory --snapshot --out=C:\pkb-manual\h.heapsnapshot --max-mb=200`, `pkb screencast --start --frames-dir=C:\pkb-manual\frames --fps=2`, then H clicks Go, then `pkb screencast --stop`.
 - Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0.
+- Per-run check for report row 14. Run `perf --vitals --run-id=agent` on the browser started by helper. `perf --report --run-id=agent` shows the vitals using the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample.
 
 **HCR-66 (M-DT-17 Audits, service workers, security, CSP, auth (A))** — Covers: `audits`, `sw`, `security`, `csp`, `net-auth`.
 - Steps (A): `pkb audits --check-forms`, then `pkb audits --list`. The page labels its fields, so expect few form issues. Then `pkb sw --list --wait-ms=3000`, `pkb sw --bypass`, `pkb sw --bypass=false`, and `pkb sw --unregister=http://127.0.0.1:8765/`. Then `pkb security --ignore-cert-errors`, `pkb security --ignore-cert-errors=false`, `pkb csp --bypass`, `pkb csp --bypass=false`, `$env:PKB_MANUAL_AUTH='u:p'`, `pkb net-auth --credential=env:PKB_MANUAL_AUTH`, and `pkb net-auth --clear`.
