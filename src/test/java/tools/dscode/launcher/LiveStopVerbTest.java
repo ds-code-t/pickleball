@@ -40,7 +40,7 @@ class LiveStopVerbTest {
     private record Capture(int code, String out, String err) {
     }
 
-    private Capture dispatch(String... argv) {
+    private Capture agent(String... argv) {
         Map<String, String> flags = new LinkedHashMap<>();
         flags.put("project", project.toString());
         String[] withProject = new String[argv.length + 1];
@@ -62,14 +62,22 @@ class LiveStopVerbTest {
     }
 
     @Test
-    void liveStopIsAKnownVerbWithNothingRunning() throws Exception {
+    void covers_command_live_stop() throws Exception {
         newSession();
         for (String[] form : new String[][]{{"live-stop"}, {"live-stop", "--all"}}) {
-            Capture stopped = dispatch(form);
+            Capture stopped = agent(form);
             assertFalse(stopped.err().contains("unknown verb"), String.join(" ", form) + ": " + stopped.err());
             assertEquals(0, stopped.code(), stopped.out() + stopped.err());
             assertTrue(stopped.out().contains("stopped="), stopped.out());
         }
+    }
+
+    @Test
+    void covers_command_live_start() throws Exception {
+        newSession();
+        Capture started = agent("live-start");
+        assertEquals(2, started.code(), started.out() + started.err());
+        assertTrue(started.err().contains("start requires --url and --browser"), started.err());
     }
 
     @Test
@@ -79,12 +87,12 @@ class LiveStopVerbTest {
         newSession();
         Path page = project.resolve("p.html");
         Files.writeString(page, "<!doctype html><title>stop</title><button>Go</button>");
-        Capture started = dispatch("start", "--url=" + page.toUri(), "--browser=chrome-headless");
+        Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
         assertEquals(0, started.code(), started.out() + started.err());
-        Capture stopped = dispatch("live-stop");
+        Capture stopped = agent("live-stop");
         assertEquals(0, stopped.code(), stopped.out() + stopped.err());
         assertTrue(stopped.out().contains("stopped=true"), stopped.out() + stopped.err());
-        Capture again = dispatch("live-stop");
+        Capture again = agent("live-stop");
         assertTrue(again.out().contains("stopped=false"), "nothing left to stop: " + again.out());
     }
 }

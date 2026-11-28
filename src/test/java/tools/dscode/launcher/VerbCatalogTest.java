@@ -36,6 +36,7 @@ class VerbCatalogTest {
         Set<String> names = names(rows);
         assertTrue(names.contains("store"), names.toString());
         assertTrue(names.contains("engine run"));
+        assertTrue(names.contains("batch"));
         assertTrue(names.contains("desktop"));
         for (String stream : VerbCatalog.STREAMS) assertTrue(names.contains(stream), stream);
         List<String> streams = new ArrayList<>();

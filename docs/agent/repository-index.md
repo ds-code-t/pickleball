@@ -131,6 +131,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-engine-design.md`
 - `docs/maintainer/3.0.0-field-report-regression.md`
 - `docs/maintainer/3.0.0-field-report-status.md`
+- `docs/maintainer/3.0.0-hcr-fixes/batch-client.md`
 - `docs/maintainer/3.0.0-hcr-fixes/scoreboard.md`
 - `docs/maintainer/3.0.0-java-dom-design.md`
 - `docs/maintainer/3.0.0-linked-tracking-design.md`
@@ -849,6 +850,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/AgentController.java`
 - `src/main/java/tools/dscode/launcher/AgentHop.java`
 - `src/main/java/tools/dscode/launcher/ArgsFiles.java`
+- `src/main/java/tools/dscode/launcher/BatchClient.java`
 - `src/main/java/tools/dscode/launcher/BidiSessionForward.java`
 - `src/main/java/tools/dscode/launcher/BrowserAttach.java`
 - `src/main/java/tools/dscode/launcher/CompositeCommands.java`
@@ -1322,6 +1324,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/AskIdTest.java`
 - `src/test/java/tools/dscode/launcher/AutoSnapshotTest.java`
 - `src/test/java/tools/dscode/launcher/BackendHandoffLiveTest.java`
+- `src/test/java/tools/dscode/launcher/BatchClientTest.java`
 - `src/test/java/tools/dscode/launcher/BidiSessionGateTest.java`
 - `src/test/java/tools/dscode/launcher/BranchColorTest.java`
 - `src/test/java/tools/dscode/launcher/BrowserAttachTest.java`

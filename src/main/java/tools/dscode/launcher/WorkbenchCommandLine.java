@@ -163,7 +163,8 @@ final class WorkbenchCommandLine {
     }
 
     static boolean isKnownCommand(String command) {
-        return isAgentCoreCommand(command) || isForwardedCommand(command) || isSessionClientCommand(command);
+        return "batch".equals(command) || isAgentCoreCommand(command) || isForwardedCommand(command)
+                || isSessionClientCommand(command);
     }
 
     private static final ThreadLocal<List<String>> ALIAS_NOTICES = ThreadLocal.withInitial(ArrayList::new);

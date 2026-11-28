@@ -176,6 +176,7 @@ public final class VerbCatalog {
         for (String name : workbench) {
             add(rows, name, workbenchSource(name), workbenchEntry(name));
         }
+        add(rows, "batch", "workbench", "tools.dscode.launcher.BatchClient.run");
         add(rows, "store", "store", STORE);
         for (String command : StoreCli.COMMANDS) {
             add(rows, "store " + command, "store", STORE);

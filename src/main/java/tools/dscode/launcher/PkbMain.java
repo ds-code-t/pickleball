@@ -3,6 +3,7 @@ package tools.dscode.launcher;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -22,8 +23,8 @@ import java.util.regex.Pattern;
 /**
  * Thin CLI. A running controller gets one JSON line and this process exits.
  * It does not reference the rest of Pickleball, so a warm verb does not pay
- * for a new controller JVM. {@code controller-serve} is the only path that
- * loads {@link AgentController}.
+ * for a new controller JVM. Batch loads its JSON codec on demand.
+ * {@code controller-serve} is the only path that loads {@link AgentController}.
  */
 public final class PkbMain {
     /** The controller is absent or the socket failed. The launcher runs the verb in-process. */
@@ -47,43 +48,54 @@ public final class PkbMain {
 
     /** Returns the process exit code. Does not call {@code System.exit}. */
     public static int run(String[] args) throws Exception {
+        return run(args, System.out, System.err);
+    }
+
+    static int run(String[] args, PrintStream stdout, PrintStream stderr) throws Exception {
         String[] argv = args == null ? new String[0] : args;
+        if (argv.length > 0 && "batch".equals(argv[0])) {
+            return BatchClient.run(argv, System.in, stdout, stderr);
+        }
         if (argv.length > 0 && "controller-serve".equals(argv[0])) {
             Class<?> type = Class.forName("tools.dscode.launcher.AgentController");
             type.getMethod("serve", String[].class).invoke(null, (Object) argv);
             return 0;
         }
-        Path project = projectOf(argv);
         String command = argv.length == 0 ? "" : argv[0];
         if ("controller-start".equals(command)) {
-            return start(project, argv);
+            return start(projectOf(argv), argv);
         }
+        return runClient(projectOf(argv), argv, stdout, stderr);
+    }
+
+    static int runClient(Path project, String[] argv, PrintStream stdout, PrintStream stderr) {
+        String command = argv.length == 0 ? "" : argv[0];
         Handle handle = read(project);
         if ("controller-stop".equals(command)) {
             if (handle == null) {
                 System.out.println("stopped");
                 return 0;
             }
-            return roundTrip(handle, "stop", List.of(), false, false);
+            return roundTrip(handle, "stop", List.of(), false, false, stdout, stderr);
         }
         if ("controller-status".equals(command)) {
             if (handle == null) {
-                System.out.println("running=false");
+                stdout.println("running=false");
                 return 0;
             }
-            System.out.println("running=true pid=" + handle.pid + " port=" + handle.port);
+            stdout.println("running=true pid=" + handle.pid + " port=" + handle.port);
             return 0;
         }
         if (handle == null) {
             if (controllerCommand(command)) {
-                System.err.println("error: controller is not running");
-                System.err.println("fix: controller-start");
+                stderr.println("error: controller is not running");
+                stderr.println("fix: controller-start");
                 return 1;
             }
             return HOP_MISS;
         }
         String op = "controller-ping".equals(command) ? "ping" : "";
-        return roundTrip(handle, op, java.util.Arrays.asList(argv), true, !controllerCommand(command));
+        return roundTrip(handle, op, java.util.Arrays.asList(argv), true, !controllerCommand(command), stdout, stderr);
     }
 
     private static int start(Path project, String[] argv) throws Exception {
@@ -140,7 +152,8 @@ public final class PkbMain {
         return 1;
     }
 
-    private static int roundTrip(Handle handle, String op, List<String> argv, boolean printBody, boolean hopMiss) throws Exception {
+    private static int roundTrip(Handle handle, String op, List<String> argv, boolean printBody, boolean hopMiss,
+                                 PrintStream stdout, PrintStream stderr) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), handle.port), 1000);
             socket.setSoTimeout(120_000);
@@ -149,24 +162,24 @@ public final class PkbMain {
             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             String line = reader.readLine();
             if (line == null || line.isBlank()) {
-                System.err.println("error: controller closed the socket");
-                System.err.println("fix: controller-start");
+                stderr.println("error: controller closed the socket");
+                stderr.println("fix: controller-start");
                 return 1;
             }
             int exit = number(line, "exit", 1);
             if (printBody) {
                 String out = stringField(line, "out");
                 String err = stringField(line, "err");
-                if (!out.isEmpty()) writeUtf8(System.out, out.endsWith("\n") ? out : out + "\n");
-                if (!err.isEmpty()) writeUtf8(System.err, err.endsWith("\n") ? err : err + "\n");
+                if (!out.isEmpty()) writeUtf8(stdout, out.endsWith("\n") ? out : out + "\n");
+                if (!err.isEmpty()) writeUtf8(stderr, err.endsWith("\n") ? err : err + "\n");
             } else if ("stop".equals(op)) {
-                System.out.println("stopped");
+                stdout.println("stopped");
             }
             return exit;
         } catch (Exception failure) {
             if (hopMiss) return HOP_MISS;
-            System.err.println("error: controller unreachable: " + failure.getMessage());
-            System.err.println("fix: controller-start");
+            stderr.println("error: controller unreachable: " + failure.getMessage());
+            stderr.println("fix: controller-start");
             return 1;
         }
     }
@@ -469,7 +482,7 @@ public final class PkbMain {
     }
 
     /** Bytes, not {@link java.io.PrintStream#print}, so a non-UTF-8 console cannot replace {@code é}. */
-    private static void writeUtf8(java.io.PrintStream stream, String text) {
+    static void writeUtf8(PrintStream stream, String text) {
         if (stream == null || text == null || text.isEmpty()) return;
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         try {

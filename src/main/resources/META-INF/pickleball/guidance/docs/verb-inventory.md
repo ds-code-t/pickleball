@@ -18,6 +18,7 @@ MCP-only count: 0
 | attach | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run |
 | audit | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run |
 | audits | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run |
+| batch | workbench | cli | tools.dscode.launcher.BatchClient.run |
 | bidi | workbench | cli | tools.dscode.browser.SeleniumBidiCommands.execute |
 | bidi grid-attach | workbench | cli | tools.dscode.browser.SeleniumBidiCommands.execute |
 | bidi intercept | workbench | cli | tools.dscode.browser.SeleniumBidiCommands.execute |
