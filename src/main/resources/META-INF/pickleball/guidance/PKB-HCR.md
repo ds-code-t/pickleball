@@ -159,8 +159,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### HV — human view and composite views
 
 **HCR-05 (M-HV-01 A covered or hidden control is not human input (A→H))** — Covers: `ViewMask`, `Perception`, `exposure=human`, `act` hit-test, `explain`.
-- Steps (H): `pkb find --query=Covered`, then `pkb act --kind=click --query=Covered`, `pkb explain --query=Covered`, and `pkb find --query=Hidden`.
-- Assert (H): the click is reported `covered` and is not clicked through. `explain` says the element is not visible. `Hidden` is not found or is listed with `visible=false`.
+- Steps (H): `pkb snap --where=name=Covered`, `pkb find --query=Covered`, `pkb act --kind=click --query=Covered`, `pkb explain --query=Covered`, and `pkb find --query=Hidden`.
+- Assert (H): snap, find, and explain report `visible=false` and the same `coveredBy` for Covered. The click is refused with `covered`. `Hidden` is not found or is listed with `visible=false`.
 - Assert (A): `pkb find --query=Hidden --exposure=full` lists the button. `pkb eval --expr=document.activeElement.id` does not return `covered`.
 
 **HCR-06 (M-HV-02 Collaboration fields in the human view (A→H))** — Covers: `ElementRecord`, snap `--include`, redaction, `data-pkb-*` attributes.

@@ -17,7 +17,7 @@ public final class SnapView {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Names a snap, find, chat, or event row may project. A name in neither this set nor a row is an error. */
     static final java.util.Set<String> KNOWN_FIELDS = java.util.Set.of(
-            "ref", "id", "role", "type", "name", "handle", "visible", "enabled", "interactive", "frame",
+            "ref", "id", "role", "type", "name", "handle", "visible", "coveredBy", "enabled", "interactive", "frame",
             "via", "shadow", "shadow_path", "collapsed", "source", "value", "checked", "purpose", "badge",
             "highlight", "guide", "card", "msg", "at", "agent", "channel", "text", "pageId", "read",
             "event", "sessionId", "priority"

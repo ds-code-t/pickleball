@@ -142,6 +142,45 @@ class HcrLiveFixesTest {
         assertFalse(clicked.out.contains("\"width\":0.0,"), clicked.out);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void coveredButtonVisibilityAgreesAcrossPageVerbs() throws Exception {
+        start("""
+                <!doctype html>
+                <title>Covered visibility</title>
+                <div style="position:relative;display:inline-block">
+                  <button id="save">Save item</button>
+                  <div id="cover" style="position:absolute;inset:0;background:white"></div>
+                </div>
+                """);
+        String id = assertButtonVisibility(false, "");
+        JsonNode lines = reply(agent("snap", "--where=name=Save item")).path("items");
+        assertTrue(lines.toString().contains("visible=false") && lines.toString().contains("div#cover"), lines.toString());
+        reply(helper("session-mode", "--human=off"));
+        reply(agent("eval", "--world=main", "--expr=document.getElementById('cover').remove()"));
+        reply(helper("session-mode", "--human=on"));
+        assertButtonVisibility(true, id);
+    }
+
+    private String assertButtonVisibility(boolean visible, String previousId) throws Exception {
+        JsonNode explained = reply(agent("explain", "--query=Save item")).path("report");
+        assertEquals(visible, explained.path("visible").booleanValue(), explained.toString());
+        assertEquals(visible, explained.path("actionable").booleanValue(), explained.toString());
+        JsonNode found = reply(agent("find", "--query=Save item")).path("items").path(0);
+        JsonNode snapped = reply(agent("snap", "--format=json", "--where=name=Save item")).path("items").path(0);
+        String id = found.path("handle").asText();
+        assertFalse(id.isBlank(), found.toString());
+        if (!previousId.isBlank()) assertEquals(previousId, id);
+        for (JsonNode row : new JsonNode[]{found, snapped}) {
+            assertEquals(id, row.path("handle").asText(), row.toString());
+            assertEquals(explained.path("visible"), row.path("visible"), row.toString());
+            assertEquals(explained.path("coveredBy"), row.path("coveredBy"), row.toString());
+            assertTrue(row.path("interactive").asBoolean(), row.toString());
+            assertTrue(row.path("enabled").asBoolean(), row.toString());
+        }
+        return id;
+    }
+
     /** Owner decision 2026-11-28 (HCR-28): start --run-id=agent names the live session agent. */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
@@ -208,9 +247,13 @@ class HcrLiveFixesTest {
     }
 
     private Path start() throws Exception {
+        return start(PAGE);
+    }
+
+    private Path start(String html) throws Exception {
         assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Path page = temp.resolve("hcr.html");
-        Files.writeString(page, PAGE);
+        Files.writeString(page, html);
         Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
         assertEquals(0, started.code, started.err + started.out);
         assertEquals(0, helper("session-mode", "--human=on").code);

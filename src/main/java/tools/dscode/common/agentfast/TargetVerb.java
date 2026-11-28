@@ -4837,9 +4837,9 @@ public final class TargetVerb {
                 CHAINS.put(ref, chain);
                 CHAINS.put(shortId, chain);
             }
-            boolean visible = layoutVisible(node);
+            boolean layoutShown = inspectionLayoutVisible(node);
+            String cover = inspectionCover(cdp, node, layoutShown);
             boolean collapsed = collapsedRow(node);
-            if ("Open agent panel".equals(name(node)) && agentPanelOpen(node)) visible = false;
             boolean enabled = !node.states.contains("disabled") && !node.attributes.containsKey("disabled");
             String roleName = role(node);
             String tag = node.tag();
@@ -4852,7 +4852,8 @@ public final class TargetVerb {
             row.put("type", tag.isBlank() ? roleName : tag);
             row.put("name", name(node));
             row.put("handle", node.backendNodeId);
-            row.put("visible", visible);
+            row.put("visible", layoutShown && cover.isBlank());
+            if (!cover.isBlank()) row.put("coveredBy", cover);
             if (collapsed) row.put("collapsed", true);
             row.put("enabled", enabled);
             row.put("interactive", interactive);
@@ -5026,6 +5027,7 @@ public final class TargetVerb {
         if (ref != null && !omitRef) line.append(" [ref=").append(ref).append("]");
         if (hasId) line.append(" id=").append(LineView.token(String.valueOf(id)));
         if (row.get("visible") != null) line.append(" visible=").append(row.get("visible"));
+        if (row.get("coveredBy") != null) line.append(" coveredBy=").append(jsString(row.get("coveredBy").toString()));
         if (row.get("enabled") != null) line.append(" enabled=").append(row.get("enabled"));
         if (row.get("interactive") != null) line.append(" interactive=").append(row.get("interactive"));
         Object frame = row.get("frame");
@@ -5122,42 +5124,38 @@ public final class TargetVerb {
             Displayed.prepare(cdp, List.of(node));
             RowStates.fill(cdp, List.of(node));
         }
-        String cover = "";
-        if (cdp != null && node != null && node.nodeId > 0) {
-            try {
-                cover = coverOf(cdp, cdpSessionOf(node), node);
-            } catch (RuntimeException ignored) {
-                cover = "";
-            }
-        }
+        boolean layoutShown = cdp == null ? sameVisibility(node, false) : inspectionLayoutVisible(node);
+        String cover = inspectionCover(cdp, node, layoutShown);
         Map<String, Object> report = new LinkedHashMap<>();
-        boolean visible = sameVisibility(node, cover != null && !cover.isBlank());
+        boolean visible = layoutShown && cover.isBlank();
         boolean enabled = !disabled(node);
         report.put("role", role(node));
         report.put("name", name(node));
         report.put("visible", visible);
         report.put("enabled", enabled);
         report.put("actionable", visible && enabled);
-        if (cover != null && !cover.isBlank()) report.put("coveredBy", cover);
-        report.put("reason", cover != null && !cover.isBlank()
+        if (!cover.isBlank()) report.put("coveredBy", cover);
+        report.put("reason", !cover.isBlank()
                 ? "covered"
                 : (visible && enabled ? "visible and enabled" : (visible ? "disabled" : "not visible")));
         return report;
     }
 
-    /**
-     * The same shown-or-not answer {@code explain} puts on {@code report.visible}.
-     * A covering mask is not shown. A node with no box yet keeps {@code displayed}.
-     */
-    /**
-     * A node under a {@code display:none}, {@code hidden}, or otherwise undisplayed ancestor (through shadow hosts)
-     * is not visible even though its own computed style is. A minimized panel hides its card this way.
-     */
-    /** Human find keeps a collapsed control so the row can say {@code visible=false}. */
+    private static boolean inspectionLayoutVisible(DomNode node) {
+        return layoutVisible(node) && !("Open agent panel".equals(name(node)) && agentPanelOpen(node));
+    }
+
+    /** Snap, find and explain use the same live center hit-test on controls with visible layout. */
+    private static String inspectionCover(CdpConnection cdp, DomNode node, boolean layoutShown) {
+        if (cdp == null || !layoutShown) return "";
+        return coverOf(cdp, cdpSessionOf(node), node);
+    }
+
+    /** Keep collapsed and covered controls so the human view can show why they are unavailable. */
     static boolean humanKeeps(Map<String, Object> row) {
         if (row == null) return false;
-        if (Boolean.TRUE.equals(row.get("collapsed"))) return true;
-        return !Boolean.FALSE.equals(row.get("visible"));
+        return Boolean.TRUE.equals(row.get("collapsed")) || row.containsKey("coveredBy")
+                || !Boolean.FALSE.equals(row.get("visible"));
     }
 
     static boolean hiddenInput(DomNode node) {

@@ -24,7 +24,7 @@ public final class ElementRecord {
     );
     /** Public row fields copied when the source already has them. Absent keys stay absent. */
     private static final List<String> ROW_FIELDS = List.of(
-            "ref", "visible", "enabled", "interactive", "via",
+            "ref", "visible", "coveredBy", "enabled", "interactive", "via",
             "value", "checked", "purpose", "badge", "highlight", "guide", "card", "msg",
             "shadow", "shadow_path"
     );
