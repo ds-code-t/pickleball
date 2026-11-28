@@ -213,7 +213,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: A gets an answer event for each card. The sensitive value is not in `overlay-poll` or `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. resolved: a text card has a field named `pkb-answer` and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The event is `type=answer`.
 
 **HCR-17 (M-CA-04 wait-any watch (A→H))** — Covers: `wait-any --watch=<short id>:click`.
-- Steps: H runs `pkb find --query=Go` and passes the short id to A out of band. This is the only out-of-band hand-off, standing in for "the agent points at Go". A starts `pkb wait-any --watch=<id>:click --chat=human --timeout=60s`. H clicks Go.
+- Steps: H runs `pkb find --query=Go` and passes the short id to A out of band. This is the only out-of-band hand-off, standing in for "the agent points at Go". A starts `pkb wait-any --watch=<id>:click --chat=human --timeout=60s`. H clicks Go. A then clicks Go with `pkb act --kind=click --ref=<id>` using the ID H supplied. Repeat the watch with `s999999.h999999` and check for an immediate unknown-short-ID error.
 - Assert: `fired=watch`. Clicking another control does not fire it.
 
 **HCR-18 (M-CA-05 Agent answers a card (A, H check))** — Covers: `ask-answer`.

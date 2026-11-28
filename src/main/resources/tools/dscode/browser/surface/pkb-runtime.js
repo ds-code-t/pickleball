@@ -3660,7 +3660,23 @@
     return {ok: true, on: true, pass: pass ? 'agent' : 'human'};
   }
 
+  var clickWatches = new WeakMap();
+  function watchClick(node, id, timeout) {
+    if (!node || !node.isConnected) return false;
+    if (!clickWatches.has(node)) {
+      node.addEventListener('click', function () {
+        var watch = clickWatches.get(node);
+        if (Date.now() <= watch.until) pushEvent({type: 'watch-click', id: watch.id});
+      }, true);
+    }
+    var prior = clickWatches.get(node);
+    var until = Math.max(prior ? prior.until : 0, Date.now() + timeout);
+    clickWatches.set(node, {id: id, until: until});
+    return true;
+  }
+
   window.__pkbUi = {
+    watchClick: watchClick,
     version: VERSION,
     agentLayer: agentLayer,
     agentMark: agentMark,

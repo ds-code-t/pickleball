@@ -112,6 +112,52 @@ class TwoActorRecipeLiveTest {
         assertTrue(timings.size() > 10, timings.toString());
     }
 
+
+    @Test
+    @Timeout(120)
+    void helperShortIdWorksForAgentWatchAndAct() throws Exception {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        Path page = temp.resolve("shared-id.html");
+        Files.writeString(page, """
+                <button onclick="document.title += 'Go'">Go</button>
+                """);
+        Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
+        assertEquals(0, started.code, started.err + started.out);
+        assertEquals(0, helper("session-mode", "--human=on").code);
+
+        String id = goId(helper("find", "--query=Go"));
+
+        CompletableFuture<Capture> waiting = CompletableFuture.supplyAsync(
+                () -> agent("wait-any", "--watch=" + id + ":click", "--timeout=10s"));
+        Thread.sleep(1000);
+        Capture clicked = helper("act", "--kind=click", "--query=" + id);
+        assertEquals(0, clicked.code, clicked.out + clicked.err);
+        Capture fired = waiting.get(15, TimeUnit.SECONDS);
+        assertEquals(0, fired.code, fired.out + fired.err);
+        assertEquals("watch", JSON.readTree(fired.out).path("fired").asText());
+
+        Capture acted = agent("act", "--kind=click", "--ref=" + id);
+        assertEquals(0, acted.code, acted.out + acted.err);
+        Capture title = agent("eval", "--expr=document.title", "--world=main");
+        assertEquals("GoGo", JSON.readTree(title.out).path("value").asText(), title.out);
+        assertEquals(id, goId(agent("find", "--query=Go")));
+
+        String unknown = "s999999.h999999";
+        for (Capture failure : List.of(agent("wait-any", "--watch=" + unknown + ":click", "--timeout=100"),
+                agent("act", "--kind=click", "--query=" + unknown),
+                agent("act", "--kind=click", "--ref=" + unknown))) {
+            assertEquals(1, failure.code, failure.out + failure.err);
+            assertTrue((failure.out + failure.err).contains("unknown short id " + unknown),
+                    failure.out + failure.err);
+        }
+    }
+
+    private static String goId(Capture found) throws Exception {
+        assertEquals(0, found.code, found.out + found.err);
+        String id = JSON.readTree(found.out).path("items").path(0).path("handle").asText();
+        assertTrue(id.matches("s\\d+\\.h\\d+"), found.out);
+        return id;
+    }
     private Capture agent(String... args) {
         return run("agent", args);
     }

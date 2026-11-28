@@ -8,6 +8,9 @@ import org.openqa.selenium.remote.RemoteWebDriver;
 import tools.dscode.common.agentfast.ReplyFields;
 import tools.dscode.common.agentfast.ScreenshotReply;
 import tools.dscode.common.agentfast.SelftestUi;
+import tools.dscode.common.agentfast.SessionIds;
+import tools.dscode.common.agentfast.TargetVerb;
+import tools.dscode.control.protocol.AgentEvents;
 import tools.dscode.common.agentsurface.AgentSurfaceRouter;
 import tools.dscode.common.composite.CompositeLog;
 import tools.dscode.common.composite.CompositeRuntime;
@@ -1173,7 +1176,11 @@ public final class AgentControl {
                 return fail(2, "wait-any --watch is <short id>:click");
             }
         }
-        String watchWarning = tools.dscode.common.agentfast.SessionIds.foreignWarning(watchId, runId);
+        if (SessionIds.isShortId(watchId) && SessionIds.expand(watchId) == null) {
+            Result failed = fail(1, "unknown short id " + watchId);
+            failed.body().put("fix", "run find or snap on the current live target");
+            return failed;
+        }
         long timeout;
         try {
             timeout = timeoutMillis(args, 30_000L);
@@ -1181,6 +1188,11 @@ public final class AgentControl {
             return fail(2, "timeout is milliseconds");
         }
         int before = inputCount(project, runId);
+        int watchAfter = -1;
+        if (SessionIds.isShortId(watchId)) {
+            int cursor = AgentEvents.lines(project).size();
+            if (TargetVerb.watchClick(watchId, timeout)) watchAfter = cursor;
+        }
         String chatAfter = "0";
         try {
             chatAfter = ChatLog.latestId(project, runId, "run");
@@ -1200,22 +1212,17 @@ public final class AgentControl {
                     CompositeLog.info("ui", "wait-any panel drain skipped " + failure.getMessage());
                 }
             }
-            Result hit = waitAnyHit(project, runId, before, chatAfter, answerId, chatMode, watchId);
-            if (hit != null) return warned(hit, watchWarning);
+            Result hit = waitAnyHit(project, runId, before, chatAfter, answerId, chatMode, watchId, watchAfter);
+            if (hit != null) return hit;
             if (System.nanoTime() >= deadline) {
-                hit = waitAnyHit(project, runId, before, chatAfter, answerId, chatMode, watchId);
-                if (hit != null) return warned(hit, watchWarning);
+                hit = waitAnyHit(project, runId, before, chatAfter, answerId, chatMode, watchId, watchAfter);
+                if (hit != null) return hit;
                 Result failed = fail(1, "timeout");
                 failed.body().put("op", "wait-any");
-                return warned(failed, watchWarning);
+                return failed;
             }
             tools.dscode.common.agentfast.PushWake.await(wakeSeen, 50, deadline);
         }
-    }
-
-    private static Result warned(Result result, String warning) {
-        if (warning != null && !warning.isEmpty() && result.body() != null) result.body().put("warning", warning);
-        return result;
     }
 
     /** The earliest matching event in this pass, or null when nothing new matches. */
@@ -1226,7 +1233,8 @@ public final class AgentControl {
             String chatAfter,
             String answerId,
             String chatMode,
-            String watchId
+            String watchId,
+            int watchAfter
     ) throws Exception {
         WaitPick pick = new WaitPick();
         if (!answerId.isEmpty()) {
@@ -1261,6 +1269,15 @@ public final class AgentControl {
                 CompositeLog.info("ui", "wait-any chat poll skipped " + failure.getMessage());
             }
         }
+        if (watchAfter >= 0) {
+            List<Map<String, String>> pushed = AgentEvents.lines(project);
+            for (int i = watchAfter; i < pushed.size(); i++) {
+                Map<String, String> event = pushed.get(i);
+                if ("watch-click".equals(event.get("type")) && watchId.equals(event.get("id"))) {
+                    pick.offer(event.get("at"), 2, Map.of("fired", "watch", "id", watchId));
+                }
+            }
+        }
         if (!watchId.isEmpty()) {
             try {
                 for (Map<String, Object> event : PageSurfaces.pollInput(project, runId, before)) {
@@ -1270,7 +1287,7 @@ public final class AgentControl {
                     String ref = event.get("ref") == null ? "" : String.valueOf(event.get("ref"));
                     String handle = event.get("handle") == null ? "" : String.valueOf(event.get("handle"));
                     // A page click carries the element's full ref, not the short id the agent was given.
-                    String full = tools.dscode.common.agentfast.SessionIds.expand(watchId);
+                    String full = SessionIds.expand(watchId);
                     boolean byFull = full != null && !full.equals(watchId) && (full.equals(ref) || full.equals(handle) || full.equals(id));
                     if (!byFull && !watchId.equals(id) && !watchId.equals(ref) && !watchId.equals(handle)) continue;
                     Map<String, Object> fields = new LinkedHashMap<>();

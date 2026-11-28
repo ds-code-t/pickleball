@@ -10,9 +10,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** PKB-HCR 2026-11-28 item 13: a short id from another run id gave no hint; wait-any now warns. */
+/** The legacy registry can still read its run aliases. Wait-any accepts those aliases across runs. */
 class ShortIdScopeWarningTest {
     @TempDir
     Path project;
@@ -29,12 +30,23 @@ class ShortIdScopeWarningTest {
     }
 
     @Test
-    void waitAnyCarriesTheWarningOnTimeout() {
+    void aBackendIdCanBeReusedByADifferentTarget() {
+        String pageOne = SessionIds.internTarget("browser", "page-one", 101, "ref:one:101");
+        String pageTwo = SessionIds.internTarget("browser", "page-two", 101, "ref:two:101");
+        assertNotEquals(pageOne, pageTwo);
+        assertEquals(pageOne, SessionIds.internTarget("browser", "page-one", 101, "ref:one-new:101"));
+        assertEquals("ref:one-new:101", SessionIds.expand(pageOne));
+        assertEquals("ref:two:101", SessionIds.expand(pageTwo));
+    }
+
+    @Test
+    void waitAnyAcceptsALegacyAliasFromAnotherRun() {
         String human = SessionIds.intern("hcr13-h2", 303, "ref:h2-go");
         AgentControl.Result result = AgentControl.execute(project, "hcr13-a2", "wait-any",
                 Map.of("watch", human + ":click", "timeout", "100"), List.of(), "agent-1");
         assertEquals(1, result.exit(), String.valueOf(result.body()));
-        assertTrue(String.valueOf(result.body().get("warning")).contains("hcr13-h2"), String.valueOf(result.body()));
+        assertEquals("timeout", result.body().get("error"));
+        assertFalse(result.body().containsKey("warning"), String.valueOf(result.body()));
         AgentControl.Result own = AgentControl.execute(project, "hcr13-h2", "wait-any",
                 Map.of("watch", human + ":click", "timeout", "100"), List.of(), "agent-1");
         assertFalse(own.body().containsKey("warning"), String.valueOf(own.body()));

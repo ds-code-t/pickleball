@@ -3,6 +3,7 @@ package tools.dscode.common.agentcontrol;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import tools.dscode.common.agentfast.SessionIds;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -142,16 +143,18 @@ class ConsumerFixesP4WaitTest {
     void watchFiresOnThatClickAndIgnoresAnotherId() throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<AgentControl.Result> waiting = submit(pool, Map.of("watch", "s1.h4:click", "chat", "human", "timeout", "3000"));
+            String full = "ref:p4-watch:4";
+            String id = SessionIds.intern("p4-helper", 4, full);
+            Future<AgentControl.Result> waiting = submit(pool, Map.of("watch", id + ":click", "chat", "human", "timeout", "3000"));
             Thread.sleep(250);
             event("click", "s1.h9", "id", "s1.h9");
             Thread.sleep(150);
             assertFalse(waiting.isDone(), "a click for another id must not fire");
-            event("click", "s1.h4", "id", "s1.h4");
+            event("click", "go", "ref", full);
             AgentControl.Result result = waiting.get(3, TimeUnit.SECONDS);
             assertEquals(0, result.exit(), result.body().toString());
             assertEquals("watch", result.body().get("fired"));
-            assertEquals("s1.h4", result.body().get("id"));
+            assertEquals(id, result.body().get("id"));
         } finally {
             pool.shutdownNow();
         }
@@ -162,10 +165,11 @@ class ConsumerFixesP4WaitTest {
     void theEarliestStampWinsAndATiePrefersAnswer() throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
+            String id = SessionIds.intern("p4", 8, "ref:p4-time:8");
             Future<AgentControl.Result> earliest = submit(pool, Map.of(
-                    "answer", "q1", "watch", "s1.h4:click", "timeout", "3000"));
+                    "answer", "q1", "watch", id + ":click", "timeout", "3000"));
             Thread.sleep(250);
-            append("overlay-events.jsonl", "{\"type\":\"click\",\"id\":\"s1.h4\",\"at\":\"2019-01-01T00:00:00Z\"}");
+            append("overlay-events.jsonl", "{\"type\":\"click\",\"id\":\"" + id + "\",\"at\":\"2019-01-01T00:00:00Z\"}");
             append("overlay-events.jsonl", "{\"type\":\"answer\",\"id\":\"q1\",\"choice\":\"Yes\",\"at\":\"2020-01-01T00:00:00Z\"}");
             AgentControl.Result first = earliest.get(3, TimeUnit.SECONDS);
             assertEquals("watch", first.body().get("fired"), first.body().toString());

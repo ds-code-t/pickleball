@@ -87,6 +87,36 @@ public final class TargetVerb {
     /** Time budget for the find or act that is running on this thread. */
     private static final ThreadLocal<LookupBudget> LOOKUP = new ThreadLocal<>();
 
+    /** Register an exact DOM click for wait-any without adding attributes to the page. */
+    public static boolean watchClick(String id, long timeout) {
+        Hit hit = published(id);
+        if (hit == null || !"browser".equals(hit.kind)) return false;
+        Held page = null;
+        try {
+            page = openBrowser(browserOf(hit, null));
+            CdpConnection cdp = page.session.connection();
+            DomNode node = freshNode(hit, cdp, tree(page.session));
+            if (node == null) return false;
+            String session = cdpSessionOf(node);
+            ObjectNode world = Jsons.object();
+            world.put("frameId", hit.frameId);
+            world.put("worldName", "pkb-surface");
+            JsonNode created = session.isBlank()
+                    ? cdp.call("Page.createIsolatedWorld", world, Duration.ofSeconds(5))
+                    : cdp.call("Page.createIsolatedWorld", world, session, Duration.ofSeconds(5));
+            int context = created.path("executionContextId").asInt();
+            if (context <= 0) return false;
+            return "true".equals(callOnNode(cdp, session, node,
+                    "function(){return !!globalThis.__pkbUi && globalThis.__pkbUi.watchClick(this,"
+                            + jsString(id) + "," + Math.max(0L, timeout) + ");}", context));
+        } catch (RuntimeException failure) {
+            tools.dscode.common.composite.CompositeLog.info("ui", "wait-any click registration skipped " + failure.getMessage());
+            return false;
+        } finally {
+            if (page != null) page.release();
+        }
+    }
+
     /** CSS or text selector for a fresh {@code ref:}. Null when the ref is unknown or stale. */
     public static String anchorSelector(String raw) {
         String ref = raw == null ? "" : raw.trim();
@@ -414,6 +444,16 @@ public final class TargetVerb {
         Map<String, String> values = stripHumanOverride(verb, SessionIds.rewrite(args == null ? Map.of() : args));
         RUN.set(runId);
         try {
+            if ("act".equals(verb) || "upload".equals(verb)) {
+                for (String key : List.of("target", "ref", "query")) {
+                    String id = args == null ? null : args.get(key);
+                    if (SessionIds.isShortId(id) && SessionIds.expand(id) == null) {
+                        Outcome failure = fail(verb, "unknown short id " + id.trim());
+                        failure.body().put("fix", "run find or snap on the current live target");
+                        return failure;
+                    }
+                }
+            }
             if ("find".equals(verb) || "act".equals(verb) || "upload".equals(verb)) {
                 LOOKUP.set(LookupBudget.parse(values));
             }
@@ -608,7 +648,7 @@ public final class TargetVerb {
                 return missed;
             }
             String version = docVersion(page.session.connection());
-            List<Map<String, Object>> rows = publish(runId, "browser", page.session.id, version, hits, query, page.session.connection());
+            List<Map<String, Object>> rows = publish(page.session.socket(), "browser", page.session.id, version, hits, query, page.session.connection());
             if (!roleName.isBlank()) stampRoleNames(rows, hits, blank(args.get("name")));
             String exposure = exposureOf(args);
             if (exposure == null) return fail("find", "exposure is human or full");
@@ -637,7 +677,7 @@ public final class TargetVerb {
         List<DomNode> hits = locate(session.root(), query, Map.of());
         if (hits.isEmpty()) return fail("find", "not found");
         String version = "desktop:" + session.sequence();
-        List<Map<String, Object>> rows = publish(runId, "desktop", session.id(), version, hits, query);
+        List<Map<String, Object>> rows = publish(session.id(), "desktop", session.id(), version, hits, query);
         Map<String, Object> body = base("find", "desktop", "desktop", target);
         body.put("docVersion", version);
         body.put("hits", ElementRecord.list(rows, args.get("fields")));
@@ -994,7 +1034,7 @@ public final class TargetVerb {
                     DomNode chosen = blank(args.get("pick")).isBlank() ? null : pickHit(hits, args.get("pick"));
                     if (chosen == null) {
                         Outcome missed = fail("act", "ambiguous");
-                        List<Map<String, Object>> candidates = publish(runId, "browser", page.session.id, docVersion(page.session.connection()), hits, query, page.session.connection());
+                        List<Map<String, Object>> candidates = publish(page.session.socket(), "browser", page.session.id, docVersion(page.session.connection()), hits, query, page.session.connection());
                         noteLost(candidates, hits, args.get("pick"));
                         missed.body().put("candidates", candidates);
                         missed.body().put("fix", blank(args.get("pick")).isBlank()
@@ -1574,7 +1614,7 @@ public final class TargetVerb {
             DomNode chosen = blank(args.get("pick")).isBlank() ? null : pickHit(hits, args.get("pick"));
             if (chosen == null) {
                 Outcome missed = fail("act", "ambiguous");
-                missed.body().put("candidates", publish(runId, "desktop", session.id(), "desktop:" + session.sequence(), hits, query));
+                missed.body().put("candidates", publish(session.id(), "desktop", session.id(), "desktop:" + session.sequence(), hits, query));
                 missed.body().put("fix", blank(args.get("pick")).isBlank()
                         ? "pass --ref or a tighter --query"
                         : "pass --pick as a 1-based index or the accessible name");
@@ -1681,7 +1721,7 @@ public final class TargetVerb {
             }
             String version = docVersion(page.session.connection());
             List<DomNode> shown = interactive(shownRoot, depth);
-            List<Map<String, Object>> rows = publish(runId, "browser", page.session.id, version, shown, "", page.session.connection());
+            List<Map<String, Object>> rows = publish(page.session.socket(), "browser", page.session.id, version, shown, "", page.session.connection());
             SnapFindIndex.indexPublished(project, runId, version, rows);
             String exposure = exposureOf(args);
             if (exposure == null) return fail("snap", "exposure is human or full");
@@ -1775,7 +1815,7 @@ public final class TargetVerb {
         DesktopTree.Session session = desktopSession(target, args);
         if ("diff".equals(mode)) session = DesktopTree.reread(session.id());
         String version = "desktop:" + session.sequence();
-        List<Map<String, Object>> rows = publish(runId, "desktop", session.id(), version, interactive(session.root()), "");
+        List<Map<String, Object>> rows = publish(session.id(), "desktop", session.id(), version, interactive(session.root()), "");
         SnapFindIndex.indexPublished(project, runId, version, rows);
         Map<String, Object> body = base("snap", "desktop", "desktop", target);
         body.put("mode", mode);
@@ -2782,10 +2822,15 @@ public final class TargetVerb {
 
     /** {@code null} when the node cannot be called. The result is the returned string. */
     private static String callOnNode(CdpConnection cdp, String sessionId, DomNode node, String function) {
+        return callOnNode(cdp, sessionId, node, function, 0);
+    }
+
+    private static String callOnNode(CdpConnection cdp, String sessionId, DomNode node, String function, int context) {
         if (cdp == null || node == null || node.backendNodeId <= 0 || function == null || function.isBlank()) return null;
         try {
             ObjectNode resolve = Jsons.object();
             resolve.put("backendNodeId", node.backendNodeId);
+            if (context > 0) resolve.put("executionContextId", context);
             JsonNode resolved = sessionId == null || sessionId.isBlank()
                     ? cdp.call("DOM.resolveNode", resolve, Duration.ofSeconds(5))
                     : cdp.call("DOM.resolveNode", resolve, sessionId, Duration.ofSeconds(5));
@@ -4741,8 +4786,8 @@ public final class TargetVerb {
         return null;
     }
 
-    private static List<Map<String, Object>> publish(String runId, String kind, String sessionId, String version, List<DomNode> nodes, String query) {
-        return publish(runId, kind, sessionId, version, nodes, query, null);
+    private static List<Map<String, Object>> publish(String targetScope, String kind, String sessionId, String version, List<DomNode> nodes, String query) {
+        return publish(targetScope, kind, sessionId, version, nodes, query, null);
     }
 
     /** Identity chains for minted refs, so {@code act --refind=chain} can re-find a stale ref (bounded). */
@@ -4764,7 +4809,7 @@ public final class TargetVerb {
         }
     }
 
-    private static List<Map<String, Object>> publish(String runId, String kind, String sessionId, String version, List<DomNode> nodes, String query, CdpConnection cdp) {
+    private static List<Map<String, Object>> publish(String targetScope, String kind, String sessionId, String version, List<DomNode> nodes, String query, CdpConnection cdp) {
         Map<String, String[]> frames = cdp == null ? Map.of() : frameIndex(cdp);
         Map<DomNode, JsonNode> chains = "desktop".equals(kind) ? Map.of() : chainsOf(nodes);
         Map<Long, JsonNode> live = cdp == null ? Map.of() : CollabRows.values(cdp, nodes);
@@ -4772,7 +4817,7 @@ public final class TargetVerb {
         for (DomNode node : nodes) {
             String legacy = "ref:" + version + ":" + node.backendNodeId;
             String ref = publishedRef(version, node.backendNodeId);
-            String shortId = SessionIds.intern(runId, node.backendNodeId, legacy);
+            String shortId = SessionIds.internTarget(kind, targetScope, node.backendNodeId, legacy);
             String selector = selector(node, query);
             String[] identity = new String[2];
             String frameId = reportedFrame(cdp, node, frames, identity);
@@ -5023,7 +5068,7 @@ public final class TargetVerb {
         }
         String version = docVersion(session.connection());
         List<Map<String, Object>> rows = publish(
-                runId, "browser", session.id, version, interactive(shown), "", session.connection());
+                session.socket(), "browser", session.id, version, interactive(shown), "", session.connection());
         return sectioned(rows, Map.of());
     }
 
@@ -5031,7 +5076,7 @@ public final class TargetVerb {
         if (session == null || session.root() == null) return List.of();
         String version = "desktop:" + session.sequence();
         List<Map<String, Object>> rows = publish(
-                runId, "desktop", session.id(), version, interactive(session.root()), "");
+                session.id(), "desktop", session.id(), version, interactive(session.root()), "");
         return sectioned(rows, Map.of());
     }
 

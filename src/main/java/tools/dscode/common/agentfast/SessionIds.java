@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class SessionIds {
     private static final ConcurrentHashMap<String, String> SCOPE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, String> TARGET_SCOPES = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, String> NODE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, String> FULL = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, AtomicInteger> COUNTERS = new ConcurrentHashMap<>();
@@ -39,7 +40,7 @@ public final class SessionIds {
     }
 
     /**
-     * HCR-13: short ids are scoped per run id. A blank string when {@code shortId} is this run's or unknown here,
+     * For short ids issued through the legacy run-scoped API. A blank string when {@code shortId} is this run's or unknown here,
      * otherwise a warning naming the run id it belongs to.
      */
     public static String foreignWarning(String shortId, String runId) {
@@ -52,9 +53,23 @@ public final class SessionIds {
                 + "; short ids are scoped per run id, so find the element again with this --run-id";
     }
 
+    public static boolean isShortId(String id) {
+        return id != null && id.trim().matches("s\\d+\\.h\\d+");
+    }
+
+    /** Allocate within the live target, independently of the calling run. */
+    public static String internTarget(String kind, String target, long backend, String fullRef) {
+        String scope = TARGET_SCOPES.computeIfAbsent(kind + ":" + target,
+                ignored -> "s" + SESSIONS.incrementAndGet());
+        return internScoped(scope, backend, fullRef);
+    }
+
     /** Same backend id keeps the same short id. The stored expansion updates. */
     public static String intern(String runId, long backend, String fullRef) {
-        String scope = scope(runId);
+        return internScoped(scope(runId), backend, fullRef);
+    }
+
+    private static String internScoped(String scope, long backend, String fullRef) {
         String nodeKey = scope + ":" + backend;
         String id = NODE.computeIfAbsent(nodeKey, ignored -> {
             int next = COUNTERS.computeIfAbsent(scope, key -> new AtomicInteger()).incrementAndGet();
