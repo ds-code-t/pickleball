@@ -250,7 +250,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-25 (M-VS-02 Visual components (A→H))** — Covers: `SurfaceAssets` label, border, arrow, step badge, magnifier, spotlight; `ui-verify`; the `un*` verbs.
 - Steps (A): `pkb label --text=Email-here --handle=email`, `pkb border --handle=go --color=red`, `pkb arrow --handle=go --direction=left`, `pkb step-badge --number=1 --text=First --handle=email`, `pkb magnifier --zoom=2 --handle=go`, `pkb spotlight --dim=0.6 --handle=email`, then `pkb ui-verify`.
-- Assert (A): `ui-verify` lists six placements with `visible=true`, a `rect`, and `overlaps`. Assert (H): `snap --include=placements` lists them, the screenshot shows each one, and H can still click Go through the spotlight unless the placement used `--block=true`. Then A removes each with its `un*` verb and `--id`. H's `snap --include=placements` is then empty.
+- Assert (A): `ui-verify` lists six placements with `visible=true`, a `rect`, and `overlaps`. Assert (H): `snap --include=placements` lists them, the screenshot shows each one, and H can still click Go through the spotlight unless the placement used `--block=true`. Then A removes each with its `un*` verb and `--id`. H's `snap --include=placements` then has no `placement=` rows for those IDs.
 
 - Card placement check (A→H): With free space on the fixture, show an unanchored `pin` and an `ask`. H can still click the page controls, and the pin stays in place when A closes the question and adds a checklist.
 
@@ -260,7 +260,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-27 (M-VS-04 Pin, toast, checklist, progress (A→H))** — Covers: `pin`, `toast`, `checklist`, `progress` (`progress` needs a spine `--session`, see M-LK-01).
 - Steps (A): `pkb pin --text=Pinned-note`, `pkb toast --text=Saved`, `pkb checklist --items=One|Two|Three`, then `pkb checklist --id=<id> --check=2`.
-- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. The 2026-11-23 run found pins invisible to `snap` and `find`. Record whether `snap --include=placements` lists the pin now. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H tries clicking row 3, and A checks `ui-poll`.
+- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. H sees the pin in `snap --include=placements` as `placement=pin:<id>` and in `find --query=Pinned-note --purpose=placement`. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H tries clicking row 3, and A checks `ui-poll`.
 
 **HCR-28 (M-VS-05 Batch UI and TTL (A, H check))** — Covers: `ui-catalog`, `ui-apply` (`--scope`, `--ttl`), `ui-poll`, `UiBatch`.
 - Steps (A): `pkb ui-catalog`, then `pkb ui-apply --ops=@C:\pkb-manual\ops.json --ttl=10`, where the file holds a label on `#email` and a toast. Wait 12 s.

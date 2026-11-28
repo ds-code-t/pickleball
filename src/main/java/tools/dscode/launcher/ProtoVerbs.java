@@ -40,6 +40,9 @@ final class ProtoVerbs {
         List<String> positional = PwCommand.positional(args, project);
         if (!positional.isEmpty()) flags.put("_args", String.join(" ", positional));
         try {
+            if ("downloads".equals(command) && flags.containsKey("dir")) {
+                flags.put("dir", Path.of(flags.get("dir")).toAbsolutePath().normalize().toString());
+            }
             if ("browser-events".equals(command)) return events(project, flags, out, err);
             if ("errors".equals(command)) {
                 // E3: errors [--since] [--follow] is browser-events --kinds=error.

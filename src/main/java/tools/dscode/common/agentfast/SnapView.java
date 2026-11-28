@@ -19,7 +19,7 @@ public final class SnapView {
     static final java.util.Set<String> KNOWN_FIELDS = java.util.Set.of(
             "ref", "id", "role", "type", "name", "handle", "visible", "coveredBy", "enabled", "interactive", "frame",
             "via", "shadow", "shadow_path", "collapsed", "source", "value", "checked", "purpose", "badge",
-            "highlight", "guide", "card", "msg", "at", "agent", "channel", "text", "pageId", "read",
+            "placement", "highlight", "guide", "card", "msg", "at", "agent", "channel", "text", "pageId", "read",
             "event", "sessionId", "priority"
     );
 

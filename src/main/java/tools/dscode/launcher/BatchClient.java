@@ -106,7 +106,7 @@ final class BatchClient {
         PkbMain.writeUtf8(err, diagnostics);
         JsonNode reply = parse(body);
         if (reply != null && reply.isObject() && reply.path("v").asInt() == AgentEnvelope.VERSION
-                && reply.has("op") && reply.has("items") && reply.has("state")) {
+                && reply.has("op") && reply.has("items") && reply.has("ok") && reply.has("trunc")) {
             emit(out, reply);
             return exit;
         }

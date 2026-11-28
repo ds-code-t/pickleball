@@ -1249,6 +1249,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/Release218RecommendationsTest.java`
 - `src/test/java/tools/dscode/launcher/RendererShownRunTest.java`
 - `src/test/java/tools/dscode/launcher/RendererStoreSessionTest.java`
+- `src/test/java/tools/dscode/launcher/ReplyNoiseTest.java`
 - `src/test/java/tools/dscode/launcher/RetestFixesLiveTest.java`
 - `src/test/java/tools/dscode/launcher/RouteLiveTest.java`
 - `src/test/java/tools/dscode/launcher/ScreencastLiveTest.java`

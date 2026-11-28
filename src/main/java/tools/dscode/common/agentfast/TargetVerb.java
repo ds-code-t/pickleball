@@ -639,7 +639,14 @@ public final class TargetVerb {
                 capped = searched.capped();
             }
             hits = new ArrayList<>(hits);
-            hits.removeIf(TargetVerb::hiddenInput);
+            hits.removeIf(node -> hiddenInput(node) || inertCopy(node));
+            if (roleName.isBlank()) {
+                hits = hits.stream().map(node -> {
+                    DomNode parent = node.parent;
+                    return CollabRows.placementRoot(parent) && !interactiveNode(node)
+                            && name(parent).equals(name(node)) ? parent : node;
+                }).distinct().toList();
+            }
             if (hits.isEmpty()) {
                 Outcome missed = fail("find", "not found");
                 if (capped != null) missed.body().put("scrollSearch", capped);
@@ -1720,7 +1727,12 @@ public final class TargetVerb {
                 shownRoot = scoped;
             }
             String version = docVersion(page.session.connection());
-            List<DomNode> shown = interactive(shownRoot, depth);
+            List<DomNode> shown = new ArrayList<>();
+            walkInteractive(shownRoot, depth, shown, true);
+            String include = blank(args.get("include"));
+            if (!CollabRows.includesPlacements(include)) {
+                shown.removeIf(node -> CollabRows.placementRoot(node) && !interactiveNode(node));
+            }
             List<Map<String, Object>> rows = publish(page.session.socket(), "browser", page.session.id, version, shown, "", page.session.connection());
             SnapFindIndex.indexPublished(project, runId, version, rows);
             String exposure = exposureOf(args);
@@ -2448,7 +2460,7 @@ public final class TargetVerb {
                         ? pkbContext(page.session.connection())
                         : pkbContext(page.session.connection(), session, runId);
                 if (context <= 0) {
-                    Outcome failed = fail("eval", "eval failed");
+                    Outcome failed = fail("eval", "eval failed: pkb execution context is unavailable");
                     stamp(failed.body(), page.session.connection(), null);
                     if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
                     return failed;
@@ -2459,7 +2471,12 @@ public final class TargetVerb {
                     ? page.session.connection().call("Runtime.evaluate", params, Duration.ofSeconds(10))
                     : page.session.connection().call("Runtime.evaluate", params, session, Duration.ofSeconds(10));
             if (value.has("exceptionDetails")) {
-                Outcome failed = fail("eval", "eval failed");
+                JsonNode details = value.path("exceptionDetails");
+                String description = details.path("exception").path("description").asText("");
+                String message = description.lines().findFirst().orElse("");
+                if (message.isBlank()) message = details.path("exception").path("value").asText("");
+                if (message.isBlank()) message = details.path("text").asText("JavaScript exception");
+                Outcome failed = fail("eval", "eval failed: " + message);
                 stamp(failed.body(), page.session.connection(), null);
                 if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
                 return failed;
@@ -4657,17 +4674,21 @@ public final class TargetVerb {
     }
 
     private static void walkInteractive(DomNode node, int depthLeft, List<DomNode> hits) {
-        if (node == null) return;
+        walkInteractive(node, depthLeft, hits, false);
+    }
+
+    private static void walkInteractive(DomNode node, int depthLeft, List<DomNode> hits, boolean placements) {
+        if (node == null || (placements && node.attributes.containsKey("data-pkb-copy"))) return;
         if (depthWrapper(node)) {
-            for (DomNode child : node.children) walkInteractive(child, depthLeft, hits);
-            for (DomNode shadow : node.shadowRoots) walkInteractive(shadow, depthLeft, hits);
+            for (DomNode child : node.children) walkInteractive(child, depthLeft, hits, placements);
+            for (DomNode shadow : node.shadowRoots) walkInteractive(shadow, depthLeft, hits, placements);
             return;
         }
-        if (interactiveNode(node) && !hiddenInput(node)) hits.add(node);
+        if ((interactiveNode(node) || (placements && CollabRows.placementRoot(node))) && !hiddenInput(node)) hits.add(node);
         if (depthLeft == 0) return;
         int next = depthLeft < 0 ? -1 : depthLeft - 1;
-        for (DomNode child : node.children) walkInteractive(child, next, hits);
-        for (DomNode shadow : node.shadowRoots) walkInteractive(shadow, next, hits);
+        for (DomNode child : node.children) walkInteractive(child, next, hits, placements);
+        for (DomNode shadow : node.shadowRoots) walkInteractive(shadow, next, hits, placements);
     }
 
     /** Negative when {@code --depth} is not a number. {@link Integer#MIN_VALUE} is that failure. */
@@ -4813,6 +4834,7 @@ public final class TargetVerb {
         Map<String, String[]> frames = cdp == null ? Map.of() : frameIndex(cdp);
         Map<DomNode, JsonNode> chains = "desktop".equals(kind) ? Map.of() : chainsOf(nodes);
         Map<Long, JsonNode> live = cdp == null ? Map.of() : CollabRows.values(cdp, nodes);
+        Map<Long, String> outlines = tools.dscode.common.agentcontrol.PageSurfaces.outlines(cdp);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (DomNode node : nodes) {
             String legacy = "ref:" + version + ":" + node.backendNodeId;
@@ -4838,7 +4860,9 @@ public final class TargetVerb {
                 CHAINS.put(shortId, chain);
             }
             boolean layoutShown = inspectionLayoutVisible(node);
-            String cover = inspectionCover(cdp, node, layoutShown);
+            boolean placement = CollabRows.placementRoot(node);
+            // Decorative placement roots are visible paint even when pointer events pass through them.
+            String cover = placement ? "" : inspectionCover(cdp, node, layoutShown);
             boolean collapsed = collapsedRow(node);
             boolean enabled = !node.states.contains("disabled") && !node.attributes.containsKey("disabled");
             String roleName = role(node);
@@ -4867,6 +4891,8 @@ public final class TargetVerb {
                 row.put("shadow_path", shadowPath);
             }
             CollabRows.put(row, node, live);
+            String outline = outlines.get(node.backendNodeId);
+            if (outline != null && cdpSessionOf(node).isBlank()) row.put("highlight", outline);
             rows.add(row);
         }
         return rows;

@@ -50,6 +50,65 @@ class CollabFixesLiveTest {
     }
 
     @Test
+    @Timeout(value = 150, unit = TimeUnit.SECONDS)
+    void helperSeesAgentPlacementsOutlineAndGuideBadge() throws Exception {
+        start(page("placements.html", """
+                <input id="email" aria-label="Email"><button id="go">Go</button>
+                """), "helper");
+        List<String> kinds = List.of("label", "border", "arrow", "step-badge", "magnifier", "spotlight", "pin");
+        for (String kind : kinds) {
+            Capture placed = kind.equals("pin")
+                    ? run(kind, "--text=Pinned-note", "--run-id=agent")
+                    : run(kind, "--handle=email", "--text=Email-here", "--number=1", "--direction=left", "--run-id=agent");
+            assertEquals(0, placed.code, placed.err + placed.out);
+        }
+        Capture go = run("find", "--query=Go", "--run-id=helper");
+        assertEquals(0, go.code, go.err + go.out);
+        String handle = JSON.readTree(go.out).path("items").get(0).path("handle").asText();
+        assertFalse(handle.isBlank(), go.out);
+        Capture highlight = run("highlight", "--handle=" + handle, "--preset=outline-red", "--run-id=agent");
+        assertEquals(0, highlight.code, highlight.err + highlight.out);
+        assertTrue(highlight.out.contains("Overlay.highlightNode"), highlight.out);
+        assertEquals(0, run("panel-open", "--tab=chat", "--run-id=agent").code);
+        Capture guide = run("guide", "--id=hcr21", "--steps=[{\"t\":\"#go\",\"say\":\"Click Go\",\"do\":\"click\"}]", "--run-id=agent");
+        assertEquals(0, guide.code, guide.err + guide.out);
+        assertEquals(0, run("panel-open", "--tab=chat", "--run-id=agent").code);
+
+        Capture snap = run("snap", "--include=placements", "--exposure=human", "--run-id=helper");
+        assertEquals(0, snap.code, snap.err + snap.out);
+        for (String kind : kinds) {
+            String placement = kind.equals("step-badge") ? "step" : kind;
+            assertTrue(snap.out.contains("placement=" + placement + ":pkb-"), snap.out);
+        }
+        assertTrue(snap.out.contains("highlight=outline-red"), snap.out);
+        assertEquals(1, JSON.readTree(snap.out).path("items").valueStream()
+                .filter(row -> row.asText().startsWith("- textbox \"Email\"")).count(), snap.out);
+        assertTrue(JSON.readTree(snap.out).path("items").valueStream()
+                .anyMatch(row -> row.asText().contains("guide-tab") && row.asText().contains("badge=1")), snap.out);
+
+        Capture pin = run("find", "--query=Pinned-note", "--purpose=placement", "--run-id=helper");
+        assertEquals(0, pin.code, pin.err + pin.out);
+        JsonNode pinRow = JSON.readTree(pin.out).path("items").get(0);
+        assertEquals("Pinned-note", pinRow.path("name").asText(), pin.out);
+        assertTrue(pinRow.path("placement").asText().startsWith("pin:pkb-"), pin.out);
+        assertFalse(pinRow.path("interactive").asBoolean(true), pin.out);
+        Capture outlined = run("find", "--query=Go", "--run-id=helper");
+        assertEquals(0, outlined.code, outlined.err + outlined.out);
+        assertEquals("outline-red", JSON.readTree(outlined.out).path("items").get(0).path("highlight").asText(),
+                outlined.out);
+        Capture guideTab = run("find", "--role=tab", "--name=Guide", "--run-id=helper");
+        assertEquals(0, guideTab.code, guideTab.err + guideTab.out);
+        assertEquals("1", JSON.readTree(guideTab.out).path("items").get(0).path("badge").asText(), guideTab.out);
+
+        assertEquals(0, run("unhighlight", "--run-id=agent").code);
+        assertEquals(0, run("html-cleanup", "--run-id=agent").code);
+        Capture cleared = run("snap", "--include=placements", "--run-id=helper");
+        assertEquals(0, cleared.code, cleared.err + cleared.out);
+        assertFalse(cleared.out.contains("placement="), cleared.out);
+        assertFalse(cleared.out.contains("highlight="), cleared.out);
+    }
+
+    @Test
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     void c2_cardClickIsAppliedANoOpIsNotAndTabMovesFocus() throws Exception {
         start(page("c2.html", """

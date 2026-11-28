@@ -22,7 +22,7 @@ import java.util.Set;
  */
 public final class CollabRows {
     /** Row keys this class may add, in print order. {@code --include} narrows them by group. */
-    static final List<String> KEYS = List.of("value", "checked", "purpose", "badge", "highlight", "guide", "card", "msg");
+    static final List<String> KEYS = List.of("value", "checked", "purpose", "badge", "placement", "highlight", "guide", "card", "msg");
 
     private static final Set<String> FIELDS = Set.of("input", "textarea", "select");
 
@@ -65,6 +65,17 @@ public final class CollabRows {
         }
         String purpose = attr(node, "data-pkb-purpose");
         if (!purpose.isBlank()) row.put("purpose", String.join(",", purpose.trim().split("\\s+")));
+        if (placementRoot(node)) {
+            String kind = attr(node, "data-pkb-kind");
+            for (DomNode child : node.children) {
+                String cardKind = attr(child, "data-pkb-card");
+                if (Set.of("pin", "toast", "checklist", "status").contains(cardKind)) {
+                    kind = cardKind;
+                    break;
+                }
+            }
+            row.put("placement", kind + ":" + attr(node, "data-pkb-id"));
+        }
         String badge = badge(node);
         if (!badge.isBlank()) row.put("badge", badge);
         // unhighlight removes data-pkb-style; a leftover data-pkb-highlight alone is not a highlight.
@@ -207,7 +218,8 @@ public final class CollabRows {
                 case "highlights", "highlight" -> keep.add("highlight");
                 case "cards", "card" -> keep.add("card");
                 case "guide", "guides" -> keep.add("guide");
-                case "purpose", "purposes", "placements", "placement" -> { keep.add("purpose"); keep.add("badge"); }
+                case "purpose", "purposes" -> { keep.add("purpose"); keep.add("badge"); }
+                case "placements", "placement" -> keep.addAll(List.of("purpose", "badge", "placement", "highlight"));
                 case "chat", "msg", "messages" -> keep.add("msg");
                 default -> { }
             }
@@ -215,6 +227,22 @@ public final class CollabRows {
         for (Map<String, Object> row : rows) {
             for (String key : KEYS) if (!keep.contains(key)) row.remove(key);
         }
+    }
+
+    static boolean includesPlacements(String include) {
+        if (include == null || include.isBlank()) return true;
+        for (String raw : include.split(",")) {
+            String token = raw.trim().toLowerCase(Locale.ROOT);
+            if ("placements".equals(token) || "placement".equals(token)) return true;
+        }
+        return false;
+    }
+
+    static boolean placementRoot(DomNode node) {
+        return !attr(node, "data-pkb-id").isBlank()
+                && !attr(node, "data-pkb-kind").isBlank()
+                && List.of(attr(node, "data-pkb-purpose").split("\\s+")).contains("placement")
+                && !attr(node, "data-pkb-id").equals(attr(node.parent, "data-pkb-id"));
     }
 
     static boolean isField(DomNode node) {

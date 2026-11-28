@@ -145,6 +145,33 @@ public final class AgentEnvelope {
         }
     }
 
+    /** Applies the opt-in CLI presentation after the worker or local verb has supplied its envelope. */
+    public static String compact(String json) {
+        try {
+            if (!(JSON.readTree(json) instanceof ObjectNode body)) return json;
+            body.remove(List.of("recent", "cursors", "state", "timing", "elapsedMs"));
+            if (body.hasNonNull("docVersion") && body.get("docVersion").equals(body.get("doc_version"))) {
+                body.remove("doc_version");
+            }
+            if (body.get("err") instanceof ObjectNode error) {
+                body.remove(List.of("error", "fix", "sum"));
+                String message = error.path("msg").asText();
+                if (message.equals(error.path("code").asText())) error.remove("code");
+                String fix = error.path("fix").asText();
+                if (fix.startsWith("help ")) {
+                    if (message.startsWith("unknown field ")) fix = "Pass one of the known names.";
+                    else if ("timeout".equals(message)) fix = "Pass --timeout=<ms>.";
+                    else if ("covered".equals(message)) fix = "Wait for the covering element to clear.";
+                    else if ("not found".equals(message)) fix = "Check the target with find or snap.";
+                    error.put("fix", fix);
+                }
+            }
+            return JSON.writeValueAsString(body);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            return json;
+        }
+    }
+
     /** Line rendering of an envelope. Smaller than the JSON object. */
     public static String renderLines(String json) {
         try {
@@ -156,11 +183,13 @@ public final class AgentEnvelope {
             text.append(" ms=").append(node.path("ms").asLong(node.path("elapsedMs").asLong(0)));
             text.append('\n');
             JsonNode state = node.path("state");
-            text.append("state.session=").append(LineView.token(state.path("session").asText("")));
-            text.append(" state.browser=").append(LineView.token(state.path("browser").asText("")));
-            text.append(" state.frame=").append(LineView.token(state.path("frame").asText("")));
-            text.append(" state.lease=").append(LineView.token(state.path("lease").asText("")));
-            text.append('\n');
+            if (!state.isMissingNode()) {
+                text.append("state.session=").append(LineView.token(state.path("session").asText("")));
+                text.append(" state.browser=").append(LineView.token(state.path("browser").asText("")));
+                text.append(" state.frame=").append(LineView.token(state.path("frame").asText("")));
+                text.append(" state.lease=").append(LineView.token(state.path("lease").asText("")));
+                text.append('\n');
+            }
             if (node.has("sum")) {
                 text.append("sum=").append(LineView.token(node.path("sum").asText(""))).append('\n');
             }
@@ -173,7 +202,13 @@ public final class AgentEnvelope {
             text.append("next=").append(LineView.token(node.path("next").asText(""))).append('\n');
             text.append("trunc.on=").append(node.path("trunc").path("on").asBoolean(false)).append('\n');
             if (!node.path("err").isMissingNode() && !node.path("err").isNull()) {
-                text.append("err.code=").append(LineView.token(node.path("err").path("code").asText(""))).append('\n');
+                JsonNode error = node.path("err");
+                if (state.isMissingNode()) {
+                    text.append("err.msg=").append(LineView.token(error.path("msg").asText(""))).append('\n');
+                    text.append("err.fix=").append(LineView.token(error.path("fix").asText(""))).append('\n');
+                } else {
+                    text.append("err.code=").append(LineView.token(error.path("code").asText(""))).append('\n');
+                }
             }
             return text.toString().stripTrailing();
         } catch (Exception failure) {
