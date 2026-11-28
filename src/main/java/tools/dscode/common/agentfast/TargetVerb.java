@@ -4958,14 +4958,21 @@ public final class TargetVerb {
             boolean alwaysFull,
             Map<String, String> args
     ) {
-        List<Map<String, Object>> filtered = new ArrayList<>(SnapView.filter(rows, args));
+        List<String> fields = SnapView.fieldNames(args);
+        SnapView.requireFields(fields, rows);
+        List<Map<String, Object>> filtered = SnapView.matching(rows, args);
         int lineBudget = SnapView.lineBudget(args);
         boolean truncated = false;
         if (filtered.size() > lineBudget) {
             filtered = new ArrayList<>(filtered.subList(0, lineBudget));
             truncated = true;
         }
-        List<Map<String, Object>> objects = ElementRecord.list(filtered, args == null ? null : args.get("fields"));
+        List<Map<String, Object>> objects = fields.isEmpty() ? ElementRecord.list(filtered, null)
+                : filtered.stream().map(row -> {
+                    Map<String, Object> record = new LinkedHashMap<>(row);
+                    record.putAll(ElementRecord.from(row, null));
+                    return SnapView.project(record, fields);
+                }).toList();
         body.put("lines", objects);
         int byteBudget = SnapView.byteBudget(args);
         body.put("replyBudget", byteBudget);
@@ -4974,9 +4981,10 @@ public final class TargetVerb {
             body.put("ref", filtered.get(0).get("ref"));
             body.put("id", filtered.get(0).get("id"));
         }
-        List<String> all = sectioned(SnapView.matching(rows, args), args);
         if (truncated) body.put("truncated", true);
-        if (truncated || alwaysFull) body.put("full", writeLines(project, runId, all));
+        if (truncated || alwaysFull) {
+            body.put("full", writeLines(project, runId, sectioned(SnapView.matching(rows, args), args)));
+        }
     }
 
     private static boolean jsonFormat(Map<String, String> args) {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import tools.dscode.browser.BrowserProtocols;
+import tools.dscode.common.agentfast.SnapView;
 
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -15,6 +16,13 @@ import java.util.Set;
 
 /** E2 host commands: host status/stop, and the unified browser event stream (start, read, context). */
 final class EventCommands {
+    private static final Set<String> EVENT_FIELDS = Set.of(
+            "seq", "at", "session", "run", "context", "frame", "source", "kind", "subkind", "step", "scenario",
+            "url", "method", "status", "level", "text", "requestId", "durationMs", "bytes", "redacted",
+            "line", "column", "stack", "worker", "original", "httpMethod", "type", "initiator", "requestHeaders",
+            "statusText", "mime", "protocol", "remote", "cache", "security", "ttfbMs", "headersMs",
+            "responseHeaders", "encodedBytes");
+
     private EventCommands() {
     }
 
@@ -189,16 +197,19 @@ final class EventCommands {
         }
         String via = ensureStarted(host, f).path("via").asText();
         int limit = parseInt(f.get("limit"), 200);
+        boolean newest = !f.containsKey("follow") && parseInt(f.get("limit"), 0) > 0;
         long waitMs = Math.min(120_000, parseInt(f.get("wait-ms"), 0));
         long emptyCursor = cursorOf(f.get("since"), host);
-        List<ObjectNode> rows = host.hub().read(owner, f.get("since"), requested, f.get("match"), f.get("level"), limit, waitMs);
+        List<ObjectNode> rows = host.hub().read(owner, f.get("since"), requested, f.get("match"), f.get("level"),
+                limit, waitMs, newest);
         if (f.containsKey("reveal")) {
             rows = rows.stream().map(ObjectNode::deepCopy).toList();
             MonitorCommands.reveal(host, rows);
         }
         ObjectNode out = ProtoJson.obj().put("op", "browser-events").put("schema", BrowserEventHub.SCHEMA).put("via", via);
-        ArrayNode array = out.putArray("rows");
+        ArrayNode array = ProtoJson.MAPPER.createArrayNode();
         rows.forEach(array::add);
+        out.set("rows", SnapView.projectJsonRows(array, f, EVENT_FIELDS));
         out.put("cursor", rows.isEmpty() ? emptyCursor : rows.get(rows.size() - 1).path("seq").asLong());
         return out;
     }

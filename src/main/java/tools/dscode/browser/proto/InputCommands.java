@@ -13,6 +13,7 @@ import tools.dscode.browser.BrowserProtocols;
 import tools.dscode.browser.BrowserProtocols.Backend;
 import tools.dscode.browser.UnsupportedProtocolOperation;
 import tools.dscode.common.agentcontrol.HumanLock;
+import tools.dscode.common.agentfast.SnapView;
 
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -28,6 +29,8 @@ import java.util.Set;
  * their refs ({@code aria-snap}, {@code act --aria-ref}). Backends follow {@link BrowserProtocols#CAPABILITIES}.
  */
 final class InputCommands {
+    private static final Set<String> ROLE_FIELDS = Set.of(
+            "role", "name", "tag", "id", "text", "description", "box", "frame", "source");
     /** Describes one element; works with {@code this} (CDP callFunctionOn) or the first argument (BiDi, Playwright). */
     static final String DESCRIBE_FN = "function(n){const el=(n&&n.nodeType)?n:this;const r=el.getBoundingClientRect();"
             + "const ids=(el.getAttribute('aria-describedby')||'').split(/\\s+/).filter(Boolean);"
@@ -624,7 +627,7 @@ final class InputCommands {
         }
         ObjectNode out = ProtoJson.obj().put("op", "find").put("via", served.via().id()).put("role", role).put("count", items.size());
         if (name != null) out.put("name", name);
-        out.set("items", items);
+        out.set("items", SnapView.projectJsonRows(items, f, ROLE_FIELDS));
         return out;
     }
 

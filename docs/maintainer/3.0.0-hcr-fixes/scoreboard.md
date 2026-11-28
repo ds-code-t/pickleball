@@ -60,7 +60,7 @@ These were "owner decision" items in the HCR run; Dan approved all four on 2026-
 | Item | Reason |
 |---|---|
 | (a) remaining slowdowns (first call after idle, `start` 23 s) | The idle report has one sample and the browser start lacks stage timing. See [batch client design](batch-client.md). |
-| (h) Noise | Partly fixed in `6d72375e1`. CLI agent replies support `--compact` and one error. Browser `eval` reports the JavaScript exception. Explicit `downloads --dir` resolves from the caller, and desktop `--exe` already does. `ReplyNoiseTest`, `HcrLiveFixesTest.evalFailureReportsTheJavaScriptException`, `ContextLiveTest.covers_command_downloads`, `DesktopExeAndIdsTest`; batch also checks one compact failure envelope. Windows targeted checks include headless Chrome. No headed check. Remaining: selecting the newest N browser events with `--limit`, `--fields` format and unknown-key consistency, and Store size. See [design](reply-noise.md). |
+| (h) Noise | Partly fixed in `6d72375e1` and `pending-reply-noise-rest`. The earlier compact, eval and caller-relative download fixes still apply. The follow-up selects the newest matching rows with an explicit read limit, keeps projection in the original format, rejects unknown projection keys, and stops unchanged hydration writes from growing the Store change log. `BrowserEventsLiveTest`, `FormatViewTest`, `ReplyNoiseTest`, and `ChangesCliTest`. Windows headless checks. Remaining: measure the 135 MB HCR Store and decide how to reclaim its existing data. See [measurements](reply-noise-rest.md). |
 
 ## Codex round (2026-11-28, branch `3.0.0-codex-fixes`)
 
@@ -75,7 +75,7 @@ Implemented by the Codex CLI on Dan's Windows PC, one fresh run per item; each r
 | (e) 22 rest: unanchored cards keep clear of controls | Fixed | `81ce05e9d`, `1d756a573` | `unanchored-cards.md` |
 | (f) 26 rest: covered controls `visible=false` + `coveredBy` in snap/find/explain | Fixed | `1c01c6b52`, `9d401a51a` | `covered-visibility.md` |
 | (g) 21: placements in H views | Fixed | `ac9fcf6da`, `713a94ab7` | `placements-in-h-views.md` |
-| (h) Reply noise | Partly fixed (`--compact`, single error, eval exception, caller-relative `--dir`; newest-N browser-events, `--fields` consistency and store size left) | `6d72375e1`, `603889e55` | `reply-noise.md` |
+| (h) Reply noise | Partly fixed. Compact replies, eval exception, caller-relative download path, newest-N browser reads, field projection, and redundant Store writes addressed. Reclamation of the existing HCR Store remains open. | `6d72375e1`, `603889e55`, `pending-reply-noise-rest` | `reply-noise.md`, `reply-noise-rest.md` |
 
 Windows targeted tests for the Codex round (PowerShell, from the repo root):
 

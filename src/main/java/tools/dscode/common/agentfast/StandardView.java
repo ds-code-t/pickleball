@@ -82,17 +82,26 @@ public final class StandardView {
     public static Map<String, Object> applyBody(Map<String, Object> body, Map<String, String> args) {
         if (body == null || !requested(args)) return body;
         Map<String, Object> copy = new LinkedHashMap<>(body);
+        boolean emptyRows = false;
+        boolean shapedRows = false;
         for (String key : List.of("messages", "events", "lines", "hits", "ops")) {
             Object value = copy.get(key);
-            if (!(value instanceof List<?> list) || list.isEmpty() || !(list.get(0) instanceof Map)) continue;
+            if (!(value instanceof List<?> list)) continue;
+            if (list.isEmpty()) {
+                emptyRows = true;
+                continue;
+            }
+            if (!(list.get(0) instanceof Map)) continue;
             List<Map<String, Object>> rows = new ArrayList<>();
             for (Object item : list) {
                 if (item instanceof Map<?, ?> map) rows.add(stringMap(map));
             }
             List<Map<String, Object>> shaped = shape(rows, args);
+            shapedRows = true;
             copy.put(key, shaped);
             if ("messages".equals(key) || "events".equals(key)) copy.put("count", shaped.size());
         }
+        if (emptyRows && !shapedRows) SnapView.requireFields(SnapView.fieldNames(args), List.of());
         return copy;
     }
 

@@ -131,6 +131,41 @@ class ChangesCliTest {
     }
 
     @Test
+    void unchangedHydrateDoesNotGrowTheChangeLog() throws Exception {
+        Path feature = project.resolve("src/test/resources/features/one.feature");
+        Files.createDirectories(feature.getParent());
+        Files.writeString(feature, "Feature: one\n  Scenario: one\n    Given a step\n");
+        Path glue = project.resolve("src/test/java/check/Steps.java");
+        Files.createDirectories(glue.getParent());
+        Files.writeString(glue, """
+                package check;
+                import io.cucumber.java.en.Given;
+                class Steps {
+                    @Given("a step")
+                    void step() {}
+                }
+                """);
+        Capture hydrate = cli("store", "hydrate", "--project=" + project);
+        assertEquals(0, hydrate.code, hydrate.err);
+        int before = changeCount();
+        assertTrue(before > 0);
+        hydrate = cli("store", "hydrate", "--project=" + project);
+        assertEquals(0, hydrate.code, hydrate.err);
+        assertEquals(before, changeCount());
+
+        Files.writeString(feature, "Feature: one\n  Scenario: one\n    Given another step\n");
+        hydrate = cli("store", "hydrate", "--project=" + project);
+        assertEquals(0, hydrate.code, hydrate.err);
+        assertTrue(changeCount() > before);
+    }
+
+    private int changeCount() throws Exception {
+        Capture changes = cli("store", "changes", "--json", "--project=" + project);
+        assertEquals(0, changes.code, changes.err);
+        return StoreJson.read(changes.out).path("count").asInt();
+    }
+
+    @Test
     void retainAndPruneDropRowsOlderThanTheRetentionWindow() throws Exception {
         Files.createDirectories(project.resolve("notes"));
         Files.writeString(project.resolve("notes/a.txt"), "one\n");

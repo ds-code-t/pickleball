@@ -73,11 +73,20 @@ public final class ElementRecord {
         try {
             JsonNode root = JSON.readTree(json);
             if (!root.isObject()) return json;
+            Set<String> wanted = fieldNames(fields);
+            if (!wanted.isEmpty() && (root.path("nodes").isArray() || root.path("composite").isArray())) {
+                Set<String> known = new java.util.TreeSet<>(KEYS);
+                known.addAll(ROW_FIELDS);
+                for (String key : List.of("nodes", "composite")) {
+                    root.path(key).forEach(node -> node.fieldNames().forEachRemaining(known::add));
+                }
+                SnapView.requireKnownFields(new ArrayList<>(wanted), known);
+            }
             ObjectNode copy = root.deepCopy();
             rewriteArray(copy, "nodes", fields);
             rewriteArray(copy, "composite", fields);
             return JSON.writeValueAsString(copy);
-        } catch (Exception failure) {
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
             return json;
         }
     }

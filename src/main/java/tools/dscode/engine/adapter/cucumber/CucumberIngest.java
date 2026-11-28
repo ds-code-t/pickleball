@@ -169,7 +169,10 @@ public final class CucumberIngest {
                 continue;
             }
             try (PreparedStatement update = connection.prepareStatement(
-                    "UPDATE step_definitions SET pattern = ?, parameter_types = ? WHERE definition_id = ?")) {
+                    """
+                    UPDATE step_definitions SET pattern = ?1, parameter_types = ?2 WHERE definition_id = ?3
+                        AND (pattern IS NOT ?1 OR parameter_types IS NOT ?2)
+                    """)) {
                 update.setString(1, translation.regex());
                 update.setString(2, translation.parameterTypesJson());
                 update.setString(3, row.id());
@@ -242,7 +245,7 @@ public final class CucumberIngest {
 
     private static void disable(Connection connection, String id) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "UPDATE step_definitions SET enabled = 0 WHERE definition_id = ?")) {
+                "UPDATE step_definitions SET enabled = 0 WHERE definition_id = ? AND enabled <> 0")) {
             statement.setString(1, id);
             statement.executeUpdate();
         }
@@ -275,7 +278,7 @@ public final class CucumberIngest {
     private static void reaffirmFiles(Connection connection) throws SQLException {
         try (PreparedStatement read = connection.prepareStatement("SELECT path FROM files");
              ResultSet rows = read.executeQuery();
-             PreparedStatement off = connection.prepareStatement("UPDATE files SET enabled = 0 WHERE path = ?")) {
+             PreparedStatement off = connection.prepareStatement("UPDATE files SET enabled = 0 WHERE path = ? AND enabled <> 0")) {
             while (rows.next()) {
                 String path = rows.getString(1);
                 if (StorePaths.inFeatureOrGlueRoot(path)) continue;

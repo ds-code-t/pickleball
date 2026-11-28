@@ -24,12 +24,16 @@ Schema `urn:pickleball:browser-event:1`. One JSON object per row; fields are omi
 ## Reading
 
 ```
-browser-events [--start] [--since=<seq|iso>] [--kinds=net,console] [--match=<text|re:regex>] [--level=error] [--limit=<n>] [--wait-ms=<n>]
-browser-events --follow [--since=<seq>] [--wait-ms=<n>] [--limit=<n>]
+browser-events [--start] [--since=<seq|iso>] [--kinds=net,console] [--match=<text|re:regex>] [--level=error] [--limit=<n>] [--wait-ms=<n>] [--fields=<a,b>]
+browser-events --follow [--since=<seq>] [--wait-ms=<n>] [--limit=<n>] [--fields=<a,b>]
 browser-events --status | --stop
 ```
 
 The first call starts the project's protocol host and subscribes once, on Playwright when the session is Playwright-attached, else BiDi, else CDP. The reply names the backend (`via`). `--since` returns only rows after that seq (or that time). `--follow` prints NDJSON rows as they arrive for up to `--wait-ms` (default 10000, max 120000), then one `{"cursor":...}` line; it runs in the CLI process, so a follow never blocks the start-host worker or the command lane. When two backends report the same event (same `requestId` and phase, or the same console text within 50 ms), the row from the backend that served the subscription is kept.
+
+Reads return rows in ascending sequence order. Omit `--limit` to get up to 200 rows starting at the oldest match. An explicit positive `--limit=N` selects the newest N matches after the run, cursor, kind, text, and level filters. The cursor advances past older matches skipped by that limit. Follow streams the oldest unread matches first and uses its limit as a total delivery count.
+
+`--fields=seq,text` projects the named row keys. Names are case-sensitive, comma-separated, and trimmed. Unknown keys are rejected with an error listing known keys. A known optional field is omitted from a row when absent. The reply stays JSON for reads and NDJSON for follow. The cursor still uses the last delivered event's sequence when you omit `seq` from the projection.
 
 Use `--run-id=<id>` or `PKB_RUN_ID` to select the run for start, read, follow, or status. Run IDs name directories and follow the platform's path matching rules. `--start --kinds=...` sets that run's capture kinds for future events without restarting the backend. A scoped read or follow starts capture for a new run with all configured kinds. Its own `--kinds` only filters the reply. `--dom` adds DOM batches to the calling run's capture and uses the host's shared observer. Without a run ID, reads use the combined view. Pass `--shared` to request it explicitly, including when `PKB_RUN_ID` is set. Use the same view and filters when resuming a follow. There is no historical backfill when a run starts capturing.
 

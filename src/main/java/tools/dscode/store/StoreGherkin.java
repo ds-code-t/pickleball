@@ -298,7 +298,7 @@ public final class StoreGherkin {
         }
         if (featureIgnored) {
             try (PreparedStatement file = connection.prepareStatement(
-                    "UPDATE files SET enabled = 0 WHERE path = ?")) {
+                    "UPDATE files SET enabled = 0 WHERE path = ? AND enabled <> 0")) {
                 file.setString(1, path);
                 file.executeUpdate();
             }
@@ -316,13 +316,14 @@ public final class StoreGherkin {
         boolean featureIgnored = containsIgnore(document.tags());
         boolean inRoot = StorePaths.inFeatureOrGlueRoot(path);
         int fileEnabled = inRoot && !featureIgnored ? 1 : 0;
-        try (PreparedStatement file = connection.prepareStatement("UPDATE files SET enabled = ? WHERE path = ?")) {
+        try (PreparedStatement file = connection.prepareStatement(
+                "UPDATE files SET enabled = ?1 WHERE path = ?2 AND enabled <> ?1")) {
             file.setInt(1, fileEnabled);
             file.setString(2, path);
             file.executeUpdate();
         }
         try (PreparedStatement scenario = connection.prepareStatement(
-                "UPDATE scenarios SET enabled = ? WHERE file_path = ? AND ord = ?")) {
+                "UPDATE scenarios SET enabled = ?1 WHERE file_path = ?2 AND ord = ?3 AND enabled <> ?1")) {
             for (Scenario one : document.scenarios()) {
                 int enabled = fileEnabled == 1 && !containsIgnore(one.tags()) ? 1 : 0;
                 scenario.setInt(1, enabled);

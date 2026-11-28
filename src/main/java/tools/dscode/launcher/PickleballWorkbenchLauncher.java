@@ -178,7 +178,14 @@ public final class PickleballWorkbenchLauncher {
         }
         if (result.stdout() != null && !result.stdout().isEmpty()) {
             String text = result.stdout();
-            if (desktopQuery(rest)) text = tools.dscode.common.agentfast.ElementRecord.rewriteDesktopQuery(text, fieldsOf(rest));
+            if (desktopQuery(rest)) {
+                try {
+                    text = tools.dscode.common.agentfast.ElementRecord.rewriteDesktopQuery(text, fieldsOf(rest));
+                } catch (IllegalArgumentException failure) {
+                    stderr.print(WorkbenchCliHelp.structured(failure.getMessage(), "Pass one of the known names"));
+                    return 2;
+                }
+            }
             text = tools.dscode.common.agentfast.JsonReply.envelope(text, domEngineOp(rest), projectOf(rest));
             stdout.print(text);
         }

@@ -104,6 +104,35 @@ class BrowserEventsLiveTest {
     }
 
     @Test
+    void limitedReadKeepsNewestMatchesAndProjectsWithoutLosingItsCursor() throws Exception {
+        Path project = project("limited");
+        JsonNode startedReply = ok(project, "browser-events", "--start", "--target=browser:cdp=" + endpoint);
+        String since = startedReply.path("cursor").asText();
+        visit(project, "/");
+        ok(project, "cdp", "--method=Runtime.evaluate", "--target=browser:cdp=" + endpoint,
+                "--params={\"expression\":\"console.log('limit-1');console.log('limit-2');console.log('limit-3')\"}");
+        String[] filters = {"--since=" + since, "--kinds=console", "--match=limit-"};
+        JsonNode all = ok(project, "browser-events", filters[0], filters[1], filters[2]);
+        assertEquals(3, all.path("rows").size(), all.toString());
+        JsonNode latest = ok(project, "browser-events", filters[0], filters[1], filters[2], "--limit=2");
+        assertEquals(all.path("rows").get(1), latest.path("rows").get(0));
+        assertEquals(all.path("rows").get(2), latest.path("rows").get(1));
+        JsonNode projected = ok(project, "browser-events", filters[0], filters[1], filters[2],
+                "--limit=2", "--fields=text");
+        assertEquals(JSON.readTree("[{\"text\":\"limit-2\"},{\"text\":\"limit-3\"}]"), projected.path("rows"));
+        assertEquals(latest.path("cursor"), projected.path("cursor"));
+        var follow = PwCommandLiveTest.agentIn(project, "browser-events", filters[0], filters[1], filters[2],
+                "--follow", "--wait-ms=0", "--limit=1", "--fields=text");
+        assertEquals(0, follow.code(), follow.err());
+        List<String> lines = follow.out().lines().toList();
+        assertEquals(2, lines.size(), follow.out());
+        assertEquals(JSON.readTree("{\"text\":\"limit-1\"}"), JSON.readTree(lines.getFirst()));
+        assertEquals(all.path("rows").get(0).path("seq"), JSON.readTree(lines.getLast()).path("cursor"));
+        var unknown = PwCommandLiveTest.agentIn(project, "browser-events", "--fields=hcrUnknown");
+        assertTrue(unknown.code() != 0 && unknown.err().contains("unknown field"), unknown.toString());
+    }
+
+    @Test
     void covers_command_browser_events() throws Exception {
         Path project = project("main");
         JsonNode startedReply = ok(project, "browser-events", "--start", "--target=browser:cdp=" + endpoint);

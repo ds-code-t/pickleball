@@ -52,13 +52,15 @@ class ConsumerFixesP3ViewTest {
     }
 
     @Test
-    void unknownFieldFailsAndIdValuePairsDoNot() {
+    void unknownFieldAndAssignmentTokensFailProjection() {
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
                 () -> SnapView.requireFields(List.of("zzz"), List.of(Map.of("id", "s1"))));
         assertTrue(failure.getMessage().contains("unknown field \"zzz\""), failure.getMessage());
         assertTrue(failure.getMessage().contains("known:"), failure.getMessage());
         SnapView.requireFields(List.of("id"), List.of());
-        SnapView.requireFields(List.of("email=ada@b.c"), List.of());
+        IllegalArgumentException assignment = assertThrows(IllegalArgumentException.class,
+                () -> SnapView.requireFields(List.of("id", "email=ada@b.c"), List.of()));
+        assertTrue(assignment.getMessage().contains("unknown field \"email=ada@b.c\""), assignment.getMessage());
         Map<String, Object> row = Map.of("id", "s1", "role", "button");
         List<Map<String, Object>> filtered = SnapView.filter(List.of(row), Map.of("fields", "id,role"));
         assertEquals("s1", filtered.get(0).get("id"));

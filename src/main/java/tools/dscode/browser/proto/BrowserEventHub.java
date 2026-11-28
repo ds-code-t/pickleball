@@ -291,8 +291,13 @@ public final class BrowserEventHub {
     }
 
     synchronized List<ObjectNode> read(String owner, String since, Set<String> onlyKinds, String match, String level, int limit, long waitMs) {
+        return read(owner, since, onlyKinds, match, level, limit, waitMs, false);
+    }
+
+    synchronized List<ObjectNode> read(String owner, String since, Set<String> onlyKinds, String match, String level,
+                                      int limit, long waitMs, boolean newest) {
         long deadline = System.currentTimeMillis() + Math.max(0, waitMs);
-        List<ObjectNode> out = select(owner, since, onlyKinds, match, level, limit);
+        List<ObjectNode> out = select(owner, since, onlyKinds, match, level, limit, newest);
         while (out.isEmpty() && System.currentTimeMillis() < deadline) {
             try {
                 wait(Math.max(1, deadline - System.currentTimeMillis()));
@@ -300,12 +305,13 @@ public final class BrowserEventHub {
                 Thread.currentThread().interrupt();
                 break;
             }
-            out = select(owner, since, onlyKinds, match, level, limit);
+            out = select(owner, since, onlyKinds, match, level, limit, newest);
         }
         return out;
     }
 
-    private List<ObjectNode> select(String owner, String since, Set<String> onlyKinds, String match, String level, int limit) {
+    private List<ObjectNode> select(String owner, String since, Set<String> onlyKinds, String match, String level,
+                                    int limit, boolean newest) {
         long afterSeq = 0;
         OffsetDateTime afterTime = null;
         if (since != null && !since.isBlank()) {
@@ -317,7 +323,10 @@ public final class BrowserEventHub {
         List<ObjectNode> out = new ArrayList<>();
         RunStream stream = owner == null ? null : streams.get(Path.of(owner));
         if (owner != null && stream == null) return out;
-        for (ObjectNode row : owner == null ? ring : stream.rows) {
+        Deque<ObjectNode> rows = owner == null ? ring : stream.rows;
+        var iterator = newest ? rows.descendingIterator() : rows.iterator();
+        while (iterator.hasNext()) {
+            ObjectNode row = iterator.next();
             if (row.path("seq").asLong() <= afterSeq) continue;
             if (afterTime != null && !OffsetDateTime.parse(row.path("at").asText()).isAfter(afterTime)) continue;
             if (onlyKinds != null && !onlyKinds.contains(row.path("kind").asText())) continue;
@@ -329,7 +338,7 @@ public final class BrowserEventHub {
             out.add(row);
             if (limit > 0 && out.size() >= limit) break;
         }
-        return out;
+        return newest ? out.reversed() : out;
     }
 
     public Path spillFile() {

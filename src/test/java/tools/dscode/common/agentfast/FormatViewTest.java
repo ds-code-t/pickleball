@@ -19,6 +19,17 @@ class FormatViewTest {
     Path project;
 
     @Test
+    void fieldsKeepSnapFormatAndRejectUnknownKeys() {
+        var rows = List.<Map<String, Object>>of(Map.of("role", "button", "handle", "42"));
+        assertEquals(List.of("# button", "- handle=42"), TargetVerb.viewLines(rows, Map.of("fields", "handle")));
+        assertEquals(List.of(Map.of("handle", "42")),
+                TargetVerb.viewLines(rows, Map.of("format", "json", "fields", "handle")));
+        var error = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TargetVerb.viewLines(rows, Map.of("fields", "hcrUnknown")));
+        assertTrue(error.getMessage().startsWith("unknown field"));
+    }
+
+    @Test
     void linesAreReadableAndJsonIsObjects() throws Exception {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("role", "button");

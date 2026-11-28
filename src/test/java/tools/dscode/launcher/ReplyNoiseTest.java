@@ -26,6 +26,18 @@ class ReplyNoiseTest {
     Path project;
 
     @Test
+    void findFieldsProjectWithoutChangingJsonFormat() throws Exception {
+        Reply normal = find("Save");
+        Reply projected = find("Save", "--fields=handle,name");
+        assertEquals(0, projected.exit(), projected.error());
+        JsonNode original = normal.body().path("items").get(0);
+        var expected = JSON.createObjectNode();
+        expected.set("handle", original.path("handle"));
+        expected.set("name", original.path("name"));
+        assertEquals(expected, projected.body().path("items").get(0));
+    }
+
+    @Test
     void compactFindKeepsItsHitsAndContinuationWithoutReplyMetadata() throws Exception {
         Reply normal = find("Save");
         Reply compact = find("Save", "--compact");

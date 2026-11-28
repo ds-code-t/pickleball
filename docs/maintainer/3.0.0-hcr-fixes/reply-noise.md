@@ -6,7 +6,7 @@ Add an opt-in `--compact` presentation for CLI agent-envelope replies. Keep the 
 
 Browser eval should report the JavaScript exception without its stack trace. Explicit downloads directories resolve against the invoking CLI working directory before the request crosses into the browser host. The default download directory stays with the calling run. Desktop launch already resolves explicit executable paths from the invoking process directory and falls back to PATH for bare program names.
 
-Keep browser-events ordering and field projection semantics for a separate compatibility change. Store size and eval expression file input are outside this item.
+See the [follow-up](reply-noise-rest.md) for browser-event ordering, field projection, and Store size. Eval expression file input was outside this item.
 
 Verify compact and default replies against a desktop fixture, a failing compact reply with empty stderr, a thrown exception in headless Chrome, and a download directory supplied relative to the caller. No manual headed check is needed for reply formatting.
 

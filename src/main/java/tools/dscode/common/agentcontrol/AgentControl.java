@@ -198,7 +198,7 @@ public final class AgentControl {
             if (values.get("ttl") != null && !values.get("ttl").isBlank()) UiState.expires(values.get("ttl"), 0L);
             Result result = dispatch(project, runId, op, values, extraArgs, agentId);
             if (result.exit() == 0 && WAKE_OPS.contains(op)) wakeFields(result.body());
-            if (tools.dscode.common.agentfast.StandardView.requested(values)) {
+            if (!"form-fill".equals(op) && tools.dscode.common.agentfast.StandardView.requested(values)) {
                 result = new Result(result.exit(), tools.dscode.common.agentfast.StandardView.applyBody(result.body(), values));
             }
             if (result.exit() == 0 && UiState.TRACKED.contains(op)) UiState.sync(project, runId, values);

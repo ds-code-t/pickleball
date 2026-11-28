@@ -118,6 +118,9 @@ class ElementRecordTest {
         assertFalse(plain.contains("secret-widget"), plain);
         String named = ElementRecord.rewriteDesktopQuery(json, "widget");
         assertTrueContains(named, "secret-widget");
+        var unknown = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> ElementRecord.rewriteDesktopQuery(json, "hcrUnknown"));
+        assertTrueContains(unknown.getMessage(), "unknown field \"hcrUnknown\"");
         assertEquals("not-json", ElementRecord.rewriteDesktopQuery("not-json", null));
     }
 

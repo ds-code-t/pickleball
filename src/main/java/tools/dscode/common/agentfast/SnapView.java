@@ -1,6 +1,7 @@
 package tools.dscode.common.agentfast;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,7 +21,7 @@ public final class SnapView {
             "ref", "id", "role", "type", "name", "handle", "visible", "coveredBy", "enabled", "interactive", "frame",
             "via", "shadow", "shadow_path", "collapsed", "source", "value", "checked", "purpose", "badge",
             "placement", "highlight", "guide", "card", "msg", "at", "agent", "channel", "text", "pageId", "read",
-            "event", "sessionId", "priority"
+            "event", "sessionId", "priority", "identity", "tag", "bounds", "backendNodeId"
     );
 
     private SnapView() {
@@ -106,26 +107,41 @@ public final class SnapView {
         return total;
     }
 
-    /**
-     * An unknown projection name fails. A token that contains {@code =} is an id=value pair
-     * ({@code form-fill --fields}) and is not a projection name.
-     */
+    /** An unknown projection name fails. Assignment tokens belong to form-fill. */
     static void requireFields(List<String> names, List<Map<String, Object>> rows) {
         if (names == null || names.isEmpty()) return;
-        for (String name : names) {
-            if (name != null && name.contains("=")) return;
-        }
-        java.util.Set<String> known = new java.util.LinkedHashSet<>(KNOWN_FIELDS);
+        java.util.Set<String> known = new java.util.TreeSet<>(KNOWN_FIELDS);
         if (rows != null) {
             for (Map<String, Object> row : rows) {
                 if (row != null) known.addAll(row.keySet());
             }
         }
+        requireKnownFields(names, known);
+    }
+
+    public static void requireKnownFields(List<String> names, java.util.Set<String> known) {
         for (String name : names) {
             if (!known.contains(name)) {
                 throw new IllegalArgumentException("unknown field \"" + name + "\"; known: " + String.join(", ", known));
             }
         }
+    }
+
+    /** Project JSON object rows while preserving the command's outer reply and row order. */
+    public static ArrayNode projectJsonRows(ArrayNode rows, Map<String, String> args, java.util.Set<String> schema) {
+        List<String> names = fields(args);
+        if (names.isEmpty()) return rows;
+        java.util.Set<String> known = new java.util.TreeSet<>(schema);
+        rows.forEach(row -> row.fieldNames().forEachRemaining(known::add));
+        requireKnownFields(names, known);
+        ArrayNode result = JSON.createArrayNode();
+        for (var row : rows) {
+            var projected = result.addObject();
+            for (String name : names) {
+                if (row.has(name)) projected.set(name, row.get(name));
+            }
+        }
+        return result;
     }
 
     private static List<String> fields(Map<String, String> args) {
@@ -151,7 +167,7 @@ public final class SnapView {
         }
     }
 
-    private static Map<String, Object> project(Map<String, Object> row, List<String> fields) {
+    static Map<String, Object> project(Map<String, Object> row, List<String> fields) {
         Map<String, Object> copy = new LinkedHashMap<>();
         for (String field : fields) {
             if (row.containsKey(field)) copy.put(field, row.get(field));

@@ -272,7 +272,6 @@ final class ProtoVerbs {
         String via = "none";
         do {
             Map<String, String> read = new LinkedHashMap<>(flags);
-            read.remove("follow");
             if (since != null) read.put("since", since);
             read.put("wait-ms", Long.toString(Math.max(0, Math.min(5_000, deadline - System.currentTimeMillis()))));
             if (limit > 0) read.put("limit", Integer.toString(limit - printed));

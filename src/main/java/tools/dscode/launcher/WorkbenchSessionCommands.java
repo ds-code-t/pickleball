@@ -1079,17 +1079,18 @@ public final class WorkbenchSessionCommands {
         body.put("elapsedMs", Math.max(0L, (System.nanoTime() - started) / 1_000_000L));
         if (hit.exit() != 0) body.put("error", "timeout");
         Map<String, String> view = viewArgs(parsed);
-        Map<String, Object> stamped = tools.dscode.common.agentfast.AgentEnvelope.apply(
-                body, hit.exit(), "events", project, parsed.coordination().runId());
-        if (tools.dscode.common.agentfast.StandardView.requested(view)) {
-            stamped = tools.dscode.common.agentfast.StandardView.applyBody(stamped, view);
-        }
         try {
+            body = tools.dscode.common.agentfast.StandardView.applyBody(body, view);
+            Map<String, Object> stamped = tools.dscode.common.agentfast.AgentEnvelope.apply(
+                    body, hit.exit(), "events", project, parsed.coordination().runId());
             String printed = JSON.writeValueAsString(stamped);
             if ("lines".equals(view.get("format"))) {
                 printed = tools.dscode.common.agentfast.AgentEnvelope.renderLines(printed);
             }
             out.println(QuietWarnings.dropNoise(printed));
+        } catch (IllegalArgumentException failure) {
+            err.println(WorkbenchCliHelp.structured(failure.getMessage(), "Pass one of the known names").stripTrailing());
+            return 2;
         } catch (IOException failure) {
             err.println("Workbench events failed: " + failure.getMessage());
             return 1;
