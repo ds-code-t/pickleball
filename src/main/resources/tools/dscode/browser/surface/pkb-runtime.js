@@ -827,6 +827,7 @@
     gone.forEach(untrack);
     guidesUpdate(vp);
     asksUpdate(vp);
+    layoutCards(vp);
     plans.forEach(function (plan) {
       var item = plan.item;
       var c = item.cache;
@@ -865,7 +866,7 @@
   }
 
   function schedule() {
-    if (frame || paused || idle()) return;
+    if (frame || paused || (idle() && !parkedCards.size)) return;
     frame = window.requestAnimationFrame ? window.requestAnimationFrame(update) : window.setTimeout(update, 16);
   }
 
@@ -1188,6 +1189,7 @@
     try { popIn('editor', true); } catch (ignored) { /* pop not open */ }
     try { popIn('chat', true); } catch (ignored) { /* pop not open */ }
     try { editorClose(); } catch (ignored) { /* editor not open */ }
+    parkedCards.clear();
     clear();
     handlers.forEach(function (h) { h[0].removeEventListener(h[1], h[2], h[3]); });
     handlers = [];
@@ -1201,6 +1203,8 @@
   // ---- Guided steps and questions ----
   var guides = new Map();
   var asks = new Map();
+  var parkedCards = new Set();
+  var cardPositions = new WeakMap();
   var guideListening = false;
 
   function idle() {
@@ -1831,13 +1835,11 @@
       var w = a.node.offsetWidth || 260;
       var h = a.node.offsetHeight || 80;
       if (a.anchor) {
+        cardPositions.delete(a.node);
         var r = a.anchor.getBoundingClientRect();
         var spot = beside(r, w, h, 'right', vp);
         var clear = shiftClear(spot.x, spot.y, w, h, vp, a.node);
         placeAt(a.node, clear.x, clear.y);
-      } else {
-        var clearTop = shiftClear(Math.max(8, (vp.w - w) / 2), 72, w, h, vp, a.node);
-        placeAt(a.node, clearTop.x, clearTop.y);
       }
     });
   }
@@ -2111,30 +2113,119 @@
     return ids;
   }
 
+  var PAGE_CONTROL = 'a[href],area[href],button,input,select,textarea,label,summary,iframe,object,embed,'
+    + 'audio[controls],video[controls],[tabindex],[onclick],[draggable="true"],'
+    + '[contenteditable]:not([contenteditable="false"]),'
+    + ':is([role~="button"],[role~="link"],[role~="checkbox"],[role~="radio"],[role~="switch"],'
+    + '[role~="textbox"],[role~="searchbox"],[role~="combobox"],[role~="listbox"],[role~="option"],'
+    + '[role~="tab"],[role~="menuitem"],[role~="menuitemcheckbox"],[role~="menuitemradio"],'
+    + '[role~="slider"],[role~="spinbutton"],[role~="scrollbar"],[role~="treeitem"])';
+
+  function pageControlBoxes(vp) {
+    var boxes = [];
+    function collect(root) {
+      root.querySelectorAll('*').forEach(function (node) {
+        var control = node.matches(PAGE_CONTROL);
+        if (!node.shadowRoot && !control) return;
+        if (ours(node)) return;
+        if (node.shadowRoot) collect(node.shadowRoot);
+        if (!control || getComputedStyle(node).visibility !== 'visible') return;
+        Array.from(node.getClientRects()).forEach(function (r) {
+          if (r.width && r.height && r.right > 0 && r.bottom > 0 && r.left < vp.w && r.top < vp.h) boxes.push(r);
+        });
+      });
+    }
+    collect(document);
+    return boxes;
+  }
+
+  function cardSpot(preferred, w, h, vp, boxes) {
+    var maxX = Math.max(0, Math.floor(vp.w - w));
+    var maxY = Math.max(0, Math.floor(vp.h - h));
+    var x = Math.max(0, Math.min(maxX, Math.round(preferred.x)));
+    var y = Math.max(0, Math.min(maxY, Math.round(preferred.y)));
+    if (!hits(x, y, w, h, boxes)) return {x: x, y: y};
+
+    // A free row can start at the preference, a viewport edge, or an obstacle edge.
+    var rows = new Set([y, 0, maxY]);
+    boxes.forEach(function (r) {
+      rows.add(Math.ceil(r.bottom));
+      rows.add(Math.floor(r.top - h));
+    });
+    var best = null;
+    var distance = Infinity;
+    var sorted = boxes.slice().sort(function (a, b) { return a.left - b.left; });
+    rows.forEach(function (top) {
+      var dy = Math.abs(top - y);
+      if (top < 0 || top > maxY || dy >= distance) return;
+      var start = 0;
+      function gap(end) {
+        if (end < start) return;
+        var left = Math.max(start, Math.min(end, x));
+        var score = dy + Math.abs(left - x);
+        if (score < distance) { best = {x: left, y: top}; distance = score; }
+      }
+      sorted.forEach(function (r) {
+        if (r.top >= top + h || r.bottom <= top) return;
+        gap(Math.min(maxX, Math.floor(r.left - w)));
+        start = Math.max(start, Math.ceil(r.right));
+      });
+      gap(maxX);
+    });
+    return best || {x: x, y: y};
+  }
+
+  function layoutCards(vp) {
+    var auto = [];
+    var fixed = [];
+    parkedCards.forEach(function (node) {
+      if (!node.isConnected) { parkedCards.delete(node); return; }
+      if (node.getAttribute('data-pkb-parked') === 'user') fixed.push(node);
+      else auto.push({node: node, question: false});
+    });
+    asks.forEach(function (a) {
+      if (a.anchor) fixed.push(a.node);
+      else auto.push({node: a.node, question: true});
+    });
+    if (!auto.length) return;
+    var boxes = pageControlBoxes(vp);
+    boxes.push({left: 0, top: 0, right: 160, bottom: 56});
+    fixed.forEach(function (node) { boxes.push(node.getBoundingClientRect()); });
+    auto.sort(function (a, b) { return Number(cardPositions.has(b.node)) - Number(cardPositions.has(a.node)); });
+    auto.forEach(function (card) {
+      var node = card.node;
+      var r = node.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      var previous = cardPositions.get(node);
+      var preferred = previous || (card.question
+        ? {x: (vp.w - r.width) / 2, y: 72}
+        : {x: vp.w - r.width - 16, y: 24});
+      var spot = cardSpot(preferred, r.width, r.height, vp, boxes);
+      if (!previous || previous.x !== spot.x || previous.y !== spot.y) {
+        if (card.question) placeAt(node, spot.x, spot.y);
+        else {
+          node.style.left = spot.x + 'px';
+          node.style.top = spot.y + 'px';
+        }
+        cardPositions.set(node, spot);
+      }
+      boxes.push(node.getBoundingClientRect());
+    });
+  }
+
   function parkCards() {
     var hosts = [];
-    var seen = new Set();
     function walk(root) {
-      if (!root || !root.querySelectorAll || seen.has(root)) return;
-      seen.add(root);
-      Array.prototype.forEach.call(root.querySelectorAll('[data-pkb-id]'), function (el) {
+      root.querySelectorAll('[data-pkb-id]').forEach(function (el) {
         if (el.querySelector('[data-pkb-card]') || el.hasAttribute('data-pkb-card')) hosts.push(el);
       });
-      Array.prototype.forEach.call(root.querySelectorAll('*'), function (n) { if (n.shadowRoot) walk(n.shadowRoot); });
+      root.querySelectorAll('*').forEach(function (n) {
+        if (n.shadowRoot && n !== layer) walk(n.shadowRoot);
+      });
     }
     walk(document);
-    var vp = viewport();
-    var y = 24;
     hosts.forEach(function (host) {
-      if (host.getAttribute('data-pkb-parked') === 'user') return;
-      var w = host.offsetWidth || 220;
-      var h = host.offsetHeight || 48;
-      var x = Math.max(16, vp.w - w - 16);
-      if (x < 168) x = 168;
-      host.style.left = Math.round(x) + 'px';
-      host.style.top = Math.round(y) + 'px';
-      y += h + 8;
-      if (y > vp.h - 48) y = 72;
+      parkedCards.add(host);
       if (!host.__pkbDrag) {
         host.__pkbDrag = true;
         var drag = null;
@@ -2160,6 +2251,10 @@
         });
       }
     });
+    if (hosts.length) {
+      listen();
+      layoutCards(viewport());
+    }
     return {parked: hosts.length};
   }
 

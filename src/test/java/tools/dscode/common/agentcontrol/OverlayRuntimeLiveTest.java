@@ -131,6 +131,66 @@ class OverlayRuntimeLiveTest {
         assertEquals("\"abc\"", String.valueOf(cardChip), "status card");
     }
 
+    @Test
+    void unanchoredCardsClearPageControlsAndKeepTheirPositions() {
+        load("card-parking.html");
+        AgentControl.Result first = run("pin", Map.of("text", "First card", "target", "page"));
+        assertEquals(0, first.exit(), String.valueOf(first.body()));
+        AgentControl.Result second = run("checklist", Map.of("items", "One|Two", "target", "page"));
+        assertEquals(0, second.exit(), String.valueOf(second.body()));
+        String secondId = String.valueOf(second.body().get("id"));
+        Object original = clearCardPosition(secondId);
+        clearCardPosition(String.valueOf(first.body().get("id")));
+
+        browser.executeScript("document.querySelector('[data-pkb-id='+CSS.escape(arguments[0])+']').remove()",
+                first.body().get("id"));
+        AgentControl.Result third = run("status", Map.of("text", "Another card", "target", "page"));
+        assertEquals(0, third.exit(), String.valueOf(third.body()));
+        assertEquals(original, clearCardPosition(secondId), "existing card moved after the stack changed");
+        clearCardPosition(String.valueOf(third.body().get("id")));
+
+        AgentControl.Result ask = run("ask", Map.of("id", "parking", "say", "Continue?", "choices", "Yes,No", "target", "page"));
+        assertEquals(0, ask.exit(), String.valueOf(ask.body()));
+        assertEquals("parking", ask.body().get("id"), String.valueOf(ask.body()));
+        clearCardPosition("pkb-ask-parking");
+
+        browser.executeScript("""
+                const card = document.querySelector('[data-pkb-id='+CSS.escape(arguments[0])+']');
+                const r = card.getBoundingClientRect();
+                const button = document.createElement('button');
+                button.id = 'late-control';
+                Object.assign(button.style, {position: 'fixed', left: r.left+'px', top: r.top+'px',
+                    width: r.width+'px', height: r.height+'px'});
+                document.body.append(button);
+                """, secondId);
+        frames(2);
+        Object moved = clearCardPosition(secondId);
+        assertFalse(original.equals(moved), "card stayed over a new page control");
+        browser.executeScript("document.querySelector('#late-control').remove()");
+        frames(2);
+        assertEquals(moved, clearCardPosition(secondId), "card returned to its old position when space opened");
+    }
+
+    private Object clearCardPosition(String id) {
+        return browser.executeScript("""
+                const selector = '[data-pkb-id='+CSS.escape(arguments[0])+']';
+                const card = document.querySelector(selector)
+                    || Array.from(document.querySelectorAll('[data-pkb-layer]'))
+                        .map(layer => layer.shadowRoot?.querySelector(selector)).find(Boolean);
+                if (!card) throw new Error('Missing card: '+arguments[0]);
+                const box = card.getBoundingClientRect();
+                if (box.width <= 0 || box.height <= 0 || box.left < 0 || box.top < 0
+                        || box.right > innerWidth || box.bottom > innerHeight)
+                    throw new Error('Card outside viewport: '+JSON.stringify(box));
+                for (const control of document.querySelectorAll('button:not([data-pkb-meta]),input:not([data-pkb-meta])')) {
+                    const r = control.getBoundingClientRect();
+                    if (box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top)
+                        throw new Error(arguments[0]+' intersects page control '+control.id);
+                }
+                return [box.left, box.top];
+                """, id);
+    }
+
     /** Audit item 6: the cached isolated-world context dies on a same-tab navigation. */
     @Test
     void placementAfterSameTabNavigationSucceeds() throws Exception {

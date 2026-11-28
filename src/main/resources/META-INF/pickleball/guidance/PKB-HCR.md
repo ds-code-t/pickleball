@@ -252,6 +252,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Steps (A): `pkb label --text=Email-here --handle=email`, `pkb border --handle=go --color=red`, `pkb arrow --handle=go --direction=left`, `pkb step-badge --number=1 --text=First --handle=email`, `pkb magnifier --zoom=2 --handle=go`, `pkb spotlight --dim=0.6 --handle=email`, then `pkb ui-verify`.
 - Assert (A): `ui-verify` lists six placements with `visible=true`, a `rect`, and `overlaps`. Assert (H): `snap --include=placements` lists them, the screenshot shows each one, and H can still click Go through the spotlight unless the placement used `--block=true`. Then A removes each with its `un*` verb and `--id`. H's `snap --include=placements` is then empty.
 
+- Card placement check (A→H): With free space on the fixture, show an unanchored `pin` and an `ask`. H can still click the page controls, and the pin stays in place when A closes the question and adds a checklist.
+
 **HCR-26 (M-VS-03 Overlay and blocking (A→H→A))** — Covers: `overlay`, `--at`, `--block=true`, `overlay-poll`, `overlay-remove`.
 - Steps (A): `pkb overlay --text=<b>Read-me</b> --handle=go --at=right`, then `pkb overlay --text=Blocked --handle=email --block=true`. H tries `act --kind=type --query=Email --value=x`. A runs `pkb overlay-poll`, then `pkb overlay-remove --id=<each>`.
 - Assert: H sees `Read-me` in `find --query=Read-me`, or in the screenshot. H's type on the blocked field is reported `covered` or blocked, not typed. After removal, H can type.

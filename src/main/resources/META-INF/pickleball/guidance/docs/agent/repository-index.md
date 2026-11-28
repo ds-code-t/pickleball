@@ -1477,6 +1477,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/resources/multiline-assert/multiline-assert.feature`
 - `src/test/resources/overlay/basic.html`
 - `src/test/resources/overlay/basic.js`
+- `src/test/resources/overlay/card-parking.html`
 - `src/test/resources/overlay/nested-scroll.html`
 - `src/test/resources/overlay/spa.html`
 - `src/test/resources/overlay/spa.js`
