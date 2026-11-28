@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
  * Predefined page helpers. Agent HTML is data, not script. No free-form
  * {@code Runtime.evaluate} of agent-supplied JavaScript.
  */
-final class PageSurfaces {
+public final class PageSurfaces {
     static final String HTML_SENTENCE = SurfaceAssets.sentence("html");
     static final String OVERLAY_SENTENCE = SurfaceAssets.sentence("overlay");
     static final String STYLE_SENTENCE = SurfaceAssets.sentence("highlight");
@@ -450,6 +450,7 @@ final class PageSurfaces {
         if (webDriver == null) return;
         FRAME_LIST.removeIf(owner -> owner.driver == webDriver);
         HIGHLIGHT_SITES.removeIf(site -> site.driver == webDriver);
+        OUTLINES.values().removeIf(outline -> outline.driver == webDriver);
         SURFACE_SITES.removeIf(site -> site.driver == webDriver);
         java.util.List<String> handles = new java.util.ArrayList<>();
         HANDLE_OWNERS.forEach((handle, owner) -> {
@@ -569,6 +570,7 @@ final class PageSurfaces {
         clearGeometry();
         CDP_HIGHLIGHTS.clear();
         HIGHLIGHT_SITES.clear();
+        OUTLINES.clear();
         SURFACE_SITES.clear();
         for (Path file : LIVE_IDS.values()) {
             try {
@@ -1348,6 +1350,11 @@ final class PageSurfaces {
             cdp(target, "Overlay.highlightNode", highlight);
             if (handle != null) CDP_HIGHLIGHTS.add(handle);
             rememberHighlight(target, handle);
+            String pageId = pageTarget(target);
+            if (pageId != null) {
+                OUTLINES.put(pageId, new Outline(target, ref.backend.longValue(),
+                        text(preset).isBlank() ? "custom" : preset));
+            }
             return true;
         } catch (RuntimeException failure) {
             CompositeLog.info("highlight", "Overlay.highlightNode failed " + failure.getMessage());
@@ -1358,6 +1365,23 @@ final class PageSurfaces {
     private static volatile String lastHideDetail = "none";
 
     private enum Hide { HIDDEN, SKIPPED, FAILED }
+
+    private record Outline(WebDriver driver, long backend, String preset) {}
+
+    private static final Map<String, Outline> OUTLINES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** CDP outlines are paint state scoped to one page target. They do not change the page DOM. */
+    public static Map<Long, String> outlines(dev.domengine.cdp.CdpConnection cdp) {
+        if (cdp == null || OUTLINES.isEmpty()) return Map.of();
+        try {
+            String target = cdp.call("Target.getTargetInfo", dev.domengine.json.Jsons.object(), java.time.Duration.ofSeconds(2))
+                    .path("targetInfo").path("targetId").asText("");
+            Outline outline = OUTLINES.get(target);
+            return outline == null ? Map.of() : Map.of(outline.backend, outline.preset);
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
 
     private record HighlightSite(String handle, WebDriver driver, String tab) {}
 
@@ -1575,6 +1599,10 @@ final class PageSurfaces {
             cdp(web, "DOM.enable", Map.of());
             cdp(web, "Overlay.enable", Map.of());
             cdp(web, "Overlay.hideHighlight", Map.of());
+            if (!OUTLINES.isEmpty()) {
+                String target = pageTarget(web);
+                if (target != null) OUTLINES.remove(target);
+            }
             return Hide.HIDDEN;
         } catch (RuntimeException failure) {
             if (targetGone(failure)) {
