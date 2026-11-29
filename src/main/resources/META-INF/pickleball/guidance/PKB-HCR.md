@@ -393,8 +393,9 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: resolved: `--rules` is a JSON array. `on` is a substring (empty matches every message; `re:` is a regex search). `reply` is sent when that key is present, including empty. `close` true, or any `closeCode` key, closes the socket, and the code value is not sent. The first match wins. A rule does not need `reply` or `close`. Example: `[{"on":"ping","reply":"pong"}]`. The fixture page still opens no WebSocket, so record the command reply and do not treat a missing socket as a schema gap.
 
 **HCR-56 (M-DT-07 Emulation (A→H))** — Covers: `emulate`.
+- Setup: On the localhost fixture, check `navigator.serviceWorker.controller` before emulating offline. Reload once after the worker becomes active if needed.
 - Steps (A): `pkb emulate --media=prefers-color-scheme:dark`, then `--vision=deuteranopia`, `--locale=de-DE --timezone=Europe/Berlin`, `--viewport=800x600@2`, `--network=offline`, `--show`, and `--reset`.
-- Assert (H): `find --query=Scheme` shows `Scheme: dark`. The screenshot after `--vision` shows the simulated colors. After `--network=offline`, a `Load data` click shows `Data: failed`. After `--reset`, `Scheme: light` returns. `--show` lists each override.
+- Assert (H): `find --query=Scheme` shows `Scheme: dark`. The screenshot after `--vision` shows the simulated colors. While offline, a `Load data` click shows `Data: failed`. After `--reset`, `Scheme: light` returns and another `Load data` click shows the data. `--show` lists each override.
 
 **HCR-57 (M-DT-08 Clock (A→H))** — Covers: `clock`.
 - Steps (A): `pkb clock --install=2030-01-02T00:00:00Z`, then `pkb clock --set-fixed=2031-05-06T00:00:00Z`, then `pkb clock --resume`.

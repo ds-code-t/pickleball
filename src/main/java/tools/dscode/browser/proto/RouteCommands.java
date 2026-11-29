@@ -398,7 +398,17 @@ final class RouteCommands {
             }
         }
         boolean throttled = down >= 0;
-        String via = throttled ? skip(host, "net-conditions", f.get("via"), BrowserProtocols.Backend.PLAYWRIGHT, BrowserProtocols.Backend.BIDI) : f.get("via");
+        String via = f.get("via");
+        boolean auto = via == null || via.isBlank() || "auto".equalsIgnoreCase(via);
+        if (auto && offline && !host.protocols().order("net-conditions", "cdp").isEmpty()) {
+            // Chromium BiDi can report offline while a controlling service worker still fetches.
+            via = "cdp";
+        } else if (auto && !offline && !throttled && !"online".equals(host.stateMap().get("emulate.network"))) {
+            via = (String) host.stateMap().get("emulate.network.via");
+        }
+        if (throttled) {
+            via = skip(host, "net-conditions", via, BrowserProtocols.Backend.PLAYWRIGHT, BrowserProtocols.Backend.BIDI);
+        }
         BrowserProtocols.Served<String> served = host.protocols().serve("net-conditions", via, backend -> {
             switch (backend) {
                 case PLAYWRIGHT -> {
@@ -440,10 +450,13 @@ final class RouteCommands {
         });
         String applied = raw.isEmpty() || "none".equals(raw) || "reset".equals(raw) ? "online" : raw;
         host.stateMap().put("emulate.network", applied);
+        host.stateMap().put("emulate.network.via", served.value());
         if (!"online".equals(applied) && host.stateMap().putIfAbsent("route.conditions.cleanup", true) == null) {
             host.onStop(() -> {
                 try {
-                    conditions(host, Map.of("network", "online", "via", served.value()));
+                    if (!"online".equals(host.stateMap().get("emulate.network"))) {
+                        conditions(host, Map.of("network", "online"));
+                    }
                 } catch (RuntimeException ignored) {
                     // The browser is gone.
                 }
