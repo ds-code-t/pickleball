@@ -466,8 +466,10 @@ public final class DashboardHtml {
                       const row = document.createElement("li");
                       const timestamp = document.createElement("div");
                       timestamp.className = "meta";
-                      timestamp.textContent = styleFor(log.status).icon + " " + log.at + " " + (log.status || "Recorded");
-                      timestamp.style.color = styleFor(log.status).ink;
+                      const presentation = logPresentation(log.status);
+                      timestamp.classList.add(presentation.className);
+                      timestamp.textContent = presentation.style.icon + " " + log.at + " " + presentation.label;
+                      timestamp.style.color = presentation.style.ink;
                       row.append(timestamp, document.createTextNode(log.message));
                       entityButtons(row, log.entities);
                       logs.appendChild(row);
@@ -657,7 +659,8 @@ public final class DashboardHtml {
             for (int i = 0; i < evidence.logs().size(); i++) {
                 if (i > 0) out.append(',');
                 var log = evidence.logs().get(i);
-                out.append("{\"message\":\"").append(esc(log.message()))
+                out.append("{\"status\":\"").append(esc(log.status()))
+                        .append("\",\"message\":\"").append(esc(log.message()))
                         .append("\",\"at\":\"").append(esc(log.at()))
                         .append("\",\"entities\":").append(array(log.entities())).append('}');
             }

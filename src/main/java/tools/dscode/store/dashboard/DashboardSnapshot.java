@@ -77,7 +77,10 @@ public record DashboardSnapshot(
             String finishedAt, List<String> entities, List<String> artifacts) {
     }
 
-    public record LogView(String message, String at, List<String> entities) {
+    public record LogView(String message, String at, List<String> entities, String status) {
+        public LogView(String message, String at, List<String> entities) {
+            this(message, at, entities, "");
+        }
     }
 
     public record Count(String key, int count) {

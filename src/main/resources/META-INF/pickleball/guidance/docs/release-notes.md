@@ -272,7 +272,7 @@ The working copy now opens as embedded SQLite (`org.xerial:sqlite-jdbc:3.47.2.0`
 
 `dashboard` writes `.pickleball/dashboard/index.html` from that same store and does not change it. A commit is stored when the run is written. An older blank commit stays blank. The page is static: rewind, filters, entity and case panels, error and case-type counts, and links to the feature, data files, commit, and artifacts. The script is inline. `help` lists `dashboard`. The Tracking tab button forwards the command and leaves the existing Tracking actions in place.
 
-The historical dashboard timeline supports two-finger pinch zoom around the moving midpoint.
+The historical dashboard timeline supports two-finger pinch zoom around the moving midpoint. New Store history logs with a known outcome share the timeline status palette.
 
 Dashboard polish adds elapsed run time, keyboard navigation in scrolling lists, exact entity and case selection, and correct local file links in nested dashboard and report exports.
 

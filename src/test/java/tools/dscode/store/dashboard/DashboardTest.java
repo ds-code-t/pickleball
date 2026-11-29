@@ -3,6 +3,7 @@ package tools.dscode.store.dashboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.dscode.store.RunProvenance;
+import tools.dscode.store.StoreHistory;
 import tools.dscode.store.StorePaths;
 
 import java.io.ByteArrayOutputStream;
@@ -28,6 +29,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DashboardTest {
     @TempDir
     Path project;
+
+    @Test
+    void historyRecordsKnownLogStatusAndExportsIt() throws Exception {
+        for (String status : List.of("FAILED", "RUNNING", "SKIPPED", "PASSED", "recorded")) {
+            StoreHistory.record(project, new StoreHistory.Draft(status, "", status, "", 0, 0,
+                    "", "run", "message-" + status));
+        }
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT run_id, status FROM run_logs ORDER BY id")) {
+            while (rows.next()) {
+                String id = rows.getString(1);
+                assertEquals(id.equals("recorded") ? "" : id, rows.getString(2));
+            }
+        }
+        String html = DashboardHtml.render(new SqliteDashboardSource(project).read(DashboardQuery.all()));
+        for (String status : List.of("FAILED", "RUNNING", "SKIPPED", "PASSED")) {
+            assertTrue(html.contains("\"status\":\"" + status + "\",\"message\":\"message-" + status + "\""));
+        }
+    }
 
     @Test
     void featurePathComesFromTheScenarioKeyAndAStoredCommitStays() throws Exception {

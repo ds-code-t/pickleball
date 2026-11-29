@@ -96,3 +96,15 @@ test("two touch contacts zoom around their moving midpoint and cancel cleanly", 
     assert.equal(minimum[1] - minimum[0], 1000);
   }
 });
+
+test("recorded log classes use the timeline status palette", () => {
+  const {logPresentation} = runInNewContext(model + "\n({logPresentation})");
+  for (const [status, expected] of [["FAIL", "Failed"], ["RUN", "Running"], ["SKIP", "Skipped"], ["PASS", "Passed"]]) {
+    const log = logPresentation(status);
+    assert.equal(log.className, "status-" + log.style.label.toLowerCase());
+    assert.equal(log.style.ink, styleFor(log.style.label).ink);
+    assert.equal(log.label, expected);
+  }
+  assert.equal(logPresentation("").label, "Recorded");
+  assert.equal(logPresentation("").className, "status-other");
+});

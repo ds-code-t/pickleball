@@ -10,11 +10,15 @@ const palette = {
   other:     {icon:"•", label:"Other",     ink:"#515c6b", light:"#bcc8d7"}
 };
 const aliases = {pass:"passed", success:"passed", fail:"failed", failure:"failed",
-  error:"failed", ambiguous:"failed", warn:"pending", warning:"pending"};
+  error:"failed", ambiguous:"failed", warn:"pending", warning:"pending", run:"running", skip:"skipped"};
 function styleFor(status) {
   const key = String(status || "").toLowerCase();
   return (Object.hasOwn(palette, key) && palette[key]) ||
     (Object.hasOwn(aliases, key) && palette[aliases[key]]) || palette.other;
+}
+function logPresentation(status) {
+  const style = styleFor(status);
+  return {style, className:"status-" + style.label.toLowerCase(), label:status ? style.label : "Recorded"};
 }
 function runInterval(run) {
   const start = Date.parse(run.startedAt);

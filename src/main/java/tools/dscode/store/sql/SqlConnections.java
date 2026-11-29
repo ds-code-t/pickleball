@@ -77,6 +77,18 @@ public final class SqlConnections {
         try (Statement statement = borrowed.connection().createStatement()) {
             for (String ddl : SqlDialect.RUN_DDL) statement.execute(ddl);
             addRunColumns(borrowed.connection());
+            boolean hasLogStatus;
+            try (ResultSet rows = statement.executeQuery(
+                    "SELECT 1 FROM pragma_table_info('run_logs') WHERE name = 'status'")) {
+                hasLogStatus = rows.next();
+            }
+            if (!hasLogStatus) {
+                try {
+                    statement.execute("ALTER TABLE run_logs ADD COLUMN status TEXT NOT NULL DEFAULT ''");
+                } catch (SQLException failure) {
+                    if (!failure.getMessage().contains("duplicate column name: status")) throw failure;
+                }
+            }
             markRunSnapshots(borrowed.connection());
             markExceptionClusters(borrowed.connection());
         } finally {

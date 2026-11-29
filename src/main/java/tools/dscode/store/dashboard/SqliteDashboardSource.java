@@ -176,7 +176,8 @@ public final class SqliteDashboardSource implements DashboardSource {
             throws SQLException {
         String r = open.runs();
         if (!tableHas(open.connection(), r, "run_logs", "message")) return Map.of();
-        String newest = "WITH recent AS (SELECT id, run_id, logged_at, message, "
+        String status = tableHas(open.connection(), r, "run_logs", "status") ? "status" : "'' AS status";
+        String newest = "WITH recent AS (SELECT id, run_id, logged_at, message, " + status + ", "
                 + "row_number() OVER (PARTITION BY run_id ORDER BY logged_at DESC, id DESC) AS position FROM "
                 + r + "run_logs WHERE run_id IN (" + marks(ids.size()) + ")), "
                 + "selected AS (SELECT * FROM recent WHERE position <= 50) ";
@@ -185,7 +186,7 @@ public final class SqliteDashboardSource implements DashboardSource {
                 + "log_entity_links link ON link.log_id = s.id ORDER BY 2", ids);
         Map<String, List<DashboardSnapshot.LogView>> logs = new LinkedHashMap<>();
         try (PreparedStatement query = open.connection().prepareStatement(
-                newest + "SELECT run_id, logged_at, message, id FROM selected ORDER BY run_id, position")) {
+                newest + "SELECT run_id, logged_at, message, id, status FROM selected ORDER BY run_id, position")) {
             bind(query, ids);
             try (ResultSet rows = query.executeQuery()) {
                 while (rows.next()) {
@@ -193,7 +194,7 @@ public final class SqliteDashboardSource implements DashboardSource {
                     if (message.length() > 500) message = message.substring(0, 500) + "…";
                     logs.computeIfAbsent(rows.getString(1), ignored -> new ArrayList<>()).add(
                             new DashboardSnapshot.LogView(message, text(rows.getString(2)),
-                                    entities.getOrDefault(rows.getString(4), List.of())));
+                                    entities.getOrDefault(rows.getString(4), List.of()), text(rows.getString(5))));
                 }
             }
         }

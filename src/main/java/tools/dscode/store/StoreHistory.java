@@ -118,12 +118,13 @@ public final class StoreHistory {
                 }
                 if (!blank(message)) {
                     try (PreparedStatement statement = connection.prepareStatement(
-                            "INSERT INTO run_logs(run_id, logged_at, entity, message, sandbox) VALUES (?, ?, ?, ?, ?)")) {
+                            "INSERT INTO run_logs(run_id, logged_at, entity, message, sandbox, status) VALUES (?, ?, ?, ?, ?, ?)")) {
                         statement.setString(1, id);
                         statement.setString(2, finished);
                         statement.setString(3, entity);
                         statement.setString(4, message);
                         statement.setString(5, StoreScope.current().sandboxColumn());
+                        statement.setString(6, logStatus(status));
                         statement.executeUpdate();
                     }
                     long logId;
@@ -147,6 +148,16 @@ public final class StoreHistory {
             StoreLog.log(project, "track", link.type() + "#" + link.id(), "log-link");
         }
         return new Run(id, started, finished, status, scenario, draft.passed(), draft.failed(), note);
+    }
+
+    private static String logStatus(String status) {
+        return switch (status.toUpperCase(java.util.Locale.ROOT)) {
+            case "FAIL", "FAILED", "FAILURE", "ERROR" -> "FAILED";
+            case "RUN", "RUNNING" -> "RUNNING";
+            case "SKIP", "SKIPPED" -> "SKIPPED";
+            case "PASS", "PASSED", "SUCCESS" -> "PASSED";
+            default -> "";
+        };
     }
 
     public static List<LinkRow> links(Path project, String id) throws SQLException {

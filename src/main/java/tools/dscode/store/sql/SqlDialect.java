@@ -271,6 +271,7 @@ public final class SqlDialect {
                 entity TEXT NOT NULL,
                 message TEXT NOT NULL,
                 sandbox TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
             )
             """,
