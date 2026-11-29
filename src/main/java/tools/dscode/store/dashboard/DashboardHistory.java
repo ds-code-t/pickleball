@@ -79,7 +79,7 @@ public final class DashboardHistory {
             return 2;
         }
         try {
-            DashboardSnapshot snapshot = new SqliteDashboardSource(project).read(DashboardQuery.all());
+            DashboardSnapshot snapshot = new SqliteDashboardSource(project).readHistory();
             Evidence evidence = evidence(project);
             List<DashboardSnapshot.RunView> matched = new ArrayList<>();
             for (DashboardSnapshot.RunView run : snapshot.runs()) {

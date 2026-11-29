@@ -1,6 +1,7 @@
 package tools.dscode.store.dashboard;
 
 import tools.dscode.store.sql.DashboardAccess;
+import tools.dscode.store.StoreSecrets;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -34,6 +35,14 @@ public final class SqliteDashboardSource implements DashboardSource {
 
     @Override
     public DashboardSnapshot read(DashboardQuery query) throws SQLException {
+        return read(query, true);
+    }
+
+    DashboardSnapshot readHistory() throws SQLException {
+        return read(DashboardQuery.all(), false);
+    }
+
+    private DashboardSnapshot read(DashboardQuery query, boolean includeEvidence) throws SQLException {
         DashboardQuery filter = query == null ? DashboardQuery.all() : query;
         try (DashboardAccess.Open open = DashboardAccess.open(project)) {
             if (!hasRuns(open)) return empty();
@@ -64,8 +73,110 @@ public final class SqliteDashboardSource implements DashboardSource {
                     counts(entities),
                     counts(cases),
                     counts(errors),
-                    counts(caseTypes)
+                    counts(caseTypes),
+                    includeEvidence && !ids.isEmpty() ? evidence(open, ids) : Map.of()
             );
+        }
+    }
+
+    private Map<String, DashboardSnapshot.RunEvidence> evidence(DashboardAccess.Open open, List<String> ids)
+            throws SQLException {
+        String r = open.runs();
+        String stepJoin = r + "step_executions st JOIN " + r + "scenario_executions se "
+                + "ON se.exec_id = st.scenario_exec_id ";
+        String selected = "se.run_id IN (" + marks(ids.size()) + ")";
+        Map<String, List<String>> stepEntities = columnLists(open,
+                "SELECT DISTINCT st.step_exec_id, u.entity_type || '#' || u.entity_id FROM " + stepJoin
+                        + "JOIN " + r + "entity_usages u ON u.step_exec_id = st.step_exec_id WHERE "
+                        + selected + " ORDER BY 2", ids);
+        Map<String, List<String>> stepArtifacts = tableHas(open.connection(), r, "artifacts", "step_exec_id")
+                ? columnLists(open, "SELECT DISTINCT st.step_exec_id, a.path FROM " + stepJoin
+                        + "JOIN " + r + "artifacts a ON a.step_exec_id = st.step_exec_id "
+                        + "AND a.run_id = se.run_id WHERE " + selected + " ORDER BY a.path", ids)
+                : Map.of();
+        Map<String, List<DashboardSnapshot.StepView>> steps = new LinkedHashMap<>();
+        String finished = tableHas(open.connection(), r, "step_executions", "finished_at") ? "st.finished_at" : "''";
+        String order = tableHas(open.connection(), r, "step_executions", "step_ord") ? "st.step_ord" : "st.started_at";
+        try (PreparedStatement query = open.connection().prepareStatement(
+                "SELECT se.run_id, se.scenario_key, st.step_exec_id, st.step_text, st.status, st.started_at, "
+                        + finished + ", se.exec_id FROM " + stepJoin + "WHERE " + selected
+                        + " ORDER BY se.started_at, se.exec_id, " + order + ", st.step_exec_id")) {
+            bind(query, ids);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    String step = rows.getString(3);
+                    steps.computeIfAbsent(rows.getString(1), ignored -> new ArrayList<>()).add(
+                            new DashboardSnapshot.StepView(step, text(rows.getString(8)),
+                                    text(rows.getString(2)), masked(rows.getString(4)),
+                                    text(rows.getString(5)), text(rows.getString(6)), text(rows.getString(7)),
+                                    stepEntities.getOrDefault(step, List.of()), stepArtifacts.getOrDefault(step, List.of())));
+                }
+            }
+        }
+        Map<String, List<DashboardSnapshot.LogView>> logs = logEvidence(open, ids);
+        Map<String, Map<String, String>> exceptions = exceptionEvidence(open, ids);
+        Map<String, DashboardSnapshot.RunEvidence> found = new LinkedHashMap<>();
+        for (String id : ids) {
+            found.put(id, new DashboardSnapshot.RunEvidence(steps.getOrDefault(id, List.of()),
+                    logs.getOrDefault(id, List.of()), exceptions.getOrDefault(id, Map.of())));
+        }
+        return found;
+    }
+
+    private Map<String, List<DashboardSnapshot.LogView>> logEvidence(DashboardAccess.Open open, List<String> ids)
+            throws SQLException {
+        String r = open.runs();
+        if (!tableHas(open.connection(), r, "run_logs", "message")) return Map.of();
+        String newest = "WITH recent AS (SELECT id, run_id, logged_at, message, "
+                + "row_number() OVER (PARTITION BY run_id ORDER BY logged_at DESC, id DESC) AS position FROM "
+                + r + "run_logs WHERE run_id IN (" + marks(ids.size()) + ")), "
+                + "selected AS (SELECT * FROM recent WHERE position <= 50) ";
+        Map<String, List<String>> entities = columnLists(open, newest
+                + "SELECT s.id, link.entity_type || '#' || link.entity_id FROM selected s JOIN " + r
+                + "log_entity_links link ON link.log_id = s.id ORDER BY 2", ids);
+        Map<String, List<DashboardSnapshot.LogView>> logs = new LinkedHashMap<>();
+        try (PreparedStatement query = open.connection().prepareStatement(
+                newest + "SELECT run_id, logged_at, message, id FROM selected ORDER BY run_id, position")) {
+            bind(query, ids);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    String message = masked(rows.getString(3));
+                    if (message.length() > 500) message = message.substring(0, 500) + "…";
+                    logs.computeIfAbsent(rows.getString(1), ignored -> new ArrayList<>()).add(
+                            new DashboardSnapshot.LogView(message, text(rows.getString(2)),
+                                    entities.getOrDefault(rows.getString(4), List.of())));
+                }
+            }
+        }
+        return logs;
+    }
+
+    private Map<String, Map<String, String>> exceptionEvidence(DashboardAccess.Open open, List<String> ids)
+            throws SQLException {
+        String r = open.runs();
+        if (!table(open.connection(), r, "run_attributes")) return Map.of();
+        Map<String, Map<String, String>> exceptions = new LinkedHashMap<>();
+        try (PreparedStatement query = open.connection().prepareStatement(
+                "SELECT run_id, substr(name, 11), value FROM " + r + "run_attributes WHERE run_id IN ("
+                        + marks(ids.size()) + ") AND name IN ('exception.signature', 'exception.scope', 'exception.severity')"
+                        + " ORDER BY name")) {
+            bind(query, ids);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    exceptions.computeIfAbsent(rows.getString(1), ignored -> new LinkedHashMap<>())
+                            .put(rows.getString(2), masked(rows.getString(3)));
+                }
+            }
+        }
+        return exceptions;
+    }
+
+    private String masked(String value) {
+        try {
+            StoreSecrets.rejectAssignment(project, value);
+            return text(value);
+        } catch (IllegalArgumentException rejected) {
+            return "~MASK;";
         }
     }
 
@@ -272,24 +383,25 @@ public final class SqliteDashboardSource implements DashboardSource {
         }
     }
 
-    private static void errors(
+    private void errors(
             DashboardAccess.Open open,
             List<String> runIds,
             List<DashboardSnapshot.Marker> markers,
             Map<String, Integer> errors
     ) throws SQLException {
         String r = open.runs();
-        String sql = "SELECT st.started_at, st.step_text, se.run_id FROM " + r
+        String sql = "SELECT st.started_at, st.step_text, se.run_id, st.step_exec_id FROM " + r
                 + "step_executions st JOIN " + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id "
                 + "WHERE lower(st.status) IN ('failed', 'failure') AND se.run_id IN (" + marks(runIds.size()) + ")";
         try (PreparedStatement statement = open.connection().prepareStatement(sql)) {
             bind(statement, runIds);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    String step = text(rows.getString(2));
+                    String step = masked(rows.getString(2));
                     if (step.isEmpty()) continue;
                     bump(errors, step);
-                    markers.add(new DashboardSnapshot.Marker(text(rows.getString(1)), "error", step, step, text(rows.getString(3))));
+                    markers.add(new DashboardSnapshot.Marker(text(rows.getString(1)), "error", step, step,
+                            text(rows.getString(3)), text(rows.getString(4))));
                 }
             }
         }

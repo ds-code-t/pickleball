@@ -199,6 +199,47 @@ class DashboardTest {
     }
 
     @Test
+    void pageKeepsStepArtifactsRunLogsAndExceptionMetadataWithTheirOwners() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE artifacts ADD COLUMN step_exec_id TEXT");
+            statement.execute("UPDATE artifacts SET step_exec_id = 'st1'");
+            statement.execute("INSERT INTO artifacts VALUES ('reports/pay/run-only.png', 'pay-run', NULL)");
+            statement.execute("INSERT INTO artifacts VALUES ('reports/wrong-run.png', 'other-run', 'st1')");
+            statement.execute("ALTER TABLE step_executions ADD COLUMN finished_at TEXT");
+            statement.execute("UPDATE step_executions SET finished_at = '2020-02-01T00:00:02.125Z'");
+            statement.execute("ALTER TABLE run_logs ADD COLUMN message TEXT");
+            statement.execute("INSERT INTO run_logs VALUES (1, 'pay-run', '2020-02-01T00:00:03Z', 'password=private-fixture')");
+            statement.execute("INSERT INTO log_entity_links VALUES (1, 'Case', '12')");
+            statement.execute("CREATE TABLE run_attributes (run_id TEXT, name TEXT, value TEXT)");
+            statement.execute("INSERT INTO run_attributes VALUES ('pay-run', 'exception.signature', 'sig-pay')");
+        }
+        Path page = project.resolve("index.html");
+        assertEquals(0, DashboardCli.execute(new String[]{"dashboard", "--project=" + project,
+                "--run=pay-run", "--out=" + page}, System.out, System.err));
+        String html = Files.readString(page);
+        String open = "<script id=\"data\" type=\"application/json\">";
+        int start = html.indexOf(open) + open.length();
+        var data = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(html.substring(start, html.indexOf("</script>", start)));
+        var run = data.path("runs").get(0);
+        var step = run.path("steps").get(0);
+        assertEquals("st1", step.path("id").asText());
+        assertEquals("features/pay.feature|12", step.path("scenario").asText());
+        assertEquals(125, step.path("durationMs").asLong(-1));
+        assertEquals(List.of("reports/pay/shot.png"), new com.fasterxml.jackson.databind.ObjectMapper()
+                .convertValue(step.path("artifacts"), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}));
+        assertTrue(step.path("entities").toString().contains("Account#ada"));
+        assertTrue(run.path("artifacts").toString().contains("run-only.png"));
+        assertEquals("~MASK;", run.path("logs").get(0).path("message").asText());
+        assertEquals("Case#12", run.path("logs").get(0).path("entities").get(0).asText());
+        assertEquals("sig-pay", run.path("exception").path("signature").asText());
+        assertFalse(html.contains("private-fixture"));
+        assertFalse(html.contains("wrong-run.png"));
+    }
+
+    @Test
     void queryCountsAllMatchesAndReturnsNewestWithinTheReplyLimit() throws Exception {
         seed();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));

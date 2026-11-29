@@ -274,6 +274,8 @@ The working copy now opens as embedded SQLite (`org.xerial:sqlite-jdbc:3.47.2.0`
 
 Dashboard polish adds elapsed run time, keyboard navigation in scrolling lists, exact entity and case selection, and correct local file links in nested dashboard and report exports.
 
+Run details link failed steps and screenshots to recorded scenario executions and show step duration, entity links, recent run logs, and stored exception metadata.
+
 The same page is easier to read on a desktop. The filter bar stays pinned, markers are colored, and a count says how many runs are showing. Clear resets the filters. Clicking an entity or a case fills the entity filter. Clicking an error fills the text filter. Run links are grouped under Features, Data, Artifacts, and Commit. Long lists still scroll inside the page. Nothing is downloaded, and the store is still unchanged.
 
 `dashboard query` prints one JSON object for the same history. Filters are a time range, status, feature, entity, text, and an element hint. Each row has a name, a ref, scenario paths, artifact paths, data paths, and a short summary. MCP `workbench_dashboard_query` forwards that command. The store is not written.

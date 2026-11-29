@@ -1,6 +1,7 @@
 package tools.dscode.store.dashboard;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * One passive page of store history. Secret values are not carried:
@@ -13,8 +14,14 @@ public record DashboardSnapshot(
         List<Count> entities,
         List<Count> cases,
         List<Count> errors,
-        List<Count> caseTypes
+        List<Count> caseTypes,
+        Map<String, RunEvidence> evidence
 ) {
+    public DashboardSnapshot(String generatedAt, List<RunView> runs, List<Marker> markers,
+            List<Count> entities, List<Count> cases, List<Count> errors, List<Count> caseTypes) {
+        this(generatedAt, runs, markers, entities, cases, errors, caseTypes, Map.of());
+    }
+
     public DashboardSnapshot {
         runs = runs == null ? List.of() : List.copyOf(runs);
         markers = markers == null ? List.of() : List.copyOf(markers);
@@ -23,6 +30,7 @@ public record DashboardSnapshot(
         errors = errors == null ? List.of() : List.copyOf(errors);
         caseTypes = caseTypes == null ? List.of() : List.copyOf(caseTypes);
         generatedAt = generatedAt == null ? "" : generatedAt;
+        evidence = evidence == null ? Map.of() : Map.copyOf(evidence);
     }
 
     public record RunView(
@@ -50,7 +58,20 @@ public record DashboardSnapshot(
         }
     }
 
-    public record Marker(String at, String kind, String id, String label, String runId) {
+    public record Marker(String at, String kind, String id, String label, String runId, String stepId) {
+        public Marker(String at, String kind, String id, String label, String runId) {
+            this(at, kind, id, label, runId, "");
+        }
+    }
+
+    public record RunEvidence(List<StepView> steps, List<LogView> logs, Map<String, String> exception) {
+    }
+
+    public record StepView(String id, String scenarioId, String scenario, String text, String status, String startedAt,
+            String finishedAt, List<String> entities, List<String> artifacts) {
+    }
+
+    public record LogView(String message, String at, List<String> entities) {
     }
 
     public record Count(String key, int count) {

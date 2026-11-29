@@ -85,8 +85,13 @@ public final class DashboardHtml {
                 .links a { color: var(--accent); display: inline-block; margin: 0 12px 6px 0; overflow-wrap: anywhere; }
                 .empty { color: var(--muted); padding: 12px 0; }
                 #detail { overflow-wrap: anywhere; }
+                #detail details { margin: 8px 0; border-top: 1px solid var(--line); padding: 8px 0; }
+                #detail summary { cursor: pointer; }
+                .evidence-list { max-height: 22rem; overflow: auto; margin: 8px 0; padding: 4px 4px 4px 1.4rem; }
+                .evidence-list li { padding: 4px 0; }
+                .evidence-list button { margin: 4px 6px 0 0; font: inherit; color: var(--accent); cursor: pointer; }
                 .timing { font-variant-numeric: tabular-nums; }
-                button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+                button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
                 button.row:focus-visible { outline-offset: -2px; }
                 @media (max-width: 900px) { .grid, .cards { grid-template-columns: 1fr; } main, header { padding-left: 16px; padding-right: 16px; } .viewport { height: min(50vh, 360px); } }
                 @media (max-width: 520px), (max-height: 480px) { .bar { position: static; } }
@@ -276,7 +281,10 @@ public final class DashboardHtml {
                     meta.className = "meta";
                     meta.textContent = m.at || "";
                     button.append(dot, title, meta);
-                    button.onclick = () => selectRun(runs, m.runId);
+                    button.onclick = () => {
+                      selectRun(runs, m.runId);
+                      if (m.stepId) revealStep(m.stepId);
+                    };
                     return button;
                   });
                   virtualize($("runs"), runs, run => {
@@ -307,9 +315,91 @@ public final class DashboardHtml {
                 function duration(ms) {
                   return ms < 1000 ? ms + " ms" : (ms / 1000).toLocaleString(undefined, {maximumFractionDigits: 3}) + " s";
                 }
+                const stepTargets = new Map();
+                function revealStep(id) {
+                  const step = stepTargets.get(id);
+                  if (!step) return;
+                  step.closest("details").open = true;
+                  step.scrollIntoView({block:"nearest"});
+                  step.focus({preventScroll:true});
+                }
+                function openLink(href, label) {
+                  const anchor = document.createElement("a");
+                  anchor.href = href;
+                  anchor.textContent = label;
+                  return anchor;
+                }
+                function local(path) {
+                  return Object.hasOwn(data.localLinks, path) ? data.localLinks[path] : "";
+                }
+                function entityButtons(host, entities) {
+                  for (const id of entities) {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = id;
+                    button.onclick = () => filterBy("entity", id);
+                    host.appendChild(button);
+                  }
+                }
+                function evidenceList(host, label) {
+                  const details = document.createElement("details");
+                  const summary = document.createElement("summary");
+                  summary.textContent = label;
+                  const list = document.createElement("ul");
+                  list.className = "evidence-list";
+                  details.append(summary, list);
+                  host.appendChild(details);
+                  return list;
+                }
+                function renderEvidence(detail, run) {
+                  if (Object.keys(run.exception).length) {
+                    const heading = document.createElement("h3");
+                    heading.textContent = "Recorded exception";
+                    const metadata = document.createElement("p");
+                    metadata.textContent = Object.entries(run.exception).map(([key, value]) => key + " " + value).join(" · ");
+                    detail.append(heading, metadata);
+                  }
+                  const scenarios = new Map();
+                  for (const step of run.steps) {
+                    if (!scenarios.has(step.scenarioId)) {
+                      scenarios.set(step.scenarioId, evidenceList(detail, step.scenario || "Recorded scenario"));
+                    }
+                    const row = document.createElement("li");
+                    row.tabIndex = -1;
+                    stepTargets.set(step.id, row);
+                    const description = document.createElement("div");
+                    description.textContent = step.text;
+                    const meta = document.createElement("div");
+                    meta.className = "meta";
+                    meta.textContent = step.status + (step.durationMs == null ? "" : " · " + duration(step.durationMs));
+                    row.append(description, meta);
+                    for (const path of step.artifacts) {
+                      if (local(path)) {
+                        const link = document.createElement("div");
+                        link.appendChild(openLink(local(path), path));
+                        row.appendChild(link);
+                      }
+                    }
+                    entityButtons(row, step.entities);
+                    scenarios.get(step.scenarioId).appendChild(row);
+                  }
+                  if (run.logs.length) {
+                    const logs = evidenceList(detail, "Run logs (" + run.logs.length + ")");
+                    for (const log of run.logs) {
+                      const row = document.createElement("li");
+                      const timestamp = document.createElement("div");
+                      timestamp.className = "meta";
+                      timestamp.textContent = log.at;
+                      row.append(timestamp, document.createTextNode(log.message));
+                      entityButtons(row, log.entities);
+                      logs.appendChild(row);
+                    }
+                  }
+                }
                 function renderDetail(run) {
                   const detail = $("detail");
                   detail.replaceChildren();
+                  stepTargets.clear();
                   if (!run) { detail.innerHTML = '<p class="empty">No matching run. Clear filters or move the rewind control forward.</p>'; return; }
                   const title = document.createElement("p");
                   title.textContent = run.scenario || run.id;
@@ -328,13 +418,9 @@ public final class DashboardHtml {
                     + " · " + (run.durationMs == null ? "Duration unavailable" : "Duration " + duration(run.durationMs));
                   detail.appendChild(timing);
                   let links = null;
-                  const local = path => Object.hasOwn(data.localLinks, path) ? data.localLinks[path] : "";
                   const add = (href, label) => {
                     if (!href || !links) return;
-                    const a = document.createElement("a");
-                    a.href = href;
-                    a.textContent = label;
-                    links.appendChild(a);
+                    links.appendChild(openLink(href, label));
                   };
                   const section = (name) => {
                     const heading = document.createElement("h3");
@@ -349,9 +435,27 @@ public final class DashboardHtml {
                   if ((run.dataFiles || []).length) section("Data");
                   (run.dataFiles || []).forEach(path => add(local(path), path));
                   if ((run.artifacts || []).length) section("Artifacts");
-                  (run.artifacts || []).forEach(path => add(local(path), path));
+                  const artifactSteps = new Map();
+                  for (const step of run.steps) {
+                    for (const path of step.artifacts) {
+                      if (!artifactSteps.has(path)) artifactSteps.set(path, []);
+                      artifactSteps.get(path).push(step.id);
+                    }
+                  }
+                  for (const path of run.artifacts) {
+                    add(local(path), path);
+                    (artifactSteps.get(path) || []).forEach((id, index, owners) => {
+                      const button = document.createElement("button");
+                      button.type = "button";
+                      button.textContent = owners.length === 1 ? "Show step" : "Show step " + (index + 1);
+                      button.setAttribute("aria-label", button.textContent + " for " + path);
+                      button.onclick = () => revealStep(id);
+                      links.appendChild(button);
+                    });
+                  }
                   if (run.commitUrl) section("Commit");
                   if (run.commitUrl) add(run.commitUrl, run.gitCommit || "commit");
+                  renderEvidence(detail, run);
                 }
                 ["status", "feature", "entity", "text"].forEach(id => $(id).addEventListener("input", render));
                 rewind.addEventListener("input", render);
@@ -402,7 +506,7 @@ public final class DashboardHtml {
             out.append("{\"id\":\"").append(esc(run.id()))
                     .append("\",\"startedAt\":\"").append(esc(run.startedAt()))
                     .append("\",\"finishedAt\":\"").append(esc(run.finishedAt()))
-                    .append("\",\"durationMs\":").append(durationMs(run))
+                    .append("\",\"durationMs\":").append(durationMs(run.startedAt(), run.finishedAt()))
                     .append(",\"status\":\"").append(esc(run.status()))
                     .append("\",\"scenario\":\"").append(esc(run.scenario()))
                     .append("\",\"passed\":").append(run.passed())
@@ -414,8 +518,9 @@ public final class DashboardHtml {
                     .append("\",\"features\":").append(array(run.features()))
                     .append(",\"dataFiles\":").append(array(run.dataFiles()))
                     .append(",\"artifacts\":").append(array(run.artifacts()))
-                    .append(",\"scenarios\":").append(array(run.scenarios()))
-                    .append('}');
+                    .append(",\"scenarios\":").append(array(run.scenarios()));
+            appendEvidence(out, page.evidence().get(run.id()));
+            out.append('}');
         }
         out.append("],\"markers\":[");
         for (int i = 0; i < page.markers().size(); i++) {
@@ -426,16 +531,56 @@ public final class DashboardHtml {
                     .append("\",\"id\":\"").append(esc(marker.id()))
                     .append("\",\"label\":\"").append(esc(marker.label()))
                     .append("\",\"runId\":\"").append(esc(marker.runId()))
+                    .append("\",\"stepId\":\"").append(esc(marker.stepId()))
                     .append("\"}");
         }
         out.append("]}");
         return out.toString();
     }
 
-    private static Long durationMs(DashboardSnapshot.RunView run) {
-        if (run.startedAt() == null || run.finishedAt() == null) return null;
+    private static void appendEvidence(StringBuilder out, DashboardSnapshot.RunEvidence evidence) {
+        out.append(",\"steps\":[");
+        if (evidence != null) {
+            for (int i = 0; i < evidence.steps().size(); i++) {
+                if (i > 0) out.append(',');
+                var step = evidence.steps().get(i);
+                out.append("{\"id\":\"").append(esc(step.id()))
+                        .append("\",\"scenarioId\":\"").append(esc(step.scenarioId()))
+                        .append("\",\"scenario\":\"").append(esc(step.scenario()))
+                        .append("\",\"text\":\"").append(esc(step.text()))
+                        .append("\",\"status\":\"").append(esc(step.status()))
+                        .append("\",\"durationMs\":").append(durationMs(step.startedAt(), step.finishedAt()))
+                        .append(",\"entities\":").append(array(step.entities()))
+                        .append(",\"artifacts\":").append(array(step.artifacts())).append('}');
+            }
+        }
+        out.append("],\"logs\":[");
+        if (evidence != null) {
+            for (int i = 0; i < evidence.logs().size(); i++) {
+                if (i > 0) out.append(',');
+                var log = evidence.logs().get(i);
+                out.append("{\"message\":\"").append(esc(log.message()))
+                        .append("\",\"at\":\"").append(esc(log.at()))
+                        .append("\",\"entities\":").append(array(log.entities())).append('}');
+            }
+        }
+        out.append("],\"exception\":{");
+        if (evidence != null) {
+            boolean first = true;
+            for (var attribute : evidence.exception().entrySet()) {
+                if (!first) out.append(',');
+                first = false;
+                out.append('"').append(esc(attribute.getKey())).append("\":\"")
+                        .append(esc(attribute.getValue())).append('"');
+            }
+        }
+        out.append('}');
+    }
+
+    private static Long durationMs(String start, String finish) {
+        if (start == null || finish == null || start.isBlank() || finish.isBlank()) return null;
         try {
-            Duration duration = Duration.between(OffsetDateTime.parse(run.startedAt()), OffsetDateTime.parse(run.finishedAt()));
+            Duration duration = Duration.between(OffsetDateTime.parse(start), OffsetDateTime.parse(finish));
             return duration.isNegative() ? null : duration.toMillis();
         } catch (DateTimeParseException | ArithmeticException ignored) {
             return null;
