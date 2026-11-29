@@ -92,6 +92,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/2.1.19-workbench-expansion-roadmap.md`
 - `docs/maintainer/3.0.0-agent-data-foundation-scoreboard.md`
 - `docs/maintainer/3.0.0-agent-fast-design.md`
+- `docs/maintainer/3.0.0-agent-fast-port.md`
 - `docs/maintainer/3.0.0-agent-fast/browser-control-research.md`
 - `docs/maintainer/3.0.0-agent-fast/consumer-field-report-2026-11-18.md`
 - `docs/maintainer/3.0.0-agent-fast/evaluation.md`

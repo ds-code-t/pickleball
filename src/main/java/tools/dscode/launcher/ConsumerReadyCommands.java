@@ -865,9 +865,10 @@ final class ConsumerReadyCommands {
         Files.writeString(argFile, body, StandardCharsets.UTF_8);
         Path javaBin = Path.of(System.getProperty("java.home"), "bin", "java");
         ProcessBuilder builder = new ProcessBuilder(javaBin.toString(), "@" + argFile.toAbsolutePath());
-        builder.directory(project.toFile());
-        builder.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
-        builder.redirectErrorStream(true);
+        builder.directory(Path.of(System.getProperty("java.io.tmpdir", ".")).toFile());
+        // The host opens the project log so this process holds no redirect handle.
+        builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         return builder.start();
     }
 

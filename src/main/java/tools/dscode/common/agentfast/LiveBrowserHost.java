@@ -98,6 +98,21 @@ public final class LiveBrowserHost {
         }
     }
 
+    /** Append host stdout and stderr to the project log without a parent redirect. */
+    private static void attachLog(Path project) {
+        try {
+            Path logFile = project.resolve(".pickleball/logs/live-browser.log");
+            Files.createDirectories(logFile.getParent());
+            var file = Files.newOutputStream(logFile, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+            var both = new java.io.PrintStream(file, true, StandardCharsets.UTF_8);
+            System.setOut(both);
+            System.setErr(both);
+        } catch (IOException failure) {
+            // Keep the host available if its project log cannot be opened.
+        }
+    }
+
     private LiveBrowserHost() {
     }
 
@@ -110,6 +125,8 @@ public final class LiveBrowserHost {
         }
         Path project = Path.of(args[0]);
         PROJECT = project;
+        attachLog(project);
+        System.err.println("host pid=" + ProcessHandle.current().pid());
         PushChannel.bind(project);
         String id = args[1];
         SESSION_ID = id;
@@ -166,7 +183,7 @@ public final class LiveBrowserHost {
                 try {
                     var params = Jsons.object();
                     params.put("url", pageUrl);
-                    JsonNode result = session.connection().call("Page.navigate", params, Duration.ofSeconds(3));
+                    JsonNode result = session.connection().call("Page.navigate", params, Duration.ofSeconds(15));
                     String errorText = result == null ? "" : result.path("errorText").asText("");
                     if (!errorText.isBlank()) {
                         navigated = false;

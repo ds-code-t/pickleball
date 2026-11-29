@@ -28,11 +28,13 @@ public final class ChromeProcess {
 
     private final Process process;
     private final Path profile;
+    private final Path launchLog;
     private final int port;
 
-    private ChromeProcess(Process process, Path profile, int port) {
+    private ChromeProcess(Process process, Path profile, int port, Path launchLog) {
         this.process = process;
         this.profile = profile;
+        this.launchLog = launchLog;
         this.port = port;
     }
 
@@ -86,27 +88,44 @@ public final class ChromeProcess {
 
     private static ChromeProcess spawn(String binary, Path dir, boolean headless, List<String> extraArgs, String initialUrl, long portWaitSeconds) {
         List<String> command = command(binary, dir, headless, extraArgs, initialUrl);
+        Path log;
+        try {
+            log = Files.createTempFile("pickleball-chrome-", ".log");
+        } catch (IOException failure) {
+            throw new CdpException("chrome launch log: " + failure.getMessage());
+        }
         Process handle;
-        Path log = dir.resolve("launch.log");
         try {
             ProcessBuilder builder = new ProcessBuilder(command)
                     .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.to(log.toFile()));
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
+            // Not the caller's cwd. A Windows child keeps that directory locked after it is reparented.
+            builder.directory(Path.of(System.getProperty("java.io.tmpdir", ".")).toFile());
             // The JVM bus stays as-is so AT-SPI can use it. Only this browser child changes.
             sanitizeSessionBus(builder.environment());
             handle = builder.start();
         } catch (IOException failure) {
+            try {
+                Files.deleteIfExists(log);
+            } catch (IOException ignored) {
+                // The temp log is outside the profile.
+            }
             throw new CdpException("chrome launch: " + failure.getMessage());
         }
         int chosen;
         try {
-            chosen = awaitPort(dir, handle, portWaitSeconds);
+            chosen = awaitPort(dir, handle, portWaitSeconds, log);
         } catch (RuntimeException failure) {
             destroyTree(handle);
             releaseProfile(dir);
+            try {
+                Files.deleteIfExists(log);
+            } catch (IOException ignored) {
+                // Windows may still have the redirect handle. The file is not in the profile.
+            }
             throw failure;
         }
-        return new ChromeProcess(handle, dir, chosen);
+        return new ChromeProcess(handle, dir, chosen, log);
     }
 
     private static List<String> command(String binary, Path dir, boolean headless, List<String> extraArgs, String initialUrl) {
@@ -220,27 +239,65 @@ public final class ChromeProcess {
     public void destroyTree() {
         destroyTree(process);
         releaseProfile(profile);
+        if (launchLog != null) {
+            try {
+                Files.deleteIfExists(launchLog);
+            } catch (IOException ignored) {
+                // The redirect handle can outlive the process on Windows. The log is not in the profile.
+            }
+        }
     }
 
     public static void destroyTree(Process process) {
         if (process == null) return;
         ProcessHandle handle = process.toHandle();
+        List<Long> pids = new ArrayList<>();
+        pids.add(handle.pid());
+        try {
+            handle.descendants().forEach(child -> pids.add(child.pid()));
+        } catch (RuntimeException ignored) {
+            // A dead process has no descendants to add.
+        }
+        taskkill(pids);
         handle.descendants().forEach(ProcessHandle::destroy);
         if (process.isAlive()) process.destroy();
         try {
             if (!process.waitFor(10, TimeUnit.SECONDS)) {
                 handle.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
+                taskkill(pids);
                 process.waitFor(5, TimeUnit.SECONDS);
             } else {
                 handle.descendants().forEach(child -> {
                     if (child.isAlive()) child.destroyForcibly();
                 });
+                taskkill(pids);
             }
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             handle.descendants().forEach(ProcessHandle::destroyForcibly);
             process.destroyForcibly();
+            taskkill(pids);
+        }
+    }
+
+    /** Windows reparents Chrome. {@code taskkill /T} still reaches that tree. No-op elsewhere. */
+    private static void taskkill(List<Long> pids) {
+        if (!isWindows() || pids == null) return;
+        for (long pid : pids) {
+            if (pid <= 0 || pid == ProcessHandle.current().pid()) continue;
+            try {
+                Process killer = new ProcessBuilder("taskkill", "/F", "/T", "/PID", Long.toString(pid))
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                if (!killer.waitFor(5, TimeUnit.SECONDS)) killer.destroyForcibly();
+            } catch (IOException ignored) {
+                // taskkill is absent. destroyForcibly already ran.
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 
@@ -253,19 +310,129 @@ public final class ChromeProcess {
      */
     public static boolean releaseProfile(Path profile) {
         if (profile == null) return false;
-        String marker = profile.toAbsolutePath().toString();
+        List<String> markers = new ArrayList<>();
+        markers.add(profile.toAbsolutePath().toString());
+        try {
+            String real = profile.toRealPath().toString();
+            if (!markers.contains(real)) markers.add(real);
+        } catch (IOException ignored) {
+            // The directory can already be gone. The recorded path is still the marker.
+        }
         boolean signaled = false;
         for (ProcessHandle handle : ProcessHandle.allProcesses().toList()) {
-            if (!commandLine(handle).contains(marker)) continue;
+            if (handle.pid() == ProcessHandle.current().pid()) continue;
+            if (!namesAny(commandLine(handle), markers)) continue;
             signaled = true;
-            handle.descendants().forEach(child -> {
-                child.destroy();
-                child.destroyForcibly();
-            });
-            handle.destroy();
-            handle.destroyForcibly();
+            taskkill(List.of(handle.pid()));
+            destroyHandle(handle);
+        }
+        if (!signaled && isWindows() && Files.isDirectory(profile)) signaled = signalWindows(markers);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (signaled && System.nanoTime() < deadline) {
+            boolean alive = false;
+            for (ProcessHandle handle : ProcessHandle.allProcesses().toList()) {
+                if (handle.pid() == ProcessHandle.current().pid()) continue;
+                if (namesAny(commandLine(handle), markers) && handle.isAlive()) {
+                    alive = true;
+                    destroyHandle(handle);
+                }
+            }
+            if (!alive) break;
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
         return signaled;
+    }
+
+    private static void destroyHandle(ProcessHandle handle) {
+        handle.descendants().forEach(child -> {
+            child.destroy();
+            child.destroyForcibly();
+        });
+        handle.destroy();
+        handle.destroyForcibly();
+    }
+
+    private static boolean namesAny(String command, List<String> markers) {
+        for (String marker : markers) {
+            if (names(command, marker)) return true;
+        }
+        return false;
+    }
+
+    /** Path match that ignores slash direction and, on Windows, letter case. */
+    private static boolean names(String command, String marker) {
+        if (command == null || command.isEmpty() || marker == null || marker.isEmpty()) return false;
+        if (command.contains(marker)) return true;
+        String hay = command.replace('\\', '/');
+        String needle = marker.replace('\\', '/');
+        if (isWindows()) {
+            hay = hay.toLowerCase(java.util.Locale.ROOT);
+            needle = needle.toLowerCase(java.util.Locale.ROOT);
+        }
+        return hay.contains(needle);
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    }
+
+    /**
+     * One filtered CIM query. A full process list has hung Windows runners, so this
+     * asks only for chrome.exe and msedge.exe.
+     */
+    private static boolean signalWindows(List<String> markers) {
+        boolean signaled = false;
+        for (String marker : markers) {
+            for (long pid : windowsPids(marker)) {
+                if (pid <= 0 || pid == ProcessHandle.current().pid()) continue;
+                taskkill(List.of(pid));
+                ProcessHandle.of(pid).ifPresent(ChromeProcess::destroyHandle);
+                signaled = true;
+            }
+        }
+        return signaled;
+    }
+
+    private static List<Long> windowsPids(String marker) {
+        String script = "$n=$env:PKB_PROFILE; "
+                + "if ($n) { Get-CimInstance Win32_Process -Filter 'Name = ''chrome.exe'' OR Name = ''msedge.exe''' | "
+                + "Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($n.ToLowerInvariant()) } | "
+                + "ForEach-Object { $_.ProcessId } }";
+        ProcessBuilder builder = new ProcessBuilder(
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script
+        );
+        builder.environment().put("PKB_PROFILE", marker);
+        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        try {
+            Process process = builder.start();
+            String text;
+            try (var output = process.getInputStream()) {
+                if (!process.waitFor(8, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    return List.of();
+                }
+                text = new String(output.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            List<Long> pids = new ArrayList<>();
+            for (String line : text.split("\\R")) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                try {
+                    pids.add(Long.parseLong(trimmed));
+                } catch (NumberFormatException ignored) {
+                    // A CIM header is not a pid.
+                }
+            }
+            return pids;
+        } catch (IOException | InterruptedException failure) {
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            return List.of();
+        }
     }
 
     /** Deletes a profile directory, retrying while Chrome still has files open. */
@@ -301,7 +468,7 @@ public final class ChromeProcess {
         }
     }
 
-    private static int awaitPort(Path profile, Process process, long timeoutSeconds) {
+    private static int awaitPort(Path profile, Process process, long timeoutSeconds, Path log) {
         Path file = profile.resolve("DevToolsActivePort");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
         while (System.nanoTime() < deadline) {
@@ -322,7 +489,7 @@ public final class ChromeProcess {
                 exit = null;
             }
         }
-        String tail = launchTail(profile);
+        String tail = launchTail(log);
         throw new CdpException("timed out waiting for DevToolsActivePort"
                 + (exit == null ? "" : " launcher-exit=" + exit)
                 + (tail.isEmpty() ? "" : " log=" + tail));
@@ -339,9 +506,8 @@ public final class ChromeProcess {
         }
     }
 
-    private static String launchTail(Path profile) {
-        Path log = profile.resolve("launch.log");
-        if (!Files.isRegularFile(log)) return "";
+    private static String launchTail(Path log) {
+        if (log == null || !Files.isRegularFile(log)) return "";
         try {
             return collapseLog(Files.readString(log));
         } catch (IOException failure) {

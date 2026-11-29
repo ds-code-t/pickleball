@@ -75,6 +75,19 @@ class StartLaunchesBrowserTest {
         assertTrue(doctor.out.contains("page=attached"), doctor.out);
         assertTrue(started.out.contains("navigated=true"), started.out);
         assertFalse(doctor.out.contains(token), "token must stay off doctor stdout");
+
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            Path log = temp.resolve(".pickleball/logs/live-browser.log");
+            assertTrue(Files.readString(log).contains("host pid=" + pid), "host should write its project log");
+            Capture stopped = run("live-stop", temp.toString());
+            assertEquals(0, stopped.code, stopped.err + stopped.out);
+            java.util.List<Path> paths;
+            try (var tree = Files.walk(temp)) {
+                paths = tree.sorted(java.util.Comparator.reverseOrder()).toList();
+            }
+            for (Path path : paths) Files.delete(path);
+            assertFalse(Files.exists(temp), temp.toString());
+        }
     }
 
     @Test
