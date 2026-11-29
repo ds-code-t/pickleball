@@ -421,6 +421,46 @@ class HcrLiveFixesTest {
     }
 
     @Test
+    void findBoundsMatchAct() throws Exception {
+        start("<button id='go' style='position:absolute;left:30px;top:40px;width:100px;height:28px'>Go</button>");
+        JsonNode found = reply(agent("find", "--query=Go")).path("items").path(0);
+        JsonNode acted = reply(agent("act", "--query=Go", "--kind=hover")).path("element");
+        assertTrue(found.path("visible").asBoolean(), found.toString());
+        JsonNode bounds = found.path("bounds");
+        assertEquals(100, bounds.path("width").asInt(), found.toString());
+        assertEquals(acted.path("bounds"), bounds, acted.toString());
+    }
+
+    @Test
+    void checklistQueryClicksCheckbox() throws Exception {
+        start();
+        reply(agent("checklist", "--items=One|Two|Three"));
+        reply(agent("act", "--query=Three", "--kind=click"));
+        assertThreeChecked();
+    }
+
+    @Test
+    void checklistPlacementsShowCheckedState() throws Exception {
+        start();
+        String id = reply(agent("checklist", "--items=One|Two|Three")).path("id").asText();
+        assertFalse(id.isBlank());
+        reply(agent("checklist", "--id=" + id, "--check=3"));
+        assertThreeChecked();
+    }
+
+    private void assertThreeChecked() throws Exception {
+        JsonNode rows = reply(agent("snap", "--include=placements", "--format=json",
+                "--where=name=Three")).path("items");
+        for (JsonNode row : rows) {
+            if ("checkbox".equals(row.path("role").asText())) {
+                assertTrue(row.path("checked").asBoolean(), row.toString());
+                return;
+            }
+        }
+        throw new AssertionError("Missing Three checkbox in " + rows);
+    }
+
+    @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
     void coveredButtonVisibilityAgreesAcrossPageVerbs() throws Exception {
         start("""

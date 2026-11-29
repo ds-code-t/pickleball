@@ -655,6 +655,9 @@ public final class TargetVerb {
                 return missed;
             }
             String version = docVersion(page.session.connection());
+            for (DomNode hit : hits) {
+                if (inspectionLayoutVisible(hit)) fillBox(page.session.connection(), hit);
+            }
             List<Map<String, Object>> rows = publish(page.session.socket(), "browser", page.session.id, version, hits, query, page.session.connection());
             if (!roleName.isBlank()) stampRoleNames(rows, hits, blank(args.get("name")));
             String exposure = exposureOf(args);
@@ -1930,6 +1933,7 @@ public final class TargetVerb {
                 newControl = waitNewControl(page.session.connection(), timeout, woke);
                 met = newControl != null;
                 wake = woke[0];
+                mode = wake;
             } else if (!ref.isBlank()) {
                 met = waitOnRef(page.session.connection(), requireHit(ref), condition, timeout);
             } else if ("event".equals(mode)) {
@@ -2287,13 +2291,17 @@ public final class TargetVerb {
         raw.put("handle", node.backendNodeId);
         String frame = node.frameId == null || node.frameId.isBlank() ? node.framePath : node.frameId;
         raw.put("frame", frame);
-        if (node.hasBox) {
-            raw.put("x", node.x);
-            raw.put("y", node.y);
-            raw.put("width", node.width);
-            raw.put("height", node.height);
-        }
+        putBounds(raw, node);
         return raw;
+    }
+
+    private static void putBounds(Map<String, Object> row, DomNode node) {
+        if (node.hasBox) {
+            row.put("x", node.x);
+            row.put("y", node.y);
+            row.put("width", node.width);
+            row.put("height", node.height);
+        }
     }
 
     private static void putReadBack(Map<String, Object> body, DomNode node, boolean settled, Map<String, String> args) {
@@ -4415,7 +4423,20 @@ public final class TargetVerb {
         // Only pickleball's own panel or chat text matched: the page may still have a control whose name has these words.
         if (query != null && !query.isBlank() && allOwn(hits)) hits.addAll(namedWords(search, query));
         boolean keepText = extra != null && "true".equalsIgnoreCase(blank(extra.get("text-target")));
-        return deepest(controlsFor(search, preferControls(preferBody(preferLinks(hits)), keepText)));
+        List<DomNode> targets = hits.stream().map(TargetVerb::checklistTarget).distinct().toList();
+        return deepest(controlsFor(search, preferControls(preferBody(preferLinks(targets)), keepText)));
+    }
+
+    /** A checklist label and its text name the same control as the checkbox inside the row. */
+    private static DomNode checklistTarget(DomNode node) {
+        for (DomNode row = node; row != null; row = row.parent) {
+            if (!row.attributes.containsKey("data-pkb-check")) continue;
+            for (DomNode child : row.children) {
+                if (child.attributes.containsKey("data-pkb-check-input")) return child;
+            }
+            break;
+        }
+        return node;
     }
 
     /** Package entry for a fixture tree. {@code text-target=true} keeps a document or edit. */
@@ -4905,6 +4926,7 @@ public final class TargetVerb {
             row.put("role", roleName);
             row.put("type", tag.isBlank() ? roleName : tag);
             row.put("name", name(node));
+            putBounds(row, node);
             row.put("handle", node.backendNodeId);
             row.put("visible", layoutShown && cover.isBlank());
             if (!cover.isBlank()) row.put("coveredBy", cover);

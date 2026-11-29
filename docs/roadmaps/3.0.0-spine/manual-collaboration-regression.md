@@ -150,7 +150,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-03 (M-HL-03 Human input forms)** — Role: H. Covers: `VerbTiers.HUMAN_ACT_KINDS`, `HumanLock.inputIsHuman`, `TargetVerb`, `ProtoVerbs` input.
 - Steps (H): `pkb act --kind=type --query=Email --value=h1@example.com`, then `act --kind=select --query=Size --value=Large`, `act --kind=hover --query=Go`, `act --kind=press --query=Email --value=Tab`, and `act --kind=click --query=Agree`. Then `pkb input --actions=@C:\pkb-manual\keys.json`, where the file holds a key chain that types `x` into the focused field. Then `pkb input --actions=@C:\pkb-manual\element.json`, where a pointer move has `origin` set to an element object. Then `pkb act --kind=scroll --query=Go`.
-- Assert: the five `act` calls exit 0. `snap --include=values` then shows `value=h1@example.com`, `Size` showing `Large`, and `checked=true` on Agree. The coordinate chain exits 0. The element-anchored chain exits 2 with `not human input`. `pkb act --kind=scroll --query=Go` exits 0, `applied` is true, and the reply reports `dx`, `dy`, and `scrollX`/`scrollY`; the page or element actually moves. A human-locked session allows the kind. Desktop scroll is not part of this test.
+- Assert: the five `act` calls exit 0. `snap --include=values` then shows `value=h1@example.com`, `Size` showing `Large`, and `checked=true` on Agree. The coordinate chain exits 0. The element-anchored chain exits 2 with `not human input`. `pkb act --kind=scroll --query=Go` exits 0, `applied` is true, and the reply reports `dx`, `dy`, and `scrollX`/`scrollY`; the page or element actually moves. A human-locked session allows the kind. Compare the visible Go button's bounds from `pkb find --query=Go` with `pkb act --kind=hover --query=Go`. Both report the same non-zero width and height. Desktop scroll is not part of this test.
 
 **HCR-04 (M-HL-04 start --human locks a new session)** — Role: A, then H. Covers: `start --human`, `humanRequested`. Run this after teardown, or in a second scratch project, never beside the main `start`.
 - Steps: `pkb start --url=fixture:form --browser=chrome --headed=true --human --run-id=solo`, then `pkb eval --expr=1 --run-id=solo`, then `pkb live-stop --all`.
@@ -261,7 +261,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-27 (M-VS-04 Pin, toast, checklist, progress (A→H))** — Covers: `pin`, `toast`, `checklist`, `progress` (`progress` needs a spine `--session`, see M-LK-01).
 - Steps (A): `pkb pin --text=Pinned-note`, `pkb toast --text=Saved`, `pkb checklist --items=One|Two|Three`, then `pkb checklist --id=<id> --check=2`.
-- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. H sees the pin in `snap --include=placements` as `placement=pin:<id>` and in `find --query=Pinned-note --purpose=placement`. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H tries clicking row 3, and A checks `ui-poll`.
+- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. H sees the pin in `snap --include=placements` as `placement=pin:<id>` and in `find --query=Pinned-note --purpose=placement`. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H runs `pkb act --kind=click --query=Three` without `--pick`. A checks `ui-poll` and verifies the checkbox for Three has `checked=true` in `snap --include=placements`.
 
 **HCR-28 (M-VS-05 Batch UI and TTL (A, H check))** — Covers: `ui-catalog`, `ui-apply` (`--scope`, `--ttl`), `ui-poll`, `UiBatch`.
 - Steps (A): `pkb ui-catalog`, then `pkb ui-apply --ops=@C:\pkb-manual\ops.json --ttl=10`, where the file holds a label on `#email` and a toast. Wait 12 s.
@@ -345,7 +345,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-45 (M-LS-02 Agent waits that wake on push (H→A))** — Covers: `watch`, `wait --until-change`, `wait --condition=new-control`, the `wake` field.
 - Steps: A starts `pkb watch --selector=#rows --until=change --duration=60000`. H clicks `Add row`. Repeat with `pkb wait --until-change --selector=#rows --timeout=60000` and `pkb wait --condition=new-control --timeout=60000`.
-- Assert: each returns after H's click with `wake=push` (or `wake=poll`, recorded as a finding) and `pushLagMs` under 1000.
+- Assert: each returns after H's click with `wake=push` (or `wake=poll`, recorded as a finding) and `pushLagMs` under 1000. The new-control reply has `mode` equal to `wake`.
 
 **HCR-46 (M-LS-03 Person-side waits (A→H))** — Covers: human `wait`, `wait-for`.
 - Steps: Reload the manual page to clear any `New row` buttons left by HCR-45. A opens Chat with `pkb panel-open --tab=chat --minimized=false`. H starts `pkb wait-for --condition=New --timeout=60000`. Verify it stays pending with the Chat composer visible, then A clicks `Add row` (`pkb act --kind=click --query=Add-row`). Then H starts `pkb wait --condition=new-message --from=agent --timeout=60000`, and A runs `pkb chat-send --text=ping`.
@@ -412,7 +412,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-60 (M-DT-11 Storage (H→A→H))** — Covers: `storage`, `storage-state`, cookie redaction.
 - Steps: H types `n1@example.com` and clicks `Save note`. A runs `pkb storage --get --kind=local`, then `pkb storage --set=@C:\pkb-manual\storage.json` (the file holds `{"local":{"note":"from-agent"},"cookies":[{"name":"c1","value":"v1","url":"http://127.0.0.1:8765"}]}`), `pkb page-history --reload`, `pkb storage --get --kind=cookies`, `pkb storage --get --kind=cookies --reveal`, `pkb storage-state --save=C:\pkb-manual\state.json`, `pkb storage --clear --kind=local`, and `pkb storage-state --load=C:\pkb-manual\state.json`.
-- Assert: A reads `note=n1@example.com`. After the reload, H finds `Note: from-agent`. The cookie value is `[redacted]` without `--reveal`. After `--load`, the note is back.
+- Assert: A reads `note=n1@example.com`. After the reload, H finds `Note: from-agent`. The cookie value is `[redacted]` without `--reveal`. With the dock initialized, check `storage --get --kind=local` immediately after clear. The note is gone and `pkb-dock` is still present. After `--load`, the note is back.
 
 **HCR-61 (M-DT-12 Downloads (H→A))** — Covers: `downloads`.
 - Steps: A runs `pkb downloads --dir=manual-dl`. H clicks `Download data`. A runs `pkb downloads --wait --timeout=10000`, then `pkb downloads --list`. A runs `pkb downloads --deny`, H clicks again, and A runs `pkb downloads --list`.

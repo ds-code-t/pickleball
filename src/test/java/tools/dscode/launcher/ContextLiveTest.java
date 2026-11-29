@@ -252,6 +252,20 @@ class ContextLiveTest {
     }
 
     @Test
+    void storageClearPreservesReservedKeysUnlessExplicitlyIncluded() throws Exception {
+        Path p = project("storage-clear");
+        go(p, "/");
+        ok(p, "storage", "--set={\"local\":{\"pkb-dock\":\"dock\",\"pkb-ui\":\"ui\",\"lk\":\"lv\"}}");
+        ok(p, "storage", "--clear", "--kind=local");
+        JsonNode local = ok(p, "storage", "--get", "--kind=local").path("local");
+        assertEquals("dock", local.path("pkb-dock").asText(), local.toString());
+        assertEquals("ui", local.path("pkb-ui").asText(), local.toString());
+        assertFalse(local.has("lk"), local.toString());
+        ok(p, "storage", "--clear", "--kind=local", "--include-pkb");
+        assertEquals(0, ok(p, "storage", "--get", "--kind=local").path("local").size());
+    }
+
+    @Test
     void covers_command_storage_state() throws Exception {
         Path p = project("state");
         go(p, "/");

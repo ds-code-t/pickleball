@@ -44,6 +44,8 @@ PKB-HCR-13/38/39 (2026-11-29 consumer retest). Recorder pop and capture stay wit
 
 PKB-HCR-48/49/53/65 (2026-11-29 consumer retest). Page-event reads leave shared run attribution intact. Scoped follow, errors and performance reports use the caller's capture, network capture records requests for its caller, and browser-event status identifies the capture run. Use `--shared` for the combined view.
 
+PKB-HCR-27/60/03/45 (2026-11-29 consumer retest). Checklist name queries target the checkbox and placement snapshots retain checked state. Storage clear preserves reserved Pickleball keys unless `--include-pkb` is given. Browser find returns live bounds, and new-control waits report matching mode and wake values.
+
 PKB-HCR dashboard. Timeline and List share a launch filter and group scenario executions across run IDs, with pass/fail/skip totals, elapsed time, and the shared status colors.
 
 PKB-HCR reply noise follow-up. An explicit positive `browser-events --limit` keeps the newest matching events in sequence order. Field projection preserves the output format and reports unknown names. Store hydration skips redundant file flag and step definition writes.

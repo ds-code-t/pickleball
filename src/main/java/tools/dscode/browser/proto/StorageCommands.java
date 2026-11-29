@@ -51,8 +51,10 @@ final class StorageCommands {
             + "const h=await root.getFileHandle(name,{create:true});const w=await h.createWritable();await w.write(String(text));await w.close()}}"
             + "return 'ok'})";
 
-    static final String CLEAR_JS = "(async (kinds)=>{"
-            + "if(kinds.includes('local'))localStorage.clear();if(kinds.includes('session'))sessionStorage.clear();"
+    static final String CLEAR_JS = "(async ({kinds, includePkb})=>{"
+            + "const clear=s=>{if(includePkb)s.clear();else for(const k of Object.keys(s))"
+            + "if(!k.startsWith('pkb-')&&!k.startsWith('pkb_'))s.removeItem(k)};"
+            + "if(kinds.includes('local'))clear(localStorage);if(kinds.includes('session'))clear(sessionStorage);"
             + "if(kinds.includes('idb'))for(const d of await indexedDB.databases())await new Promise(res=>{const r=indexedDB.deleteDatabase(d.name);r.onsuccess=r.onerror=r.onblocked=()=>res()});"
             + "if(kinds.includes('opfs')){const root=await navigator.storage.getDirectory();for await(const [name] of root.entries())await root.removeEntry(name,{recursive:true})}"
             + "return 'ok'})";
@@ -146,7 +148,8 @@ final class StorageCommands {
                         out.put("set", String.join(",", iterable(filtered)));
                     }
                     default -> {
-                        eval(host, backend, f, CLEAR_JS, page);
+                        eval(host, backend, f, CLEAR_JS, Map.of("kinds", page,
+                                "includePkb", Boolean.parseBoolean(f.get("include-pkb"))));
                         out.put("cleared", String.join(",", page));
                     }
                 }
