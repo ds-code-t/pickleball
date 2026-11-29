@@ -1799,9 +1799,8 @@ public final class AgentControl {
     }
 
     /**
-     * {@code wait --condition=new-message}: the first panel or chat message stored after the wait began from
-     * {@code --from} (default human; any for every non-agent source). Wakes on the push signal the chat store
-     * raises. Does not move the chat cursor; chat-read still lists the message.
+     * Returns chat from the requested source after the supplied message ID or the chat head at startup.
+     * Wakes on the chat store's push signal and leaves the reader's cursor alone.
      */
     private static Result waitNewMessage(Path project, String runId, Map<String, String> args) throws Exception {
         long timeoutMs;
@@ -1812,16 +1811,30 @@ public final class AgentControl {
         }
         String channel = args.get("channel");
         String from = present(args.get("from")) ? args.get("from").trim() : "human";
+        Long since = null;
+        if (args.containsKey("since")) {
+            String cursor = args.get("since").trim();
+            try {
+                if (!cursor.matches("[0-9]+")) throw new NumberFormatException();
+                since = Long.parseLong(cursor);
+            } catch (NumberFormatException failure) {
+                Result invalid = fail(2, "wait --since requires a nonnegative chat message ID");
+                invalid.body().put("fix", "Use a message id from chat-read on the same channel, or 0 for an empty history.");
+                return invalid;
+            }
+        }
         PageSurfaces.drainPanelChat(project, runId);
-        String newest = "0";
-        for (ChatLog.Message message : ChatLog.poll(project, runId, channel, "0")) newest = message.id();
+        String newest = since == null ? ChatLog.latestId(project, runId, channel) : null;
         long began = System.nanoTime();
         long deadline = began + timeoutMs * 1_000_000L;
         while (true) {
             long wakeSeen = tools.dscode.common.agentfast.PushWake.generation();
             PageSurfaces.drainPanelChat(project, runId);
             List<Map<String, Object>> fresh = new ArrayList<>();
-            for (ChatLog.Message message : ChatLog.poll(project, runId, channel, newest)) {
+            List<ChatLog.Message> candidates = since == null
+                    ? ChatLog.poll(project, runId, channel, newest)
+                    : ChatLog.pollSince(project, runId, channel, since);
+            for (ChatLog.Message message : candidates) {
                 if (!waitSource(from, message.source())) continue;
                 fresh.add(ChatLog.toMap(message));
             }

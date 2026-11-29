@@ -186,9 +186,9 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 ### CH — chat
 
-**HCR-11 (M-CH-01 Agent asks, person answers in the panel (A→H→A))** — Covers: `chat-turn`, panel composer, read state, `wait --condition=new-message --from=agent`, push wake.
-- Steps: A runs `pkb panel-open --tab=chat`, then starts `pkb chat-turn --text=Type-your-email-then-say-done --timeout=60s`. H runs `pkb wait --condition=new-message --from=agent --timeout=30000`, then `pkb chat-read --last=3`. Then `pkb act --kind=type --query=Email --value=ch1@example.com`, `pkb act --kind=type --purpose=message --query=Message --value=done`, and `pkb act --kind=click --purpose=send --query=Send`.
-- Assert: H's wait returns with the agent line. `chat-read` lists it. `chat-turn` returns `done` once, with `wake=push`. H's `snap --include=chat` shows the H message moving to `read`. A runs `pkb chat-poll --wait=2` and does not see `done` again.
+**HCR-11 (M-CH-01 Agent asks, person answers in the panel (A→H→A))** — Covers: `chat-turn`, panel composer, read state, `wait --condition=new-message --from=agent --since=<cursor>`, push wake.
+- Steps: A runs `pkb panel-open --tab=chat`. H runs `pkb chat-read --last=1` and saves the returned message `id` as the cursor (use `0` if there are no messages). A starts `pkb chat-turn --text=Type-your-email-then-say-done --timeout=60s`. Once the agent line is visible in Chat, H runs `pkb wait --condition=new-message --from=agent --since=<cursor> --timeout=30000`, then `pkb chat-read --last=3`. Then `pkb act --kind=type --query=Email --value=ch1@example.com`, `pkb act --kind=type --purpose=message --query=Message --value=done`, and `pkb act --kind=click --purpose=send --query=Send`.
+- Assert: H's wait returns the already-posted agent line with `wake=push`. `chat-read` lists it. `chat-turn` returns `done` once, with `wake=push`. H's `snap --include=chat` shows the H message moving to `read`. A runs `pkb chat-poll --wait=2` and does not see `done` again.
 
 **HCR-12 (M-CH-02 Person writes first; listed once (H→A))** — Covers: chat cursors, `chat_wait --from=human`, `chat-history`, `wait-any --chat=human`.
 - Steps: A starts `pkb wait-any --chat=human --timeout=60s`. H types `hello-from-person` in the composer and presses Enter (`pkb act --kind=press --purpose=message --query=Message --value=Enter`). A then runs `pkb chat-poll --wait=2`, `pkb chat_wait --from=human --timeout=2`, and `pkb chat-history --limit=10`.
