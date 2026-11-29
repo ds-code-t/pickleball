@@ -402,6 +402,7 @@ public final class CrossStore {
                 throw new SQLException("could not create the cross-store directory", failure);
             }
         }
+        SqliteNativeCleanupLog.install();
         Connection connection = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath());
         try {
             try (Statement statement = connection.createStatement()) {

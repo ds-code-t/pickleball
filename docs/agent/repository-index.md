@@ -144,6 +144,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-human-lock-order.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-navigate-labels.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-offline-sw.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-poll-override-stderr.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-press-enter.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-pw-upload.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-question-card.md`
@@ -898,6 +899,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/SessionHealthWait.java`
 - `src/main/java/tools/dscode/launcher/SetupCommand.java`
 - `src/main/java/tools/dscode/launcher/SpineCli.java`
+- `src/main/java/tools/dscode/launcher/SqliteNativeCleanupLog.java`
 - `src/main/java/tools/dscode/launcher/UrlKeys.java`
 - `src/main/java/tools/dscode/launcher/VerbCatalog.java`
 - `src/main/java/tools/dscode/launcher/VerbDispatch.java`

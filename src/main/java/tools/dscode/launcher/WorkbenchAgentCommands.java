@@ -59,8 +59,34 @@ public final class WorkbenchAgentCommands {
     private WorkbenchAgentCommands() {
     }
 
+    private static boolean agentControlCommand(String command) {
+        if (command == null) return false;
+        return switch (command) {
+            case "observe", "launch", "windows", "tabs",
+                 "chat-send", "chat-history", "chat-poll", "chat-read",
+                 "highlight", "unhighlight",
+                 "overlay", "overlay-poll", "overlay-remove",
+                 "label", "unlabel", "border", "unborder",
+                 "arrow", "unarrow", "step-badge", "unstep-badge",
+                 "magnifier", "unmagnifier", "spotlight", "unspotlight",
+                 "html-write", "html-replace", "html-insert", "html-remove", "html-cleanup",
+                 "popup-open", "popup-status", "popup-close",
+                 "ui-apply", "ui-poll", "ui-catalog",
+                 "guide", "guide-next", "guide-back", "guide-done", "ask", "ask-answer",
+                 "panel-open", "panel-close", "panel-state",
+                 "capture-scenario",
+                 "capture-steps",
+                 "record",
+                 "screenshot", "selftest",
+                 "snap", "find", "act", "form-fill", "wait", "wait-for", "watch", "explain", "capture", "attach", "eval", "frame", "upload", "navigate",
+                 "ask-and-wait", "answer-wait", "wait-any", "pin", "toast", "checklist", "ui", "ref",
+                 "chat-turn", "ui-verify" -> true;
+            default -> false;
+        };
+    }
+
     /** The CLI-side human-lock gate; AgentControl applies the same check to MCP and Workbench calls. */
-    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed, String[] argv) {
+    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed, String[] argv, boolean auditOverride) {
         String command = parsed.command();
         if (command == null || "start".equals(command)) return null;
         Map<String, String> args = new LinkedHashMap<>();
@@ -73,7 +99,7 @@ public final class WorkbenchAgentCommands {
         }
         String override = flag(parsed, "--human-override");
         if (override != null) args.put("human-override", override);
-        return tools.dscode.common.agentcontrol.HumanLock.check(parsed.project(), parsed.coordination().runId(), command, args, agentIdOf(parsed));
+        return tools.dscode.common.agentcontrol.HumanLock.check(parsed.project(), parsed.coordination().runId(), command, args, agentIdOf(parsed), auditOverride);
     }
 
     private static boolean humanRequested(WorkbenchCommandLine.Parsed parsed) {
@@ -177,7 +203,18 @@ public final class WorkbenchAgentCommands {
         RunVarOverrides.publish(parsed.project(), parsed.runVars());
         PrintStream safeOut = OutputFormatter.wrap(out);
         PrintStream safeErr = OutputFormatter.wrap(err);
-        String humanRefusal = humanLockRefusal(parsed, args);
+        // E8: find --role on a CDP or BiDi endpoint, act --aria-ref, and snap --aria go to the protocol host.
+        // A live start host (browser:auto) keeps find --role on the page tree so the hit id is a short id.
+        String routed = "find".equals(parsed.command()) && hasFlagOrValue(args, "--role") && protocolLocator(args) ? "find-role"
+                : "act".equals(parsed.command()) && hasFlagOrValue(args, "--aria-ref") ? "aria-act"
+                : "snap".equals(parsed.command()) && hasFlagOrValue(args, "--aria") ? "aria-snap" : null;
+        boolean protocolUpload = "upload".equals(parsed.command())
+                && java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"));
+        boolean attachRoute = "attach".equals(parsed.command()) && BrowserAttach.handles(args);
+        boolean uiPage = "ui".equals(parsed.command()) && hasToken(parsed.forwarded(), "page");
+        boolean dispatcherAudits = agentControlCommand(parsed.command())
+                && routed == null && !protocolUpload && !attachRoute && !uiPage;
+        String humanRefusal = humanLockRefusal(parsed, args, !dispatcherAudits);
         if (humanRefusal != null) {
             safeErr.println(humanRefusal);
             return 2;
@@ -185,7 +222,7 @@ public final class WorkbenchAgentCommands {
         if ("bidi".equals(parsed.command())) {
             return BidiSessionForward.deliver(parsed.project(), args, safeOut, safeErr);
         }
-        if ("attach".equals(parsed.command()) && BrowserAttach.handles(args)) {
+        if (attachRoute) {
             // D13: --cdp-endpoint, --extension, --endpoint, --selenium, --discover; CDP routes end in attach --target=browser:cdp=.
             return BrowserAttach.run(args, parsed.project(), safeOut, safeErr, next -> run(next, out, err, maven));
         }
@@ -203,11 +240,6 @@ public final class WorkbenchAgentCommands {
                 return 2;
             }
         }
-        // E8: find --role on a CDP or BiDi endpoint, act --aria-ref, and snap --aria go to the protocol host.
-        // A live start host (browser:auto) keeps find --role on the page tree so the hit id is a short id.
-        String routed = "find".equals(parsed.command()) && hasFlagOrValue(args, "--role") && protocolLocator(args) ? "find-role"
-                : "act".equals(parsed.command()) && hasFlagOrValue(args, "--aria-ref") ? "aria-act"
-                : "snap".equals(parsed.command()) && hasFlagOrValue(args, "--aria") ? "aria-snap" : null;
         if (routed != null) {
             String[] hop = args.clone();
             for (int i = 0; i < hop.length; i++) {
@@ -226,7 +258,7 @@ public final class WorkbenchAgentCommands {
         }
         // E7: upload with --via or --on-dialog goes to the protocol host (BiDi input.setFiles, Playwright setInputFiles, CDP).
         if ("upload".equals(parsed.command())) {
-            if (java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"))) {
+            if (protocolUpload) {
                 return ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
             }
             if (flag(parsed, "--selector") != null && flag(parsed, "--query") == null && flag(parsed, "--ref") == null) {
@@ -244,9 +276,10 @@ public final class WorkbenchAgentCommands {
             if ("lease".equals(parsed.command())) {
                 return leaseCommand(parsed, safeOut, safeErr);
             }
-            if ("ui".equals(parsed.command()) && hasToken(parsed.forwarded(), "page")) {
+            if (uiPage) {
                 return uiPage(parsed, safeOut, safeErr);
             }
+            if (agentControlCommand(parsed.command())) return agentControl(parsed, safeOut, safeErr);
             return switch (parsed.command()) {
                 case "session-mode" -> sessionMode(parsed, safeOut, safeErr);
                 case "inject" -> injectSession(parsed, safeOut, safeErr);
@@ -329,26 +362,6 @@ public final class WorkbenchAgentCommands {
                 case "session-info" -> sessionInfo(parsed, safeOut, safeErr);
                 case "session-hold" -> sessionHold(parsed, safeOut, safeErr, true);
                 case "session-release" -> sessionHold(parsed, safeOut, safeErr, false);
-                case "observe", "launch", "windows", "tabs",
-                     "chat-send", "chat-history", "chat-poll", "chat-read",
-                     "highlight", "unhighlight",
-                     "overlay", "overlay-poll", "overlay-remove",
-                     "label", "unlabel", "border", "unborder",
-                     "arrow", "unarrow", "step-badge", "unstep-badge",
-                     "magnifier", "unmagnifier", "spotlight", "unspotlight",
-                     "html-write", "html-replace", "html-insert", "html-remove", "html-cleanup",
-                     "popup-open", "popup-status", "popup-close",
-                     "ui-apply", "ui-poll", "ui-catalog",
-                     "guide", "guide-next", "guide-back", "guide-done", "ask", "ask-answer",
-                     "panel-open", "panel-close", "panel-state",
-                     "capture-scenario",
-                     "capture-steps",
-                     "record",
-                     "screenshot", "selftest",
-                     "snap", "find", "act", "form-fill", "wait", "wait-for", "watch", "explain", "capture", "attach", "eval", "frame", "upload", "navigate",
-                     "ask-and-wait", "answer-wait", "wait-any", "pin", "toast", "checklist", "ui", "ref",
-                     "chat-turn", "ui-verify" ->
-                        agentControl(parsed, safeOut, safeErr);
                 case "help" -> help(args, safeOut, safeErr);
                 default -> {
                     safeErr.print(WorkbenchCliHelp.unknown(parsed.command()));

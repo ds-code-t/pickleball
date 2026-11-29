@@ -294,7 +294,7 @@ final class UiBatch {
             }
             Map<String, String> chatArgs = new LinkedHashMap<>();
             chatArgs.put("peek", "true");
-            chatArgs.put("consume-events", "true");
+            if (!wantAnswer) chatArgs.put("consume-events", "true");
             if (chatAfter != null && !chatAfter.isBlank()) chatArgs.put("after", chatAfter);
             else {
                 String stored = ChatCursor.after(project, runId, args.getOrDefault("channel", "run"));
@@ -307,6 +307,9 @@ final class UiBatch {
             chatRows.removeIf(row -> "agent".equals(row.get("source")));
             chatRows.removeIf(UiBatch::overlayEcho);
             List<Map<String, String>> agentEvents = eventRows(chat.exit() == 0 ? chat.body().get("agentEvents") : null);
+            if (wantAnswer) {
+                eventRows.removeIf(row -> !wantId.equals(row.get("id")));
+            }
             AskCards.Card card = wantAnswer ? AskCards.resolve(project, args.get("session"), wantId) : null;
             String matched = card != null && !card.value().isBlank() ? card.value() : null;
             if (matched == null && wantAnswer && card == null) {
@@ -325,8 +328,8 @@ final class UiBatch {
                 Map<String, Object> body = new LinkedHashMap<>();
                 body.put("ok", true);
                 body.put("events", eventRows);
-                if (!chatRows.isEmpty()) body.put("chat", chatRows);
-                if (!agentEvents.isEmpty()) body.put("agentEvents", agentEvents);
+                if (!wantAnswer && !chatRows.isEmpty()) body.put("chat", chatRows);
+                if (!wantAnswer && !agentEvents.isEmpty()) body.put("agentEvents", agentEvents);
                 if (matched != null) {
                     body.put("id", wantId);
                     body.put("value", matched);

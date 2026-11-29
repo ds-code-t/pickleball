@@ -146,7 +146,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-02 (M-HL-02 Override is for the owner only)** — Role: A. Covers: `HumanLock` owner and override log.
 - Steps: `pkb session-mode --human=on --run-id=owned --agent=lead`. Then `pkb highlight --query=Go --preset=yellow --run-id=owned --agent=other --human-override=demo`. Then the same command with `--agent=lead`. Then `pkb session-mode --human=off --run-id=owned`.
-- Assert: the first call exits 2 with `--human-override is only for the session owner (lead)`. The second exits 0, and the composite log has a `human-lock override owned highlight reason=demo` line. `session-mode` with no `--human` prints the mode. resolved: the owner is `--agent` (the same value as `--agent-id`). Only that owner may pass `--human-override=<reason>`.
+- Assert: the first call exits 2 with `--human-override is only for the session owner (lead)`. The second exits 0 and adds exactly one `human-lock-override` row to `.pickleball/runs/owned/agent/session-events.jsonl`. With composite logging enabled, its log also records the override. `session-mode` with no `--human` prints the mode. resolved: the owner is `--agent` (the same value as `--agent-id`). Only that owner may pass `--human-override=<reason>`.
 
 **HCR-03 (M-HL-03 Human input forms)** — Role: H. Covers: `VerbTiers.HUMAN_ACT_KINDS`, `HumanLock.inputIsHuman`, `TargetVerb`, `ProtoVerbs` input.
 - Steps (H): `pkb act --kind=type --query=Email --value=h1@example.com`, then `act --kind=select --query=Size --value=Large`, `act --kind=hover --query=Go`, `act --kind=press --query=Email --value=Tab`, and `act --kind=click --query=Agree`. Then `pkb input --actions=@C:\pkb-manual\keys.json`, where the file holds a key chain that types `x` into the focused field. Then `pkb input --actions=@C:\pkb-manual\element.json`, where a pointer move has `origin` set to an element object. Then `pkb act --kind=scroll --query=Go`.
@@ -218,7 +218,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-18 (M-CA-05 Agent answers a card (A, H check))** — Covers: `ask-answer`.
 - Steps: A runs `pkb ask --say=Agent-answers --choices=One,Two --id=q-aa`, then `pkb ask-answer --id=q-aa --value=Two`. Repeat with `--type=choice --prompt=Agent-answers --options=One,Two`.
-- Assert: `pkb ui-poll --id=q-aa` returns `type=choice value=Two`, and `answer-wait --id=q-aa` returns `Two`. H sees the card close and `snap` and `chat-read` list `ask-q-aa` as answered.
+- Assert: `pkb ui-poll --after=0 --id=q-aa` returns `type=choice value=Two` with only `q-aa` event rows, even when an unfiltered replay includes a Go click, and `answer-wait --id=q-aa` returns `Two`. H sees the card close and `snap` and `chat-read` list `ask-q-aa` as answered.
 
 **HCR-19 (M-CA-06 Quoted value chip (A→H))** — Covers: `.pkb-value` chip rendering.
 - Steps: A writes `C:\pkb-manual\say.txt` containing `Enter "abc" in Email`, then `pkb ask --say=@C:\pkb-manual\say.txt --id=q-chip`. resolved: `ask --say=@file` and `ask --prompt=@file` read that file. A path is relative to the project, or absolute. A missing file is `error:` and `fix:` and does not ask for a live page.

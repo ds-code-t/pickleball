@@ -197,6 +197,35 @@ class HcrLiveFixesTest {
         assertTrue(mainValue("window.enters === 2 && window.submissions === 2"));
     }
 
+    @Test
+    void cardPollExcludesAnUnrelatedGoClick() throws Exception {
+        start();
+        Path events = temp.resolve(".pickleball/runs/agent/agent/overlay-events.jsonl");
+        Files.createDirectories(events.getParent());
+        Files.writeString(events, "{\"type\":\"click\",\"id\":\"go\",\"name\":\"Go\"}\n");
+        reply(agent("ask", "--type=choice", "--prompt=Choose", "--options=One,Two", "--id=q-aa"));
+        reply(agent("ask-answer", "--id=q-aa", "--value=Two"));
+        JsonNode all = reply(agent("ui-poll", "--after=0"));
+        assertTrue(all.path("items").toString().contains("\"name\":\"Go\""), all.toString());
+        JsonNode card = reply(agent("ui-poll", "--after=0", "--id=q-aa"));
+        assertEquals("Two", card.path("value").asText(), card.toString());
+        assertEquals("q-aa", card.path("items").path(0).path("id").asText(), card.toString());
+        assertEquals(1, card.path("items").size(), card.toString());
+    }
+
+    @Test
+    void forwardedOwnerOverrideWritesOneAuditLine() throws Exception {
+        start();
+        reply(helper("highlight", "--query=Go", "--preset=yellow", "--human-override=demo"));
+        Path log = tools.dscode.common.agentcontrol.HumanLock.eventLog(temp, "helper");
+        var lines = Files.readAllLines(log);
+        assertEquals(1, lines.size(), lines.toString());
+        JsonNode row = JSON.readTree(lines.getFirst());
+        assertEquals("human-lock-override", row.path("type").asText());
+        assertEquals("highlight", row.path("verb").asText());
+        assertEquals("demo", row.path("reason").asText());
+    }
+
     private void openTextQuestion() throws Exception {
         start();
         reply(agent("panel-open", "--tab=chat", "--minimized=false"));

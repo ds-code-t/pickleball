@@ -9,15 +9,18 @@ import tools.dscode.common.agentcontrol.SpineSession;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,6 +29,45 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CrossStoreTest {
     @TempDir
     Path temp;
+
+    @Test
+    void journalNativeCleanupOmitsAccessDeniedStack() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                org.junit.jupiter.api.condition.OS.WINDOWS.isCurrentOs(), "Windows DLL sharing");
+        Path nativeDir = Files.createDirectory(temp.resolve("native"));
+        Path loadedByAnotherClient = Files.createFile(nativeDir.resolve("sqlite-3.47.2.0-other-client-sqlitejdbc.dll"));
+        Path output = temp.resolve("client.log");
+        try (FileChannel ignored = FileChannel.open(loadedByAnotherClient, StandardOpenOption.READ,
+                com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE)) {
+            Process client = new ProcessBuilder(tools.dscode.store.StoreTestProcesses.java(List.of(
+                    "-Dorg.sqlite.tmpdir=" + nativeDir, "-Dpkb_cross_store=" + temp.resolve("child.db"),
+                    "-Dpkb_journal=on", "-cp", System.getProperty("java.class.path"), JournalClient.class.getName())))
+                    .redirectErrorStream(true).redirectOutput(output.toFile()).start();
+            try {
+                assertTrue(client.waitFor(30, TimeUnit.SECONDS), "journal client did not exit");
+                String log = Files.readString(output);
+                assertEquals(0, client.exitValue(), log);
+                assertTrue(Files.isRegularFile(temp.resolve("child.db")), log);
+                assertFalse(log.contains("AccessDeniedException"), log);
+                assertFalse(log.contains("at org.sqlite.SQLiteJDBCLoader"), log);
+                assertFalse(log.contains("error: session journal was not written"), log);
+                try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("child.db"));
+                     Statement statement = connection.createStatement();
+                     ResultSet rows = statement.executeQuery("SELECT verb FROM journal")) {
+                    assertTrue(rows.next(), log);
+                    assertEquals("help", rows.getString(1));
+                }
+            } finally {
+                if (client.isAlive()) client.destroyForcibly();
+            }
+        }
+    }
+
+    public static class JournalClient {
+        public static void main(String[] args) {
+            CrossStore.journal(new String[]{"help"}, 0, System.err);
+        }
+    }
 
     private String previousCross;
     private String previousJournal;
