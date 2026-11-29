@@ -92,6 +92,10 @@ public final class PushChannel {
         String sid = row.get("sessionId");
         if (sid == null || sid.isBlank()) {
             String boundSession = session();
+            if ("interaction".equals(row.get("event")) || "record".equals(row.get("type"))) {
+                String recordingSession = RecordingSession.sessionId(project);
+                if (!recordingSession.isBlank()) boundSession = recordingSession;
+            }
             row.put("sessionId", boundSession == null || boundSession.isBlank() ? "session" : boundSession);
         }
         row.putIfAbsent("at", Instant.now().toString());
@@ -141,11 +145,11 @@ public final class PushChannel {
         String wantType = type == null ? "" : type.trim();
         String wantUntil = until == null ? "" : StandardView.normalize(until);
         while (true) {
-            List<Map<String, String>> rows = AgentEvents.lines(project);
+            AgentEvents.Journal journal = AgentEvents.journal(project, cursor);
             List<Map<String, String>> matched = new ArrayList<>();
-            for (int index = cursor; index < rows.size(); index++) {
-                cursor = index + 1;
-                Map<String, String> row = rows.get(index);
+            for (AgentEvents.Row entry : journal.rows()) {
+                cursor = entry.cursor();
+                Map<String, String> row = entry.fields();
                 if (hideEcho && "agent".equalsIgnoreCase(row.get("source"))) continue;
                 if (!wantType.isEmpty() && !wantType.equalsIgnoreCase(row.get("type")) && !wantType.equalsIgnoreCase(row.get("event"))) {
                     continue;
@@ -154,6 +158,7 @@ public final class PushChannel {
                 matched.add(row);
                 return new Hit(0, row, cursor, matched);
             }
+            cursor = Math.max(cursor, journal.next());
             if (System.nanoTime() >= deadline) return new Hit(1, Map.of(), cursor, matched);
             try {
                 Thread.sleep(40);

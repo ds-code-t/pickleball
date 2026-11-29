@@ -48,7 +48,7 @@ final class WorkbenchCliFlags {
                     "--group", "--sequence", "--exposure", "--purpose", "--file", "--human-override", "--refind", "--identity",
                     "--aria-ref", "--via", "--page", "--budget-ms", "--dx", "--dy"
             ),
-            "gc-runs", List.of("--dry-run")
+            "gc-runs", List.of("--dry-run", "--recordings", "--events")
     );
 
     private WorkbenchCliFlags() {

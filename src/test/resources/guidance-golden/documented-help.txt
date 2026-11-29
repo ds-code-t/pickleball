@@ -64,7 +64,7 @@ Tier: control.
 
 # help capture-steps
 Usage: capture-steps [--events=<file>] [--out=<json>] [--run-id=<id>]
-Writes {op,args} steps for execute-steps --file. Click and answer rows in --events and .pickleball/agent-events.jsonl become steps. An empty capture writes [] , count 0, and sentence no steps captured.
+Writes {op,args} steps for execute-steps --file. Click and answer rows from the current recording, including the just-stopped recording, and an explicit --events file become steps. An empty capture writes [] , count 0, and sentence no steps captured.
 Tier: control.
 
 # help cdp
@@ -207,8 +207,8 @@ Usage: from-here
 Tier: control.
 
 # help gc-runs
-Usage: gc-runs [--dry-run]
-Deletes expired run payloads and stopped browser profiles that nothing holds. It is not part of finish. --dry-run prints would-remove paths and deletes nothing. Any other flag is rejected and deletes nothing.
+Usage: gc-runs [--dry-run] [--recordings] [--events]
+Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings or --events, cleans only the selected recorder state and stream or shared event journal. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
 Tier: control.
 
 # help gc-versions

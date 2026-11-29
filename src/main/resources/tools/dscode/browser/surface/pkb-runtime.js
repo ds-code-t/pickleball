@@ -2921,7 +2921,7 @@
     if (window.__pkbRecord === true) armSense();
     publishRecord(window.__pkbRecord === true);
     var status = spec.status || (window.__pkbRecord ? 'recording' : 'stopped');
-    if (status === 'stopped' && !spec.script && !(Array.isArray(spec.steps) && spec.steps.length)) {
+    if (status === 'stopped') {
       if (recordBar && recordBar.parentNode) recordBar.parentNode.removeChild(recordBar);
       recordBar = null;
       recordDock();

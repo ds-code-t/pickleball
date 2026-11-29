@@ -1190,7 +1190,7 @@ public final class AgentControl {
         int before = inputCount(project, runId);
         int watchAfter = -1;
         if (SessionIds.isShortId(watchId)) {
-            int cursor = AgentEvents.lines(project).size();
+            int cursor = AgentEvents.lineCount(project);
             if (TargetVerb.watchClick(watchId, timeout)) watchAfter = cursor;
         }
         String chatAfter = "0";
@@ -1270,9 +1270,8 @@ public final class AgentControl {
             }
         }
         if (watchAfter >= 0) {
-            List<Map<String, String>> pushed = AgentEvents.lines(project);
-            for (int i = watchAfter; i < pushed.size(); i++) {
-                Map<String, String> event = pushed.get(i);
+            for (AgentEvents.Row row : AgentEvents.journal(project, watchAfter).rows()) {
+                Map<String, String> event = row.fields();
                 if ("watch-click".equals(event.get("type")) && watchId.equals(event.get("id"))) {
                     pick.offer(event.get("at"), 2, Map.of("fired", "watch", "id", watchId));
                 }

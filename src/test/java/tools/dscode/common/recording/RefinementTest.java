@@ -42,6 +42,65 @@ class RefinementTest {
     }
 
     @Test
+    void chatPopAndCaptureIgnoreHistoricalRows() throws Exception {
+        tools.dscode.control.protocol.AgentEvents.appendObject(temp, Map.of(
+                "event", "interaction", "type", "click", "name", "Alpha Beta",
+                "sessionId", "old", "at", "2026-11-24T00:00:00Z"));
+        tools.dscode.control.protocol.AgentEvents.appendObject(temp, Map.of(
+                "event", "record", "type", "record", "action", "pause", "sessionId", "old"));
+        assertEquals(0, run("record", temp.toString(), "--popout", "--panel=chat").code);
+        assertEquals(0, run("record", temp.toString(), "--popin", "--panel=chat").code);
+        Capture editor = run("record", temp.toString(), "--editor");
+        assertEquals(0, editor.code, editor.out + editor.err);
+        assertFalse(editor.out.contains("Alpha Beta"), editor.out);
+        assertEquals("stopped", RecordingSession.read(temp).get("status"));
+        assertTrue(run("capture-steps", temp.toString()).out.contains("\"count\":0"));
+    }
+
+    @Test
+    void cleanupRemovesRecordingAndEventHistory() throws Exception {
+        assertEquals(0, run("record", temp.toString(), "--start", "--session=new").code);
+        InteractionLog.accept(temp, Map.of("type", "click", "name", "Current"));
+        InteractionLog.accept(temp, Map.of("type", "click", "name", "Other session", "sessionId", "old"));
+        Capture scoped = run("capture-steps", temp.toString());
+        assertFalse(scoped.out.contains("Other session"), scoped.out);
+        assertTrue(run("capture-steps", temp.toString()).out.contains("Current"));
+        assertEquals(0, run("record", temp.toString(), "--stop").code);
+        InteractionLog.accept(temp, Map.of("type", "click", "name", "After stop"));
+        assertEquals(0, run("record", temp.toString(), "--stop").code);
+        Capture finished = run("capture-steps", temp.toString());
+        assertTrue(finished.out.contains("Current"), finished.out);
+        assertFalse(finished.out.contains("After stop"), finished.out);
+        Path archive = tools.dscode.control.protocol.AgentEvents.segments(temp).getLast();
+        Files.writeString(archive, "{}\n");
+        Capture dry = run("gc-runs", temp.toString(), "--recordings", "--events", "--dry-run");
+        assertEquals(0, dry.code, dry.out + dry.err);
+        assertTrue(Files.exists(RecordingSession.file(temp)));
+        int beforeCleanup = tools.dscode.control.protocol.AgentEvents.lineCount(temp);
+        Capture cleanup = run("gc-runs", temp.toString(), "--recordings", "--events");
+        assertEquals(0, cleanup.code, cleanup.out + cleanup.err);
+        assertFalse(Files.exists(RecordingSession.file(temp)));
+        assertFalse(Files.exists(archive));
+        assertEquals(beforeCleanup, tools.dscode.control.protocol.AgentEvents.lineCount(temp));
+        assertFalse(Files.exists(tools.dscode.control.protocol.AgentEvents.file(temp)));
+        assertTrue(run("capture-steps", temp.toString()).out.contains("\"count\":0"));
+    }
+
+    @Test
+    void oversizedEventLogRotatesOnAppend() throws Exception {
+        Path log = tools.dscode.control.protocol.AgentEvents.file(temp);
+        Files.createDirectories(log.getParent());
+        Files.writeString(log, " ".repeat(17 * 1024 * 1024));
+        int cursor = tools.dscode.control.protocol.AgentEvents.lineCount(temp);
+        tools.dscode.control.protocol.AgentEvents.append(temp, "browser_lost", "current");
+        assertEquals(cursor + 1, tools.dscode.control.protocol.AgentEvents.lineCount(temp));
+        assertEquals("browser_lost", tools.dscode.control.protocol.AgentEvents.after(temp, "current", cursor)
+                .events().getFirst().get("event"));
+        assertTrue(Files.size(log) < 1024, "the active event log should have rotated");
+        assertEquals("browser_lost", tools.dscode.control.protocol.AgentEvents.lines(temp).getLast().get("event"));
+    }
+
+    @Test
     void renameIsExactLiteralFailsAndContextIsAComment() throws Exception {
         Capture started = run("record", temp.toString(), "--start", "--session=ref");
         assertEquals(0, started.code, started.out + started.err);

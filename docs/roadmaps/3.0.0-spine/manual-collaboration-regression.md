@@ -309,11 +309,11 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: each reply reflects the change. H sees the editor rows change in its `snap`. The exported feature has Gherkin steps. `record --run` clicks Go (H finds `Went:` updated).
 
 **HCR-38 (M-RC-03 Editor pop-out (A))** — Covers: `record --popout/--popin --panel=editor`.
-- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. `popup blocked` is a valid result.
+- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result.
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder and event data, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 

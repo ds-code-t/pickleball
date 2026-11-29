@@ -4,6 +4,8 @@ Record a person and an agent working on the same page, or on a desktop window, a
 
 ## Record shape
 
+The editor rebuilds from the current recording boundary and session. A new live browser host starts with a clean recorder draft. Stop removes the recording bar and keeps the finished draft available for review and capture. Capture reads the current or just-stopped recording and can also import an explicit `--events` file.
+
 Each gesture is one JSON object on `.pickleball/agent-events.jsonl` and on `.pickleball/recordings/stream.jsonl`.
 
 | Field | Meaning |
@@ -121,3 +123,9 @@ A desktop `act` while recording stores `source:agent`, `surface:desktop`, and `w
 ## Consumer example
 
 `maven-consumer-project/src/test/resources/features/recorded-collaboration.feature` is the shape `record --export --format=feature` writes. It navigates to `URL.dynamicSteps` (`configs/URL.yaml` → `http://127.0.0.1:8765/dynamic-steps.html`), enters a name, selects a color, clicks Submit, and checks the displayed text. The local page is `maven-consumer-project/src/test/resources/site/dynamic-steps.html` (First Name, Favorite Color, Submit, and the live Name and Favorite Color lines). The same page is the dynamic-steps playground. The Examples rows are the recorded values (`Ava`/`Green`, `Mia`/`Blue`). The feature comment is the editor contract: `record --editor`, `--edit`, `--move`, `--nest`, `--add`, `--delete`, `--popout --panel=editor|chat`, and `--popin`. Use that file. Do not add a second feature for the same path. Replay still goes through `record --run --param=name=value`, which writes `.pickleball/recordings/replay/<name>.feature`.
+
+## Clean up recorder state and events
+
+Close the live session, then run `pkb gc-runs --recordings --events`. Add `--dry-run` to list the files first. The recording flag clears the draft state and interaction stream. The events flag clears `.pickleball/agent-events.jsonl` and its rotated segment. Use both for a clean recorder and capture. Saved routines and exported files remain available. Deleting only `.pickleball/recordings` leaves the shared event journal behind.
+
+The active journal rotates on append at 16 MiB and keeps one previous segment as `agent-events.jsonl.1`. Poll cursors continue across rotation. Save evidence you need beyond the two retained segments.

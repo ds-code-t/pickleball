@@ -2,6 +2,8 @@ package tools.dscode.common.recording;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.dscode.common.agentfast.LiveBrowserHost;
+import tools.dscode.control.protocol.AgentEvents;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -32,21 +34,22 @@ public final class RecordingSession {
     public static Map<String, Object> start(Path project, String sessionId) {
         synchronized (LOCK) {
             Map<String, Object> state = read(project);
-            int cursor = tools.dscode.control.protocol.AgentEvents.lineCount(project);
+            int cursor = AgentEvents.lineCount(project);
             String session = sessionId == null || sessionId.isBlank()
                     ? "rec-" + Long.toString(System.currentTimeMillis(), 36)
                     : sessionId.trim();
             state.put("status", "recording");
+            state.put("host", liveHost());
             state.put("sessionId", session);
             state.put("startedAt", Instant.now().toString());
             state.put("stoppedAt", "");
             state.put("cursor", cursor);
             state.put("endCursor", -1);
             state.put("absorbed", cursor);
-            state.putIfAbsent("dropped", new ArrayList<Integer>());
-            state.putIfAbsent("literals", new ArrayList<String>());
-            state.putIfAbsent("renames", new LinkedHashMap<String, String>());
-            state.putIfAbsent("context", "");
+            state.put("dropped", new ArrayList<Integer>());
+            state.put("literals", new ArrayList<String>());
+            state.put("renames", new LinkedHashMap<String, String>());
+            state.put("context", "");
             state.remove("edited");
             state.remove("draft");
             state.remove("removed");
@@ -60,9 +63,10 @@ public final class RecordingSession {
     public static Map<String, Object> stop(Path project) {
         synchronized (LOCK) {
             Map<String, Object> state = read(project);
+            if ("stopped".equals(state.get("status"))) return copy(state);
             state.put("status", "stopped");
             state.put("stoppedAt", Instant.now().toString());
-            state.put("endCursor", tools.dscode.control.protocol.AgentEvents.lineCount(project));
+            state.put("endCursor", AgentEvents.lineCount(project));
             write(project, state);
             return copy(state);
         }
@@ -83,6 +87,8 @@ public final class RecordingSession {
             try {
                 Map<String, Object> state = JSON.readValue(Files.readString(file, StandardCharsets.UTF_8), MAP);
                 if (state == null) return empty();
+                String host = liveHost();
+                if (!host.isBlank() && !host.equals(state.get("host"))) return empty();
                 state.putIfAbsent("status", "stopped");
                 state.putIfAbsent("dropped", new ArrayList<>());
                 state.putIfAbsent("literals", new ArrayList<>());
@@ -110,6 +116,36 @@ public final class RecordingSession {
         return value == null ? "" : String.valueOf(value);
     }
 
+    private static String liveHost() {
+        if (LiveBrowserHost.chrome() == null) return "";
+        return LiveBrowserHost.sessionId() + ":" + ProcessHandle.current().info().startInstant()
+                .map(Instant::toString).orElse(Long.toString(ProcessHandle.current().pid()));
+    }
+
+    static boolean started(Map<String, Object> state) {
+        return !String.valueOf(state.getOrDefault("startedAt", "")).isBlank();
+    }
+
+    static boolean matches(Map<String, Object> state, Map<String, String> row) {
+        return started(state) && String.valueOf(state.get("sessionId")).equals(row.get("sessionId"));
+    }
+
+    /** Rows of the current or just-stopped recording, in event order. */
+    public static List<Map<String, String>> events(Path project) {
+        return events(project, read(project));
+    }
+
+    static List<Map<String, String>> events(Path project, Map<String, Object> state) {
+        if (!started(state)) return List.of();
+        int start = number(state.get("cursor"));
+        int end = number(state.getOrDefault("endCursor", -1));
+        return AgentEvents.journal(project, start).rows().stream()
+                .filter(row -> end < 0 || row.cursor() <= end)
+                .map(AgentEvents.Row::fields)
+                .filter(row -> matches(state, row))
+                .toList();
+    }
+
     public static int cursor(Path project) {
         return number(read(project).get("cursor"));
     }
@@ -127,6 +163,7 @@ public final class RecordingSession {
             if ("stopped".equals(String.valueOf(state.get("status"))) && "recording".equals(status)) {
                 return start(project, String.valueOf(state.getOrDefault("sessionId", "")));
             }
+            if ("stopped".equals(state.get("status"))) return copy(state);
             state.put("status", status);
             write(project, state);
             return copy(state);
@@ -146,6 +183,7 @@ public final class RecordingSession {
     private static Map<String, Object> empty() {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("status", "stopped");
+        state.put("host", liveHost());
         state.put("sessionId", "");
         state.put("startedAt", "");
         state.put("stoppedAt", "");

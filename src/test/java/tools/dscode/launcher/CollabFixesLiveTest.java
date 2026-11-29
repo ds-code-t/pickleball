@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +48,29 @@ class CollabFixesLiveTest {
         assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Capture started = run("start", "--url=" + page.toUri(), "--browser=chrome-headless", "--run-id=" + runId);
         assertEquals(0, started.code, started.err + started.out);
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void stoppedRecordingWithStepsTurnsOffTheBar() throws Exception {
+        tools.dscode.common.recording.RecordingSession.start(temp, "previous-host");
+        tools.dscode.control.protocol.AgentEvents.appendObject(temp, Map.of(
+                "event", "interaction", "type", "click", "name", "Alpha Beta", "sessionId", "previous-host"));
+        start(page("record-stop.html", "<button>Current</button>"), "record-stop");
+        assertEquals(0, run("record", "--popout", "--panel=chat", "--run-id=record-stop").code);
+        assertEquals(0, run("record", "--popin", "--panel=chat", "--run-id=record-stop").code);
+        Capture initial = run("panel-state", "--run-id=record-stop");
+        JsonNode initialState = JSON.readTree(initial.out);
+        assertEquals("off", initialState.path("recording").asText(), initial.out);
+        assertTrue(initialState.path("editor").isNull(), initial.out);
+        assertEquals(0, JSON.readTree(run("capture-steps", "--run-id=record-stop").out).path("count").asInt(-1));
+        assertEquals(0, run("record", "--start", "--run-id=record-stop").code);
+        assertEquals(0, run("record", "--inject", "--kind=click", "--query=Current", "--run-id=record-stop").code);
+        Capture stopped = run("record", "--stop", "--run-id=record-stop");
+        assertEquals(0, stopped.code, stopped.out + stopped.err);
+        assertTrue(stopped.out.contains("Current"), stopped.out);
+        Capture panel = run("panel-state", "--run-id=record-stop");
+        assertEquals("off", JSON.readTree(panel.out).path("recording").asText(), panel.out);
     }
 
     @Test

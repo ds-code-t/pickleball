@@ -1,7 +1,7 @@
 package tools.dscode.common.agentcontrol;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import tools.dscode.control.protocol.AgentEvents;
+import tools.dscode.common.recording.RecordingSession;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -100,7 +100,7 @@ public final class StepCapture {
 
     private static List<Map<String, Object>> fromLog(Path project) {
         List<Map<String, Object>> steps = new ArrayList<>();
-        for (Map<String, String> row : AgentEvents.lines(project)) {
+        for (Map<String, String> row : RecordingSession.events(project)) {
             Map<String, Object> step = stepOf(row);
             if (step != null) steps.add(step);
         }

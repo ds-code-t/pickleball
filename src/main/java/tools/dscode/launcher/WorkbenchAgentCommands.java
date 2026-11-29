@@ -2142,6 +2142,47 @@ public final class WorkbenchAgentCommands {
 
     private static int gcRuns(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {
         boolean dryRun = hasFlag(parsed, "--dry-run");
+        for (String flag : parsed.forwarded()) {
+            if (flag.startsWith("--recordings=") || flag.startsWith("--events=")) {
+                err.print(WorkbenchCliHelp.usageError("cleanup flags do not take values", "gc-runs"));
+                return 2;
+            }
+        }
+        boolean recordings = hasFlag(parsed, "--recordings");
+        boolean events = hasFlag(parsed, "--events");
+        if (recordings || events) {
+            Path project = parsed.project();
+            if (!dryRun && tools.dscode.control.protocol.LiveSessionAttach.current(project).isPresent()) {
+                err.println("error: recorder cleanup needs the live session closed");
+                err.println("fix: live-stop, then retry gc-runs --recordings --events");
+                return 2;
+            }
+            try {
+                if (recordings) {
+                    for (Path path : List.of(tools.dscode.common.recording.RecordingSession.file(project),
+                            tools.dscode.common.recording.InteractionLog.stream(project))) {
+                        if (dryRun && Files.exists(path)) out.println("would-remove=" + path);
+                        if (!dryRun && Files.deleteIfExists(path)) out.println("removed=" + path);
+                    }
+                }
+                if (events) {
+                    if (dryRun) {
+                        for (Path path : tools.dscode.control.protocol.AgentEvents.segments(project)) {
+                            if (Files.exists(path)) out.println("would-remove=" + path);
+                        }
+                    } else {
+                        tools.dscode.control.protocol.AgentEvents.clear(project);
+                        out.println("event-log-cleared=true");
+                    }
+                }
+            } catch (java.io.IOException failure) {
+                err.println("error: recorder cleanup failed: " + failure.getMessage());
+                err.println("fix: close the process using the files and retry gc-runs --recordings --events");
+                return 1;
+            }
+            if (dryRun) out.println("deleted=false");
+            return 0;
+        }
         AgentCoordination.RunSweep sweep = AgentCoordination.sweepRuns(
                 parsed.project(), java.time.Instant.now(), dryRun, out);
         out.println("profiles-removed=" + sweep.profilesRemoved());
