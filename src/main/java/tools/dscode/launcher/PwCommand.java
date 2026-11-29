@@ -266,6 +266,7 @@ final class PwCommand {
         try {
             stage("connect");
             PlaywrightConnection connection = PlaywrightConnection.connect(endpoint);
+            connection.browser().contexts().forEach(connection::leaveDialogsOpen);
             stage("page");
             state = new State(project, connection, null);
             state.use(pick(connection, flags.get("page-url")));
@@ -445,6 +446,7 @@ final class PwCommand {
         if (f.containsKey("record-video")) options.setRecordVideoDir(Path.of(f.get("record-video")));
         if (f.containsKey("record-har")) options.setRecordHarPath(Path.of(f.get("record-har")));
         BrowserContext context = s.browser().newContext(options);
+        s.connection.leaveDialogsOpen(context);
         s.made.add(context);
         return context;
     }

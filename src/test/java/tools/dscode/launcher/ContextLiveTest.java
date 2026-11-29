@@ -11,6 +11,7 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.io.TempDir;
 import tools.dscode.browser.PlaywrightCdpLiveTest;
 import tools.dscode.browser.PlaywrightConnection;
+import tools.dscode.browser.proto.CdpSession;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -391,6 +393,33 @@ class ContextLiveTest {
         assertEquals("true|Ann", eval(p, "window.c+'|'+window.p"), "prompt:Ann answered by the policy, not dismissed by Playwright");
         JsonNode rows = BrowserEventsLiveTest.ok(p, "browser-events", "--since=0", "--kinds=dialog", "--limit=500");
         assertFalse(rows.toString().contains("unanswered"), rows.toString());
+    }
+
+    @Test
+    void dialogsPolicyWinsWithDirectPlaywrightStillAttached() throws Exception {
+        Path p = project("dialogs-direct-pw");
+        go(p, "/");
+        assertEquals("prompt", ok(p, "dialogs", "--policy=prompt:Ann").path("policy").asText());
+        ok(p, "aria-snap");
+        ok(p, "ws-route", "--match=*/never-a-socket", "--rules=[]");
+        eval(p, "setTimeout(()=>{window.answer=prompt('name?','x')},500)");
+        row(p, "dialog", r -> "prompt".equals(r.path("method").asText())
+                && List.of("handled", "unanswered").contains(r.path("subkind").asText()));
+        assertEquals("Ann", eval(p, "String(window.answer)"));
+
+        assertEquals("ask", ok(p, "dialogs", "--policy=ask").path("policy").asText());
+        try (CdpSession person = CdpSession.connect(endpoint)) {
+            String pageSession = person.page(base).sessionId;
+            person.send(pageSession, "Page.enable", Map.of());
+            eval(p, "setTimeout(()=>alert('ask-probe'),500)");
+            JsonNode opened = row(p, "dialog", r -> "opened".equals(r.path("subkind").asText())
+                    && "ask-probe".equals(r.path("text").asText()));
+            Thread.sleep(300);
+            person.send(pageSession, "Page.handleJavaScriptDialog", Map.of("accept", true));
+            JsonNode closed = row(p, "dialog", r -> r.path("seq").asLong() > opened.path("seq").asLong()
+                    && "closed".equals(r.path("subkind").asText()));
+            assertEquals("accepted", closed.path("text").asText(), closed.toString());
+        }
     }
 
     @Test
