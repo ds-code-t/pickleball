@@ -87,6 +87,10 @@ public final class WorkbenchAgentCommands {
 
     /** The CLI-side human-lock gate; AgentControl applies the same check to MCP and Workbench calls. */
     private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed, String[] argv, boolean auditOverride) {
+        return humanLockRefusal(parsed.project(), parsed, argv, auditOverride);
+    }
+
+    static String humanLockRefusal(Path project, WorkbenchCommandLine.Parsed parsed, String[] argv, boolean auditOverride) {
         String command = parsed.command();
         if (command == null || "start".equals(command)) return null;
         Map<String, String> args = new LinkedHashMap<>();
@@ -99,7 +103,7 @@ public final class WorkbenchAgentCommands {
         }
         String override = flag(parsed, "--human-override");
         if (override != null) args.put("human-override", override);
-        return tools.dscode.common.agentcontrol.HumanLock.check(parsed.project(), parsed.coordination().runId(), command, args, agentIdOf(parsed), auditOverride);
+        return tools.dscode.common.agentcontrol.HumanLock.check(project, parsed.coordination().runId(), command, args, agentIdOf(parsed), auditOverride);
     }
 
     private static boolean humanRequested(WorkbenchCommandLine.Parsed parsed) {

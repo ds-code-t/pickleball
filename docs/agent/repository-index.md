@@ -148,6 +148,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-offline-sw.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-poll-override-stderr.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-press-enter.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-pw-reuse.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-pw-upload.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-question-card.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-recorder-events.md`

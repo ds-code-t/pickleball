@@ -223,6 +223,8 @@ A hit keeps its long ref: value and adds a short id such as s1.h42. The short ID
 
 ## Composite verbs
 
+Separate `cdp` and `pw` calls share the Playwright attachment for a live `start` browser. Use `pw run` when steps need to share tracing, routing, or dialog handling. `live-stop` ends the attachment.
+
 One command opens a ready browser. `start --url-key=URL.app --browser=chrome --headed --hold --panel --size=1280x800` navigates, optionally opens the panel, and prints the envelope with session, browser, and frame. `live-start` is that same `start`. `--url` is a literal. `fixture:panel` is a data URL with a Save button. A missing URL key is exit 2. `--env=` still publishes session variables.
 
 `call chat-send --text=hello` forwards one MCP tool name to the shell verb. Args may be `--args-file=args.json`, `--args-b64=`, or `--args=-` on stdin. The controller is the same `.pickleball/agent-controller.json` from `controller-start`. A tool with no shell verb returns unavailable. `call` cannot call itself.

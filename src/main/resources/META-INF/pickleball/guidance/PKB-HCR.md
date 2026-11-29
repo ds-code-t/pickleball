@@ -366,6 +366,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 ### DT — DevTools and protocol verbs
 
+For the Playwright reuse check, make separate CLI calls for HCR-50 and HCR-51 against the same live `start` browser. With `PKB_BROWSER_LOG=playwright` set before `start`, `cdp --method=Browser.getVersion` followed by `pw page title` produces one `connectOverCDP` log entry. Repeat after `live-stop` and restart to check for one new attachment.
+
 Each DT test records the backend in the reply (`via=`). Chrome is the default target. A `--via=bidi` check is part of the test where the verb lists BiDi.
 
 **HCR-50 (M-DT-01 Raw CDP (A→H))** — Covers: `cdp`, `PwCommand`.

@@ -11,6 +11,7 @@ import tools.dscode.common.agentcontrol.AgentDriverHooks;
 import tools.dscode.common.composite.CompositeRuntime;
 import tools.dscode.control.protocol.AgentEvents;
 import tools.dscode.control.protocol.LiveHostFile;
+import tools.dscode.launcher.PwCommand;
 
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -354,6 +355,7 @@ public final class LiveBrowserHost {
 
     private static void release(Path project, BrowserSession session, HttpServer server) {
         PAGE.set(null);
+        PwCommand.closeLive();
         try {
             AgentDriverHooks.releaseHost();
         } catch (RuntimeException ignored) {
@@ -537,6 +539,7 @@ public final class LiveBrowserHost {
         BrowserSession session = CHROME.get();
         if (!chromeAlive(session)) {
             noteLost(project, sessionId);
+            if ("playwright-command".equals(op)) PwCommand.closeLive();
             if (!EVENTS_WITHOUT_PAGE.contains(op)) {
                 send(exchange, 200, lostCommand());
                 return;
@@ -550,6 +553,10 @@ public final class LiveBrowserHost {
         List<String> extra = new ArrayList<>();
         JsonNode rawExtra = request.get("extraArgs");
         if (rawExtra != null && rawExtra.isArray()) rawExtra.forEach(node -> extra.add(node.asText("")));
+        if ("playwright-command".equals(op)) {
+            playwrightCommand(exchange, project, session, args, extra);
+            return;
+        }
         FallbackLog.beginRun(request.path("runId").asText(""));
         boolean waiting = blocksLane(op, args);
         if (waiting) HostLanes.enterWait();
@@ -588,6 +595,25 @@ public final class LiveBrowserHost {
         body.put("exit", result.exit());
         body.put("body", payload);
         send(exchange, 200, body);
+    }
+
+    private static void playwrightCommand(HttpExchange exchange, Path project, BrowserSession session,
+                                          Map<String, String> args, List<String> argv) throws IOException {
+        String endpoint = PwCommand.profileEndpoint(session.profile);
+        String requested = args.getOrDefault("endpoint", "");
+        if (endpoint == null || (!requested.isEmpty() && !requested.equals(endpoint))) {
+            send(exchange, 200, lostCommand());
+            return;
+        }
+        var out = new java.io.ByteArrayOutputStream();
+        var err = new java.io.ByteArrayOutputStream();
+        int code = PwCommand.runLive(argv.toArray(String[]::new), project,
+                Path.of(args.getOrDefault("cwd", project.toString())), endpoint,
+                new java.io.PrintStream(out, true, java.nio.charset.StandardCharsets.UTF_8),
+                new java.io.PrintStream(err, true, java.nio.charset.StandardCharsets.UTF_8));
+        send(exchange, 200, Map.of("exit", code, "body", Map.of(
+                "out", out.toString(java.nio.charset.StandardCharsets.UTF_8),
+                "err", err.toString(java.nio.charset.StandardCharsets.UTF_8))));
     }
 
     private static Map<String, Object> lostCommand() {

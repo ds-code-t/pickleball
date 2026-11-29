@@ -23,6 +23,9 @@ import com.microsoft.playwright.options.MouseButton;
 import com.microsoft.playwright.options.ScreenshotType;
 import com.microsoft.playwright.options.WaitUntilState;
 import tools.dscode.browser.PlaywrightConnection;
+import tools.dscode.common.agentfast.AgentForward;
+import tools.dscode.control.protocol.LiveBridgeFile;
+import tools.dscode.control.protocol.LiveSessionAttach;
 import tools.dscode.control.protocol.SecretRedactor;
 
 import java.io.IOException;
@@ -30,6 +33,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -49,7 +53,7 @@ import java.util.stream.Stream;
  * launches or downloads a browser. Selectors are Playwright selectors ({@code css=}, {@code xpath=}, {@code text=},
  * {@code role=button[name="Save"]}, {@code >> nth=0}); the {@code xpath} a snap row carries works as {@code xpath=...}.
  */
-final class PwCommand {
+public final class PwCommand {
     static final ObjectMapper JSON = new ObjectMapper();
     static final List<String> AREAS = List.of("page", "context", "storage", "route", "har", "wait", "locator", "trace", "video",
             "screenshot", "download", "upload", "dialog", "emulate", "tabs", "frames", "keyboard", "mouse", "run");
@@ -60,6 +64,7 @@ final class PwCommand {
     /** The step state for one invocation: one connection, a current page, contexts and listeners this call made. */
     static final class State {
         final Path project;
+        final Path cwd;
         final PlaywrightConnection connection;
         Page page;
         final List<BrowserContext> made = new ArrayList<>();
@@ -67,11 +72,18 @@ final class PwCommand {
         String promptText = "";
         final List<String> dialogs = new ArrayList<>();
         Frame frame;
+        boolean routing;
+        final java.util.Set<Tracing> tracing = new java.util.HashSet<>();
 
-        State(Path project, PlaywrightConnection connection, Page page) {
+        State(Path project, Path cwd, PlaywrightConnection connection, Page page) {
             this.project = project;
+            this.cwd = cwd;
             this.connection = connection;
             this.page = page;
+        }
+
+        boolean needsFreshClient() {
+            return routing || !tracing.isEmpty();
         }
 
         Browser browser() {
@@ -125,6 +137,52 @@ final class PwCommand {
     /** Extra time on top of a step's own {@code --timeout} so the step reports its own timeout first. */
     static final long STEP_GRACE_MS = 15_000;
     private static final ThreadLocal<java.util.concurrent.atomic.AtomicReference<String>> STAGE = new ThreadLocal<>();
+    private static final java.util.concurrent.ExecutorService LIVE_CALLS =
+            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                Thread thread = new Thread(task, "pkb-live-playwright");
+                thread.setDaemon(true);
+                return thread;
+            });
+    // Accessed only on LIVE_CALLS.
+    private static PlaywrightConnection liveConnection;
+
+    /** The live host drains its owned connection on exit or browser loss. */
+    public static void closeLive() {
+        try {
+            LIVE_CALLS.submit(PwCommand::discardLive).get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
+            // JVM shutdown also closes the Playwright driver.
+        }
+    }
+
+    private static void discardLive() {
+        if (liveConnection != null) {
+            liveConnection.close();
+            liveConnection = null;
+        }
+    }
+
+    private static PlaywrightConnection connectLive(String endpoint) {
+        if (liveConnection != null && endpoint.equals(liveConnection.endpoint())) {
+            // A protocol round trip also delivers any queued disconnect and page events.
+            try {
+                var probe = liveConnection.browser().newBrowserCDPSession();
+                try {
+                    probe.send("Browser.getVersion");
+                } finally {
+                    probe.detach();
+                }
+                return liveConnection;
+            } catch (RuntimeException disconnected) {
+                discardLive();
+            }
+        }
+        discardLive();
+        liveConnection = PlaywrightConnection.connect(endpoint);
+        return liveConnection;
+    }
 
     private static void stage(String name) {
         java.util.concurrent.atomic.AtomicReference<String> holder = STAGE.get();
@@ -133,6 +191,10 @@ final class PwCommand {
 
     /** The bound for this call: {@code --timeout-ms}, else a step's {@code --wait-ms} plus grace, else 30 s (60 s for pw run). */
     static long deadlineMs(Map<String, String> flags, String area) {
+        return deadlineMs(flags, area, null);
+    }
+
+    private static long deadlineMs(Map<String, String> flags, String area, Path cwd) {
         String explicit = flags.get("timeout-ms");
         if (explicit != null && !explicit.isBlank()) {
             try {
@@ -147,7 +209,7 @@ final class PwCommand {
         if ("run".equals(area)) {
             try {
                 long sum = 0;
-                for (JsonNode step : steps(flags.get("steps"), null)) sum += stepWaitMs(stepFlags(step).get("wait-ms"));
+                for (JsonNode step : steps(flags.get("steps"), cwd)) sum += stepWaitMs(stepFlags(step).get("wait-ms"));
                 own = Math.max(own, sum);
             } catch (Exception unreadable) {
                 // Relative steps files are read later from the project; the default stays.
@@ -172,29 +234,97 @@ final class PwCommand {
      * printed after the timeout.
      */
     static int run(String[] args, Path project, PrintStream out, PrintStream err) {
+        Path cwd = Path.of("").toAbsolutePath();
+        Map<String, String> flags = flags(args);
+        var host = LiveSessionAttach.start(project);
+        if (host.isPresent()) {
+            String explicit = null;
+            boolean targeted = flags.containsKey("target") || flags.containsKey("cdp-endpoint")
+                    || PlaywrightConnection.configuredEndpoint(null) != null;
+            if (targeted) {
+                try {
+                    explicit = endpoint(project, flags);
+                } catch (IllegalStateException ignored) {
+                    // The local path retains endpoint error reporting.
+                }
+            }
+            if (!targeted || (explicit != null && explicit.equals(liveEndpoint(project)))) {
+                return forwardLive(args, project, cwd, host.get().bridge(), explicit, out, err);
+            }
+        }
+        return run(args, project, cwd, null, out, err);
+    }
+
+    private static int forwardLive(String[] args, Path project, Path cwd,
+                                   LiveBridgeFile.Bridge bridge, String endpoint,
+                                   PrintStream out, PrintStream err) {
+        Map<String, String> flags = flags(args);
+        String area = "cdp".equals(args[0]) ? "cdp" : firstText(flags.get("area"), positional(args, project, cwd), 0);
+        long limit = deadlineMs(flags, area, cwd);
+        var request = Map.of("cwd", cwd.toString(), "endpoint", endpoint == null ? "" : endpoint);
+        var reply = AgentForward.post(bridge, "playwright-command", request, List.of(args), project, "", "",
+                Duration.ofMillis(limit).plusSeconds(5));
+        if (!reply.error().isBlank()) return fail(err, reply.error().replaceFirst("^error: ", ""), "check the live browser with doctor");
+        try {
+            JsonNode body = JSON.readTree(reply.bodyJson());
+            if (!body.has("out") && !body.has("err")) {
+                return fail(err, body.path("error").asText("invalid live Playwright reply"), "check the live browser with doctor");
+            }
+            out.print(body.path("out").asText());
+            err.print(body.path("err").asText());
+            return reply.exit();
+        } catch (IOException invalid) {
+            return fail(err, "invalid live Playwright reply", "check the live browser with doctor");
+        }
+    }
+
+    /** Hosts the same verb implementation using the start session's browser endpoint. */
+    public static int runLive(String[] args, Path project, Path cwd, String endpoint, PrintStream out, PrintStream err) {
+        if (args.length == 0 || !List.of("pw", "cdp").contains(args[0])) {
+            return fail(err, "expected pw or cdp", "see help pw");
+        }
+        try {
+            // The CLI already audits accepted owner overrides. Recheck authorization at the host.
+            String refusal = WorkbenchAgentCommands.humanLockRefusal(project, WorkbenchCommandLine.parse(args), args, false);
+            if (refusal != null) {
+                err.println(refusal);
+                return 2;
+            }
+        } catch (IllegalArgumentException invalid) {
+            err.println(invalid.getMessage());
+            return 2;
+        }
+        return run(args, project, cwd, endpoint, out, err);
+    }
+
+    private static int run(String[] args, Path project, Path cwd, String liveEndpoint, PrintStream out, PrintStream err) {
         String command = args.length == 0 ? "" : args[0];
         Map<String, String> flags = flags(args);
-        List<String> positional = positional(args, project);
+        List<String> positional = positional(args, project, cwd);
         String area = "cdp".equals(command) ? "cdp" : firstText(flags.get("area"), positional, 0);
         String action = "cdp".equals(command) ? "send" : firstText(flags.get("action"), positional, 1);
-        long limit = deadlineMs(flags, area);
+        long limit = deadlineMs(flags, area, cwd);
         java.util.concurrent.atomic.AtomicReference<String> stage = new java.util.concurrent.atomic.AtomicReference<>("start");
         java.io.ByteArrayOutputStream heldOut = new java.io.ByteArrayOutputStream();
         java.io.ByteArrayOutputStream heldErr = new java.io.ByteArrayOutputStream();
-        java.util.concurrent.CompletableFuture<Integer> call = new java.util.concurrent.CompletableFuture<>();
-        Thread worker = new Thread(() -> {
+        var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        var call = new java.util.concurrent.FutureTask<Integer>(() -> {
             STAGE.set(stage);
             try (PrintStream o = new PrintStream(heldOut, true, StandardCharsets.UTF_8);
                  PrintStream e = new PrintStream(heldErr, true, StandardCharsets.UTF_8)) {
-                call.complete(runBounded(args, project, o, e));
-            } catch (Throwable failure) {
-                call.completeExceptionally(failure);
+                return runBounded(args, project, cwd, liveEndpoint, o, e);
             } finally {
                 STAGE.remove();
+                if (liveEndpoint != null && cancelled.get()) discardLive();
             }
-        }, "pkb-pw-call");
-        worker.setDaemon(true);
-        worker.start();
+        });
+        if (liveEndpoint != null) {
+            LIVE_CALLS.execute(call);
+        } else {
+            Thread worker = new Thread(call, "pkb-pw-call");
+            worker.setDaemon(true);
+            worker.start();
+        }
         try {
             int code = call.get(limit, java.util.concurrent.TimeUnit.MILLISECONDS);
             out.print(heldOut.toString(StandardCharsets.UTF_8));
@@ -206,17 +336,16 @@ final class PwCommand {
             String verb = "cdp".equals(area) ? "cdp" : "pw " + area + ("".equals(action) ? "" : " " + action);
             String at = stage.get();
             log(project, verb + " timed out after " + limit + " ms at " + at, "");
-            worker.interrupt();
-            try {
-                PlaywrightConnection.closeAll();
-            } catch (RuntimeException ignored) {
-                // Closing a hung driver is best effort.
-            }
+            cancelled.set(true);
+            call.cancel(true);
+            if (liveEndpoint == null) PlaywrightConnection.closeAll();
             return fail(err, verb + " timed out after " + limit + " ms at " + at,
                     "connect".equals(at)
                             ? "Playwright could not attach over CDP; check the browser with doctor --attach, or pass --cdp-endpoint=<url> (--timeout-ms=<ms> raises the bound)"
                             : "the page did not answer; check for an open dialog or a paused page, or pass --timeout-ms=<ms>");
         } catch (InterruptedException interrupted) {
+            cancelled.set(true);
+            call.cancel(true);
             Thread.currentThread().interrupt();
             return fail(err, "pw interrupted", "run the call again");
         } catch (java.util.concurrent.ExecutionException failed) {
@@ -226,9 +355,9 @@ final class PwCommand {
         }
     }
 
-    private static int runBounded(String[] args, Path project, PrintStream out, PrintStream err) {
+    private static int runBounded(String[] args, Path project, Path cwd, String liveEndpoint, PrintStream out, PrintStream err) {
         String command = args.length == 0 ? "" : args[0];
-        List<String> positional = positional(args, project);
+        List<String> positional = positional(args, project, cwd);
         Map<String, String> flags = flags(args);
         String area = "cdp".equals(command) ? "cdp" : firstText(flags.get("area"), positional, 0);
         String action = "cdp".equals(command) ? "send" : firstText(flags.get("action"), positional, 1);
@@ -255,7 +384,7 @@ final class PwCommand {
         String endpoint;
         stage("endpoint");
         try {
-            endpoint = endpoint(project, flags);
+            endpoint = liveEndpoint != null ? liveEndpoint : endpoint(project, flags);
         } catch (IllegalStateException failure) {
             String message = failure.getMessage();
             int fix = message.indexOf("\nfix: ");
@@ -265,10 +394,10 @@ final class PwCommand {
         State state;
         try {
             stage("connect");
-            PlaywrightConnection connection = PlaywrightConnection.connect(endpoint);
+            PlaywrightConnection connection = liveEndpoint == null ? PlaywrightConnection.connect(endpoint) : connectLive(endpoint);
             connection.browser().contexts().forEach(connection::leaveDialogsOpen);
             stage("page");
-            state = new State(project, connection, null);
+            state = new State(project, cwd, connection, null);
             state.use(pick(connection, flags.get("page-url")));
         } catch (RuntimeException failure) {
             return fail(err, firstLine(failure.getMessage()).replaceFirst("^error: ", ""), "check the endpoint with doctor --attach; pickleball does not launch a Playwright browser");
@@ -308,6 +437,8 @@ final class PwCommand {
                     // Already closed.
                 }
             }
+            if (liveEndpoint != null && (state.needsFreshClient()
+                    || ("keep".equals(flags.get("context")) && !state.made.isEmpty()))) discardLive();
         }
     }
 
@@ -436,9 +567,9 @@ final class PwCommand {
         if (f.containsKey("offline")) options.setOffline(!"false".equalsIgnoreCase(f.get("offline")));
         if (f.containsKey("user-agent")) options.setUserAgent(f.get("user-agent"));
         if (f.containsKey("permissions")) options.setPermissions(List.of(f.get("permissions").split(",")));
-        if (f.containsKey("storage")) options.setStorageStatePath(Path.of(f.get("storage")));
-        if (f.containsKey("record-video")) options.setRecordVideoDir(Path.of(f.get("record-video")));
-        if (f.containsKey("record-har")) options.setRecordHarPath(Path.of(f.get("record-har")));
+        if (f.containsKey("storage")) options.setStorageStatePath(s.cwd.resolve(f.get("storage")));
+        if (f.containsKey("record-video")) options.setRecordVideoDir(s.cwd.resolve(f.get("record-video")));
+        if (f.containsKey("record-har")) options.setRecordHarPath(s.cwd.resolve(f.get("record-har")));
         BrowserContext context = s.browser().newContext(options);
         s.connection.leaveDialogsOpen(context);
         s.made.add(context);
@@ -461,7 +592,7 @@ final class PwCommand {
         switch (action) {
             case "save" -> {
                 Path file = Path.of(require(f, "path"));
-                s.page.context().storageState(new BrowserContext.StorageStateOptions().setPath(file));
+                s.page.context().storageState(new BrowserContext.StorageStateOptions().setPath(s.cwd.resolve(file)));
                 out.put("path", file.toString());
             }
             case "load" -> {
@@ -479,6 +610,7 @@ final class PwCommand {
 
     private static void route(State s, String action, Map<String, String> f, ObjectNode out) {
         String pattern = require(f, "pattern");
+        if (List.of("fulfill", "abort", "continue").contains(action)) s.routing = true;
         switch (action) {
             case "fulfill" -> s.page.route(pattern, route -> route.fulfill(new com.microsoft.playwright.Route.FulfillOptions()
                     .setStatus(Integer.parseInt(f.getOrDefault("code", "200")))
@@ -516,10 +648,11 @@ final class PwCommand {
                 context.close();
                 s.made.remove(context);
                 s.use(s.connection.page(null));
-                out.put("path", file.toString()).put("bytes", file.toFile().length());
+                out.put("path", file.toString()).put("bytes", s.cwd.resolve(file).toFile().length());
             }
             case "replay" -> {
-                s.page.context().routeFromHAR(file, new BrowserContext.RouteFromHAROptions().setNotFound(com.microsoft.playwright.options.HarNotFound.ABORT));
+                s.routing = true;
+                s.page.context().routeFromHAR(s.cwd.resolve(file), new BrowserContext.RouteFromHAROptions().setNotFound(com.microsoft.playwright.options.HarNotFound.ABORT));
                 if (f.containsKey("url")) s.page.navigate(f.get("url"));
                 out.put("path", file.toString());
             }
@@ -581,12 +714,15 @@ final class PwCommand {
                 // E9: Playwright 1.63+ trace options pass through.
                 if (f.containsKey("aria-snapshots")) options.setAriaSnapshots(true);
                 if (f.containsKey("screen-snapshots")) options.setScreenSnapshots(true);
+                s.tracing.add(tracing);
                 tracing.start(options);
             }
             case "stop" -> {
                 Path zip = Path.of(require(f, "out"));
-                tracing.stop(new Tracing.StopOptions().setPath(zip));
-                out.put("out", zip.toString()).put("bytes", zip.toFile().length());
+                Path output = s.cwd.resolve(zip);
+                tracing.stop(new Tracing.StopOptions().setPath(output));
+                s.tracing.remove(tracing);
+                out.put("out", zip.toString()).put("bytes", output.toFile().length());
             }
             default -> throw new IllegalArgumentException("pw trace needs start, then stop --out=<zip>, in one pw run");
         }
@@ -619,10 +755,10 @@ final class PwCommand {
         context.close();
         s.made.remove(context);
         s.use(s.connection.page(null));
-        try (Stream<Path> files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(s.cwd.resolve(dir))) {
             List<Path> webm = files.filter(p -> p.toString().endsWith(".webm")).toList();
             if (webm.isEmpty()) throw new Unsupported("no video was written over connectOverCDP", "use pw trace for a recording of an attached browser");
-            out.put("video", webm.get(0).toString()).put("bytes", webm.get(0).toFile().length());
+            out.put("video", dir.resolve(webm.get(0).getFileName()).toString()).put("bytes", webm.get(0).toFile().length());
         }
     }
 
@@ -630,9 +766,9 @@ final class PwCommand {
         Path file = Path.of(require(f, "out"));
         byte[] bytes;
         if (f.containsKey("selector")) {
-            bytes = s.locator(f.get("selector")).first().screenshot(new Locator.ScreenshotOptions().setPath(file));
+            bytes = s.locator(f.get("selector")).first().screenshot(new Locator.ScreenshotOptions().setPath(s.cwd.resolve(file)));
         } else {
-            bytes = s.page.screenshot(new Page.ScreenshotOptions().setPath(file).setType(ScreenshotType.PNG)
+            bytes = s.page.screenshot(new Page.ScreenshotOptions().setPath(s.cwd.resolve(file)).setType(ScreenshotType.PNG)
                     .setFullPage("true".equalsIgnoreCase(f.getOrDefault("full-page", "false"))));
         }
         out.put("out", file.toString()).put("bytes", bytes.length);
@@ -642,14 +778,15 @@ final class PwCommand {
         Path dir = Path.of(require(f, "dir"));
         Download download = s.page.waitForDownload(() -> s.locator(require(f, "click")).first().click());
         Path target = dir.resolve(download.suggestedFilename());
-        download.saveAs(target);
-        out.put("path", target.toString()).put("bytes", target.toFile().length()).put("suggested", download.suggestedFilename());
+        Path output = s.cwd.resolve(target);
+        download.saveAs(output);
+        out.put("path", target.toString()).put("bytes", output.toFile().length()).put("suggested", download.suggestedFilename());
     }
 
     private static void upload(State s, Map<String, String> f, ObjectNode out) {
         String[] files = require(f, "path").split(",");
         Path[] paths = new Path[files.length];
-        for (int i = 0; i < files.length; i++) paths[i] = Path.of(files[i].trim());
+        for (int i = 0; i < files.length; i++) paths[i] = s.cwd.resolve(files[i].trim());
         s.locator(require(f, "selector")).first().setInputFiles(paths);
         out.put("files", files.length);
     }
@@ -820,13 +957,17 @@ final class PwCommand {
             List<Path> ports = dirs.map(dir -> dir.resolve("profile").resolve("DevToolsActivePort")).filter(Files::isRegularFile)
                     .sorted(Comparator.comparingLong((Path p) -> p.toFile().lastModified()).reversed()).toList();
             for (Path port : ports) {
-                String ws = BrowserAttach.activePort(port.getParent(), BrowserAttach.LIVE);
+                String ws = profileEndpoint(port.getParent());
                 if (ws != null) return ws;
             }
         } catch (IOException ignored) {
             return null;
         }
         return null;
+    }
+
+    public static String profileEndpoint(Path profile) {
+        return BrowserAttach.activePort(profile, BrowserAttach.LIVE);
     }
 
     private static Page pick(PlaywrightConnection connection, String url) {
@@ -889,6 +1030,10 @@ final class PwCommand {
      * whether it sits at index 1 or last. Other directories stay, so a folder named like an area is not dropped.
      */
     static List<String> positional(String[] args, Path project) {
+        return positional(args, project, Path.of("").toAbsolutePath());
+    }
+
+    private static List<String> positional(String[] args, Path project, Path cwd) {
         List<String> out = new ArrayList<>();
         Path base = null;
         if (project != null) {
@@ -904,7 +1049,7 @@ final class PwCommand {
             if (token == null || token.startsWith("--")) continue;
             String trimmed = token.trim();
             if (trimmed.isEmpty() || ".".equals(trimmed) || "..".equals(trimmed)) continue;
-            if (base != null && samePath(trimmed, base)) continue;
+            if (base != null && samePath(trimmed, base, cwd)) continue;
             out.add(trimmed.toLowerCase(Locale.ROOT));
         }
         return out;
@@ -916,9 +1061,9 @@ final class PwCommand {
         return "";
     }
 
-    private static boolean samePath(String token, Path project) {
+    private static boolean samePath(String token, Path project, Path cwd) {
         try {
-            return Path.of(token).toAbsolutePath().normalize().equals(project.toAbsolutePath().normalize());
+            return cwd.resolve(token).normalize().equals(project.toAbsolutePath().normalize());
         } catch (RuntimeException failure) {
             return false;
         }

@@ -18,6 +18,8 @@ PKB-HCR fixes (2026-11-28 run on a consumer project). `aria-snap` and `snap --ar
 
 PKB-HCR-18/02/49 (2026-11-29 consumer retest). Card-scoped `ui-poll` returns only matching event IDs. Each accepted owner override generates one audit row. Cross-store startup filters Windows SQLite DLL cleanup stacks with Logback and JUL while failed journal writes still report an error and fix.
 
+PKB-HCR-50/51 (2026-11-29 consumer retest). Separate `cdp` and `pw` calls reuse the live browser's Playwright attachment. `live-stop` closes it, and a replacement browser gets a fresh connection.
+
 PKB-HCR-51/41 (2026-11-29 consumer retest). `pw run --steps=@file` accepts absolute Windows paths and reads nested or flat step flags. Selector-only `upload` reports a missing `--via` with a command example.
 
 PKB-HCR-69/59/33 (2026-11-29 consumer retest). Listed CDP frame IDs work with frame entry, eval and frame-scoped human snap. Chromium `tabs` lists open pages with titles, URLs and protocol selection, and human snap shows the selected panel tab.

@@ -6,6 +6,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import tools.dscode.common.agentcontrol.HumanLock;
+import tools.dscode.control.protocol.LiveHostFile;
+import tools.dscode.control.protocol.LiveSessionAttach;
 import tools.dscode.control.protocol.VerbArgs;
 
 import java.io.ByteArrayOutputStream;
@@ -103,5 +106,79 @@ class LiveStopVerbTest {
         assertTrue(stopped.out().contains("stopped=true"), stopped.out() + stopped.err());
         Capture again = agent("live-stop");
         assertTrue(again.out().contains("stopped=false"), "nothing left to stop: " + again.out());
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void separateCdpAndPwClientsReuseTheLiveConnectionUntilStop() throws Exception {
+        Path page = project.resolve("reuse.html");
+        Files.writeString(page, "<!doctype html><title>reuse</title>");
+        newSession();
+        String[] start = {"start", "--url=" + page.toUri(), "--browser=chrome-headless"};
+        String[] cdp = {"cdp", "--method=Browser.getVersion"};
+        String[] pw = {"pw", "page", "title"};
+        cli(start);
+        long coldMs = cli(cdp);
+        long warmMs = cli(pw);
+        System.out.println("Playwright separate CLI calls: cold cdp=" + coldMs + " ms, warm pw=" + warmMs + " ms");
+        assertEquals(1, playwrightConnects(), "cdp and pw should share the first Playwright attach");
+        cli(new String[]{"pw", "screenshot", "--out=reuse.png",
+                "--target=browser:cdp=" + PwCommand.liveEndpoint(project)});
+        assertTrue(Files.size(project.resolve("reuse.png")) > 100, "output is relative to the CLI working directory");
+        assertEquals(1, playwrightConnects(), "an explicit endpoint for the same browser shares the attachment");
+        var live = LiveSessionAttach.start(project).orElseThrow();
+        HumanLock.lock(project, null, "owner");
+        try {
+            var refused = LiveSessionAttach.post(live.bridge(), "playwright-command", Map.of(), java.util.List.of(cdp),
+                    project, "", "");
+            assertEquals(2, refused.exit(), refused.bodyJson());
+            assertTrue(JSON.readTree(refused.bodyJson()).path("err").asText().contains("human-locked"), refused.bodyJson());
+        } finally {
+            HumanLock.unlock(project, null);
+        }
+        long firstHost = LiveHostFile.read(project).orElseThrow().pid();
+        cli(new String[]{"live-stop"});
+        assertFalse(ProcessHandle.of(firstHost).map(ProcessHandle::isAlive).orElse(false), "live-stop ended the Playwright owner");
+        cli(start);
+        cli(pw);
+        cli(cdp);
+        assertEquals(2, playwrightConnects(), "the replacement live browser needs exactly one new attach");
+    }
+
+    private long cli(String[] argv) throws Exception {
+        var args = new java.util.ArrayList<>(java.util.List.of("-cp", System.getProperty("java.class.path"),
+                PickleballWorkbenchLauncher.class.getName()));
+        args.addAll(java.util.List.of(argv));
+        args.add(project.toString());
+        Path output = Files.createTempFile(project, "client-", ".log");
+        var builder = new ProcessBuilder(tools.dscode.store.StoreTestProcesses.java(args))
+                .directory(project.toFile()).redirectErrorStream(true).redirectOutput(output.toFile());
+        builder.environment().put("PKB_BROWSER_LOG", "playwright");
+        builder.environment().put("PKB_BROWSER_LOG_DIR", project.resolve("browser-logs").toString());
+        builder.environment().put("PKB_JOURNAL", "off");
+        long start = System.nanoTime();
+        Process child = builder.start();
+        try {
+            assertTrue(child.waitFor(45, TimeUnit.SECONDS), () -> String.join(" ", argv) + " timed out");
+            String reply = Files.readString(output);
+            assertEquals(0, child.exitValue(), reply);
+            if ("pw".equals(argv[0]) && "title".equals(argv[2])) assertTrue(reply.contains("\"title\":\"reuse\""), reply);
+            if ("cdp".equals(argv[0])) assertTrue(reply.contains("Chrome/"), reply);
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        } finally {
+            if (child.isAlive()) child.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    private long playwrightConnects() throws Exception {
+        try (var files = Files.list(project.resolve("browser-logs"))) {
+            long count = 0;
+            for (Path file : files.toList()) {
+                try (var lines = Files.lines(file)) {
+                    count += lines.filter(line -> line.contains(" playwright connectOverCDP ")).count();
+                }
+            }
+            return count;
+        }
     }
 }

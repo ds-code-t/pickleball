@@ -87,6 +87,10 @@ This file maps consumer-visible capabilities to implementation anchors, executab
 
 For live `page-history` reload behavior, see `ContextCommands.history` for protocol dispatch and `UiState`, `PageSurfaces.replayAfterNavigation`, and `pkb-runtime.js` for layer restoration. `HcrLiveFixesTest` verifies both reload flags with an open panel, toolbar, pin and active guide. `ContextLiveTest` covers the protocol commands.
 
+## Live Playwright verbs
+
+`PwCommand` sends `pw` and `cdp` targeting the live `start` browser through `LiveBrowserHost`. The host uses one serialized Playwright connection and closes it when the browser stops. `LiveStopVerbTest` checks separate CLI clients, command results, and reconnect after restart. `PwCdpTimeoutTest` checks the timeout contract. See [Playwright verbs](../playwright.md#playwright-verbs).
+
 ## Workbench architecture contract
 
 `pickleball-workbench` is an external controller, not a test runtime. Core/worker and Workbench both use the JDK-only `pickleball-control-protocol`; Workbench has no root Pickleball, Maven Pickleball, published-equivalent, or behavioral `pickleball-control-api` dependency. Never resolve a Workbench compilation problem by restoring one of those dependencies or shading core. Pickleball may contain Workbench; Workbench must not contain Pickleball.

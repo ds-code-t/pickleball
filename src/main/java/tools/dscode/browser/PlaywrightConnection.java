@@ -55,6 +55,7 @@ public final class PlaywrightConnection implements AutoCloseable {
     private final Browser browser;
     private final int port;
     private final Set<BrowserContext> passiveContexts = Collections.newSetFromMap(new WeakHashMap<>());
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
 
     private PlaywrightConnection(String endpoint, Playwright playwright, Browser browser, int port) {
         this.endpoint = endpoint;
@@ -85,11 +86,12 @@ public final class PlaywrightConnection implements AutoCloseable {
         if (endpoint == null || endpoint.isBlank()) throw new IllegalStateException(NO_ENDPOINT);
         String key = endpoint.trim();
         PlaywrightConnection current = OPEN.get(key);
-        if (current != null && current.browser.isConnected()) return current;
+        if (current != null && !current.closed.get() && current.browser.isConnected()) return current;
         int port = portOf(key);
         synchronized (OPEN) {
             current = OPEN.get(key);
-            if (current != null && current.browser.isConnected()) return current;
+            if (current != null && !current.closed.get() && current.browser.isConnected()) return current;
+            if (current != null) current.close();
             if (port > 0) DebugPortOwner.attach(port, "playwright", Path.of("").toAbsolutePath());
             Playwright playwright = null;
             try {
@@ -101,7 +103,13 @@ public final class PlaywrightConnection implements AutoCloseable {
                 return made;
             } catch (RuntimeException failure) {
                 if (port > 0) DebugPortOwner.release(port, "playwright");
-                if (playwright != null) playwright.close();
+                if (playwright != null) {
+                    try {
+                        playwright.close();
+                    } catch (RuntimeException cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
                 throw new IllegalStateException("error: Playwright could not attach over CDP to " + redact(key) + ": "
                         + firstLine(failure.getMessage()) + "\nfix: check that a Chromium is listening there (curl <endpoint>/json/version); "
                         + "pickleball does not launch a Playwright browser.", failure);
@@ -171,8 +179,11 @@ public final class PlaywrightConnection implements AutoCloseable {
 
     @Override
     public void close() {
-        OPEN.remove(endpoint, this);
-        if (port > 0) DebugPortOwner.release(port, "playwright");
+        synchronized (OPEN) {
+            if (!closed.compareAndSet(false, true)) return;
+            OPEN.remove(endpoint, this);
+            if (port > 0) DebugPortOwner.release(port, "playwright");
+        }
         try {
             playwright.close();
         } catch (RuntimeException ignored) {
