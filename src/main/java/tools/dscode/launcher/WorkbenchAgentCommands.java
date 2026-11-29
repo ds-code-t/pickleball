@@ -225,8 +225,15 @@ public final class WorkbenchAgentCommands {
             return ProtoVerbs.run(hop, parsed.project(), safeOut, safeErr);
         }
         // E7: upload with --via or --on-dialog goes to the protocol host (BiDi input.setFiles, Playwright setInputFiles, CDP).
-        if ("upload".equals(parsed.command()) && java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"))) {
-            return ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
+        if ("upload".equals(parsed.command())) {
+            if (java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"))) {
+                return ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
+            }
+            if (flag(parsed, "--selector") != null && flag(parsed, "--query") == null && flag(parsed, "--ref") == null) {
+                safeErr.print(WorkbenchCliHelp.structured("upload --selector requires --via",
+                        "upload --selector=<css> --via=cdp --file=<path>"));
+                return 2;
+            }
         }
         Integer live = forwardLiveControl(parsed, safeOut, safeErr);
         if (live != null) return live;

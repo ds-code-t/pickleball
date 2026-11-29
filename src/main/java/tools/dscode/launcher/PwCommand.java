@@ -147,7 +147,7 @@ final class PwCommand {
         if ("run".equals(area)) {
             try {
                 long sum = 0;
-                for (JsonNode step : steps(flags.get("steps"), null)) sum += stepWaitMs(step.path("wait-ms").asText(null));
+                for (JsonNode step : steps(flags.get("steps"), null)) sum += stepWaitMs(stepFlags(step).get("wait-ms"));
                 own = Math.max(own, sum);
             } catch (Exception unreadable) {
                 // Relative steps files are read later from the project; the default stays.
@@ -280,14 +280,8 @@ final class PwCommand {
             if ("run".equals(area)) {
                 ArrayNode results = body.putArray("steps");
                 for (JsonNode step : steps(flags.get("steps"), project)) {
-                    Map<String, String> stepFlags = new LinkedHashMap<>();
-                    step.fields().forEachRemaining(entry -> {
-                        if (!"area".equals(entry.getKey()) && !"action".equals(entry.getKey())) {
-                            stepFlags.put(entry.getKey(), entry.getValue().isTextual() ? entry.getValue().asText() : entry.getValue().toString());
-                        }
-                    });
                     ObjectNode result = results.addObject().put("area", step.path("area").asText()).put("action", step.path("action").asText());
-                    step(state, step.path("area").asText(), step.path("action").asText(), stepFlags, result);
+                    step(state, step.path("area").asText(), step.path("action").asText(), stepFlags(step), result);
                 }
             } else {
                 step(state, area, action, flags, body);
@@ -846,6 +840,23 @@ final class PwCommand {
         return steps(value, null);
     }
 
+    private static Map<String, String> stepFlags(JsonNode step) {
+        Map<String, String> flags = new LinkedHashMap<>();
+        step.path("flags").fields().forEachRemaining(entry ->
+                flags.put(entry.getKey(), flagValue(entry.getValue())));
+        step.fields().forEachRemaining(entry -> {
+            String key = entry.getKey();
+            if (!"area".equals(key) && !"action".equals(key) && !"flags".equals(key)) {
+                flags.put(key, flagValue(entry.getValue()));
+            }
+        });
+        return flags;
+    }
+
+    private static String flagValue(JsonNode value) {
+        return value.isTextual() ? value.asText() : value.toString();
+    }
+
     /** A relative steps file is resolved from {@code project} and must exist before Playwright connects. */
     static List<JsonNode> steps(String value, Path project) throws IOException {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("pw run needs --steps=<file or JSON array>");
@@ -855,7 +866,7 @@ final class PwCommand {
             text = trimmed;
         } else {
             Path base = project == null ? Path.of("").toAbsolutePath().normalize() : project.toAbsolutePath().normalize();
-            Path file = Path.of(trimmed);
+            Path file = Path.of(trimmed.startsWith("@") ? trimmed.substring(1).trim() : trimmed);
             if (!file.isAbsolute()) file = base.resolve(file).normalize();
             if (!Files.isRegularFile(file)) {
                 throw new IllegalArgumentException("steps file not found: " + file + " (relative paths are from " + base + ")");

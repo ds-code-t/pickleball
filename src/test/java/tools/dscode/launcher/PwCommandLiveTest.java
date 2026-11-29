@@ -252,6 +252,29 @@ class PwCommandLiveTest {
     }
 
     @Test
+    void stepsAtAbsolutePathRunsFlatAndNestedLocatorFlags() throws Exception {
+        home();
+        Path steps = temp.resolve("locator steps.json").toAbsolutePath();
+        Files.writeString(steps, """
+                [
+                  {"area":"locator","action":"count","selector":"body"},
+                  {"area":"locator","action":"count","flags":{"selector":"body"}}
+                ]
+                """);
+        JsonNode ran = ok("pw", "run", "--steps=@" + steps, target);
+        assertEquals(1, ran.path("steps").get(0).path("count").asInt(), ran.toString());
+        assertEquals(1, ran.path("steps").get(1).path("count").asInt(), ran.toString());
+    }
+
+    @Test
+    void inlineStepsRunNestedLocatorFlags() throws Exception {
+        home();
+        JsonNode ran = ok("pw", "run",
+                "--steps=[{\"area\":\"locator\",\"action\":\"count\",\"flags\":{\"selector\":\"body\"}}]", target);
+        assertEquals(1, ran.path("steps").get(0).path("count").asInt(), ran.toString());
+    }
+
+    @Test
     void projectPathIsNotAnAreaAndAMissingStepsFileFailsBeforeConnect() throws Exception {
         Path empty = Files.createDirectories(temp.resolve("empty-pw"));
         Capture positional = direct(empty, "pw", "page", "title");

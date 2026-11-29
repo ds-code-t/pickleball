@@ -324,7 +324,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-41 (M-UP-02 Upload forms and errors (A))** — Covers: `act --kind=attach`, `upload --via`, file errors.
 - Steps (A): `pkb act --kind=attach --query=Attachments --value=C:\pkb-manual\a.txt`, then `pkb upload --query=Attachments --file=C:\pkb-manual\missing.txt`, then `pkb upload --selector=#files --file=C:\pkb-manual\b.txt --via=cdp`.
-- Assert: exit 0 and `files`, then `error: file not found:`, then exit 0. H confirms `Picked:` each time.
+- Assert: exit 0 and `files`, then `error: file not found:`, then exit 0. H confirms `Picked:` on each successful upload. Run `pkb upload --selector=#files` and verify that it says `upload --selector requires --via`.
 
 **HCR-42 (M-UP-03 Drag and drop (A→H))** — Covers: `drop`.
 - Steps (A): `pkb drop --selector=#files --file=C:\pkb-manual\a.txt`.
@@ -373,7 +373,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: H finds `Went:cdp`. The version reply names Chrome.
 
 **HCR-51 (M-DT-02 Playwright over CDP (A→H))** — Covers: `pw` areas (page, locator, screenshot, trace, video), `pw run`, `execute-steps` with a `pw` line.
-- Steps (A): `pkb pw page title`, `pkb pw locator click --selector=#go`, `pkb pw screenshot --out=C:\pkb-manual\pw.png`, `pkb pw run --steps=@C:\pkb-manual\trace.json` (trace start, then stop with `out`), and `pkb pw video --dir=C:\pkb-manual\vid`. Then `pkb execute-steps --file=C:\pkb-manual\steps-pw.json`.
+- Steps (A): `pkb pw page title`, `pkb pw locator click --selector=#go`, `pkb pw screenshot --out=C:\pkb-manual\pw.png`, `pkb pw run --steps=@C:\pkb-manual\trace.json` (trace start, then stop with `out` inside a `flags` object, for example `{"area":"trace","action":"stop","flags":{"out":"trace.zip"}}`), and `pkb pw video --dir=C:\pkb-manual\vid`. Then `pkb execute-steps --file=C:\pkb-manual\steps-pw.json`.
 - Assert: the title is `Manual`. H finds `Went:` updated after the locator click. The trace zip exists. `pw video` exits with `video recording is not available over connectOverCDP`. The steps file reports each line.
 
 **HCR-52 (M-DT-03 Selenium BiDi verbs (A))** — Covers: `bidi script`, `bidi intercept`, `SeleniumBidiCommands`. Needs a Selenium session: an `isolate` worker with `--runvar=pkb_selenium_bidi=on --runvar=pkb_browser=CHROME` (or `browser.selenium.bidi: on`). The `bidi` verbs also need `--session=<id>` or the default session from `spine session new`.
