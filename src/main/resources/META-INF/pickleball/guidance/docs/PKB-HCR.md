@@ -6,4 +6,6 @@ After a successful `export-guidance`, load `.pickleball/AGENT-GUIDE.md` first, t
 
 Invoke with `Run PKB-HCR` (the whole catalog), `Run PKB-HCR HCR-12` (one test), or `Run PKB-HCR paired only`. The whole catalog runs only when the project owner explicitly asks.
 
+For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit.
+
 For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.

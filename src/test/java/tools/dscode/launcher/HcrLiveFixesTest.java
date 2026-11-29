@@ -97,6 +97,47 @@ class HcrLiveFixesTest {
         assertTrue(history.toString().contains("sent-with-enter"), history.toString());
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void textQuestionFieldHasAStableQuery() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--query=pkb-answer", "--value=sample"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void textQuestionSendIsDistinctFromPanelSend() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--purpose=message", "--query=Message", "--value=unsent-draft"));
+        reply(helper("act", "--kind=type", "--purpose=card-input", "--value=sample"));
+        reply(helper("act", "--kind=click", "--query=Send", "--purpose=card-send"));
+        assertTextQuestionAnswered();
+        assertFalse(reply(agent("chat-history", "--after=0")).toString().contains("unsent-draft"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void enterInTextQuestionSubmitsTheAnswer() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--purpose=card-input", "--value=sample"));
+        JsonNode pressed = reply(helper("act", "--kind=press", "--purpose=card-input", "--value=Enter"));
+        assertTrue(pressed.path("applied").asBoolean(), pressed.toString());
+        assertTextQuestionAnswered();
+    }
+
+    private void openTextQuestion() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=chat", "--minimized=false"));
+        JsonNode asked = reply(agent("ask", "--type=text", "--prompt=Your-code", "--id=q-text"));
+        assertTrue(asked.path("shown").asBoolean(), asked.toString());
+    }
+
+    private void assertTextQuestionAnswered() throws Exception {
+        JsonNode polled = reply(agent("ui-poll", "--id=q-text", "--after=0", "--wait=3"));
+        assertEquals("q-text", polled.path("id").asText(), polled.toString());
+        assertEquals("sample", polled.path("value").asText(), polled.toString());
+    }
+
     /** HCR-23: --tab=guide answered steps, --tab=chat left the panel minimized, navigate moved panel and dock. */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)

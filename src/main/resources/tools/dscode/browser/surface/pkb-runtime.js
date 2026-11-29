@@ -1752,12 +1752,20 @@
       field.type = spec.sensitive ? 'password' : 'text';
       field.name = 'pkb-answer';
       tagMeta(field, 'card-input');
-      field.setAttribute('aria-label', String(spec.say || 'Answer'));
+      field.setAttribute('aria-label', 'pkb-answer');
+      if (spec.say) field.setAttribute('aria-description', String(spec.say));
       if (spec.placeholder) field.placeholder = String(spec.placeholder);
       node.appendChild(field);
       var ok = el('button', '', 'Send');
       ok.type = 'submit';
+      tagMeta(ok, 'card-send');
       row.appendChild(ok);
+      field.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          node.requestSubmit(ok);
+        }
+      });
       node.addEventListener('submit', function (e) { e.preventDefault(); if (field.value.trim()) answer(field.value); });
     }
     node.appendChild(row);

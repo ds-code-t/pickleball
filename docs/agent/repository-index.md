@@ -143,6 +143,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-human-lock-order.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-navigate-labels.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-offline-sw.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-question-card.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-recorder-events.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-reload-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-for-layer.md`
