@@ -9,6 +9,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -20,6 +22,9 @@ import java.util.Map;
  */
 public final class SqliteDashboardSource implements DashboardSource {
     private static final int MAX_RUNS = 2000;
+    static final Comparator<DashboardSnapshot.RunView> RUN_ORDER = Comparator
+            .comparing(DashboardSnapshot.RunView::startedAt, DashboardQuery.TIME_ORDER)
+            .thenComparing(DashboardSnapshot.RunView::id);
 
     private final Path project;
 
@@ -31,9 +36,11 @@ public final class SqliteDashboardSource implements DashboardSource {
     public DashboardSnapshot read(DashboardQuery query) throws SQLException {
         DashboardQuery filter = query == null ? DashboardQuery.all() : query;
         try (DashboardAccess.Open open = DashboardAccess.open(project)) {
-            if (open == null) return empty();
+            if (!hasRuns(open)) return empty();
             String repo = open.entities() ? githubRepo(open.connection()) : "";
-            List<DashboardSnapshot.RunView> runs = runs(open, filter, repo);
+            List<DashboardSnapshot.RunView> headers = headers(open, filter, repo);
+            List<DashboardSnapshot.RunView> runs = hydrate(open,
+                    headers.subList(Math.max(0, headers.size() - MAX_RUNS), headers.size()));
             List<String> ids = runs.stream().map(DashboardSnapshot.RunView::id).toList();
             List<DashboardSnapshot.Marker> markers = new ArrayList<>();
             Map<String, Integer> entities = new LinkedHashMap<>();
@@ -62,11 +69,32 @@ public final class SqliteDashboardSource implements DashboardSource {
         }
     }
 
+    record Page(int total, List<DashboardSnapshot.RunView> runs) {}
+
+    Page query(DashboardQuery filter, String element, int limit) throws SQLException {
+        try (DashboardAccess.Open open = DashboardAccess.open(project)) {
+            if (!hasRuns(open)) return new Page(0, List.of());
+            List<DashboardSnapshot.RunView> headers = headers(open, filter, "");
+            if (!element.isEmpty()) removeWithoutElement(open, headers, element);
+            return new Page(headers.size(), hydrate(open, headers.reversed().subList(0, Math.min(limit, headers.size()))));
+        }
+    }
+
+    List<DashboardSnapshot.RunView> headers() throws SQLException {
+        try (DashboardAccess.Open open = DashboardAccess.open(project)) {
+            return hasRuns(open) ? headers(open, DashboardQuery.all(), "") : List.of();
+        }
+    }
+
+    private static boolean hasRuns(DashboardAccess.Open open) throws SQLException {
+        return open != null && table(open.connection(), open.runs(), "runs");
+    }
+
     private static DashboardSnapshot empty() {
         return new DashboardSnapshot(Instant.now().toString(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
-    private static List<DashboardSnapshot.RunView> runs(DashboardAccess.Open open, DashboardQuery filter, String repo) throws SQLException {
+    private static List<DashboardSnapshot.RunView> headers(DashboardAccess.Open open, DashboardQuery filter, String repo) throws SQLException {
         String r = open.runs();
         StringBuilder sql = new StringBuilder();
         List<String> args = new ArrayList<>();
@@ -74,14 +102,6 @@ public final class SqliteDashboardSource implements DashboardSource {
         sql.append(column(open.connection(), r, "runs", "git_commit")).append(", ");
         sql.append(column(open.connection(), r, "runs", "feature_path"));
         sql.append(" FROM ").append(r).append("runs WHERE 1 = 1");
-        if (!filter.from().isEmpty()) {
-            sql.append(" AND started_at >= ?");
-            args.add(filter.from());
-        }
-        if (!filter.to().isEmpty()) {
-            sql.append(" AND started_at <= ?");
-            args.add(filter.to());
-        }
         if (!filter.status().isEmpty()) {
             sql.append(" AND lower(status) = lower(?)");
             args.add(filter.status());
@@ -102,11 +122,18 @@ public final class SqliteDashboardSource implements DashboardSource {
             args.add(filter.feature());
         }
         if (!filter.text().isEmpty()) {
-            sql.append(" AND (instr(lower(note), lower(?)) > 0 OR instr(lower(scenario), lower(?)) > 0 OR run_id IN (")
+            sql.append(" AND (instr(lower(note), lower(?)) > 0 OR instr(lower(scenario), lower(?)) > 0 OR ");
+            args.add(filter.text());
+            args.add(filter.text());
+            if (featureColumn) {
+                sql.append("instr(lower(feature_path), lower(?)) > 0 OR ");
+                args.add(filter.text());
+            }
+            sql.append("run_id IN (SELECT se.run_id FROM ").append(r)
+                    .append("scenario_executions se WHERE instr(lower(se.scenario_key), lower(?)) > 0 UNION ALL ")
                     .append("SELECT se.run_id FROM ").append(r).append("scenario_executions se JOIN ")
                     .append(r).append("step_executions st ON st.scenario_exec_id = se.exec_id ")
                     .append("WHERE instr(lower(st.step_text), lower(?)) > 0))");
-            args.add(filter.text());
             args.add(filter.text());
             args.add(filter.text());
         }
@@ -120,7 +147,6 @@ public final class SqliteDashboardSource implements DashboardSource {
             entityMatch(sql, args, filter.entity(), "lk");
             sql.append(")");
         }
-        sql.append(" ORDER BY started_at, run_id LIMIT ").append(MAX_RUNS);
         List<DashboardSnapshot.RunView> runs = new ArrayList<>();
         try (PreparedStatement statement = open.connection().prepareStatement(sql.toString())) {
             bind(statement, args);
@@ -128,16 +154,13 @@ public final class SqliteDashboardSource implements DashboardSource {
                 while (rows.next()) {
                     String id = rows.getString(1);
                     String feature = rows.getString(10) == null ? "" : rows.getString(10);
-                    List<String> scenarios = columnList(open, "SELECT scenario_key FROM " + r
-                            + "scenario_executions WHERE run_id = ? ORDER BY started_at", id);
-                    List<String> features = features(feature, scenarios);
-                    List<String> data = dataFiles(open, id);
-                    List<String> artifacts = columnList(open, "SELECT path FROM " + r
-                            + "artifacts WHERE run_id = ? ORDER BY path", id);
+                    String start = text(rows.getString(2));
+                    if (!filter.from().isEmpty() && DashboardQuery.TIME_ORDER.compare(start, filter.from()) < 0) continue;
+                    if (!filter.to().isEmpty() && DashboardQuery.TIME_ORDER.compare(start, filter.to()) > 0) continue;
                     String commit = rows.getString(9) == null ? "" : rows.getString(9);
                     runs.add(new DashboardSnapshot.RunView(
                             id,
-                            text(rows.getString(2)),
+                            start,
                             text(rows.getString(3)),
                             text(rows.getString(4)),
                             text(rows.getString(5)),
@@ -147,15 +170,65 @@ public final class SqliteDashboardSource implements DashboardSource {
                             commit,
                             feature,
                             commitUrl(repo, commit),
-                            features,
-                            data,
-                            artifacts,
-                            scenarios
+                            List.of(), List.of(), List.of(), List.of()
                     ));
                 }
             }
         }
+        runs.sort(RUN_ORDER);
         return runs;
+    }
+
+    private static List<DashboardSnapshot.RunView> hydrate(DashboardAccess.Open open,
+            List<DashboardSnapshot.RunView> headers) throws SQLException {
+        if (headers.isEmpty()) return List.of();
+        String r = open.runs();
+        List<String> ids = headers.stream().map(DashboardSnapshot.RunView::id).toList();
+        Map<String, List<String>> scenarios = columnLists(open, "SELECT run_id, scenario_key FROM " + r
+                + "scenario_executions WHERE run_id IN (" + marks(ids.size()) + ") ORDER BY started_at, exec_id", ids);
+        Map<String, List<String>> artifacts = columnLists(open, "SELECT run_id, path FROM " + r
+                + "artifacts WHERE run_id IN (" + marks(ids.size()) + ") ORDER BY path", ids);
+        Map<String, List<String>> files = dataFiles(open, ids);
+        return headers.stream().map(run -> {
+            String id = run.id();
+            List<String> keys = scenarios.getOrDefault(id, List.of());
+            return new DashboardSnapshot.RunView(id, run.startedAt(), run.finishedAt(), run.status(), run.scenario(),
+                    run.passed(), run.failed(), run.note(), run.gitCommit(), run.featurePath(), run.commitUrl(),
+                    features(run.featurePath(), keys), files.getOrDefault(id, List.of()),
+                    artifacts.getOrDefault(id, List.of()), keys);
+        }).toList();
+    }
+
+    private static void removeWithoutElement(DashboardAccess.Open open,
+            List<DashboardSnapshot.RunView> headers, String element) throws SQLException {
+        if (headers.isEmpty()) return;
+        String r = open.runs();
+        StringBuilder sql = new StringBuilder("SELECT run_id, scenario_key AS hint FROM " + r + "scenario_executions"
+                + " UNION ALL SELECT se.run_id, st.step_text FROM " + r + "step_executions st JOIN "
+                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
+                + " UNION ALL SELECT run_id, path FROM " + r + "artifacts"
+                + " UNION ALL SELECT se.run_id, u.entity_type || '#' || u.entity_id FROM " + r + "entity_usages u JOIN "
+                + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
+                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
+                + " UNION ALL SELECT rl.run_id, lk.entity_type || '#' || lk.entity_id FROM " + r
+                + "log_entity_links lk JOIN " + r + "run_logs rl ON rl.id = lk.log_id");
+        if (tableHas(open.connection(), r, "run_logs", "message")) {
+            sql.append(" UNION ALL SELECT run_id, message FROM ").append(r).append("run_logs");
+        }
+        if (open.entities() && table(open.connection(), "", "entities")) {
+            sql.append(" UNION ALL SELECT se.run_id, e.source_file").append(usageDataJoin(r));
+        }
+        String needle = element.toLowerCase(Locale.ROOT);
+        var hits = new HashSet<String>();
+        try (PreparedStatement statement = open.connection().prepareStatement(
+                "SELECT DISTINCT run_id FROM (" + sql + ") WHERE instr(lower(hint), lower(?)) > 0")) {
+            statement.setString(1, element);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) hits.add(rows.getString(1));
+            }
+        }
+        headers.removeIf(run -> !hits.contains(run.id()) && !List.of(run.id(), run.scenario(), run.note(), run.featurePath())
+                .stream().anyMatch(value -> value.toLowerCase(Locale.ROOT).contains(needle)));
     }
 
     private static void usages(
@@ -256,15 +329,18 @@ public final class SqliteDashboardSource implements DashboardSource {
         return "unspecified";
     }
 
-    private static List<String> dataFiles(DashboardAccess.Open open, String runId) throws SQLException {
-        if (!open.entities() || !table(open.connection(), "", "entities")) return List.of();
+    private static Map<String, List<String>> dataFiles(DashboardAccess.Open open, List<String> ids) throws SQLException {
+        if (!open.entities() || !table(open.connection(), "", "entities")) return Map.of();
         String r = open.runs();
-        return columnList(open, "SELECT DISTINCT e.source_file FROM entities e JOIN "
+        return columnLists(open, "SELECT DISTINCT se.run_id, e.source_file" + usageDataJoin(r)
+                + "WHERE se.run_id IN (" + marks(ids.size()) + ") ORDER BY e.source_file", ids);
+    }
+
+    private static String usageDataJoin(String r) {
+        return " FROM entities e JOIN "
                 + r + "entity_usages u ON u.entity_type = e.entity_type AND u.entity_id = e.entity_id JOIN "
                 + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
-                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id "
-                + "WHERE se.run_id = ? AND e.source_file IS NOT NULL AND e.source_file <> '' "
-                + "ORDER BY e.source_file", runId);
+                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id ";
     }
 
     private static List<String> features(String stored, List<String> scenarios) {
@@ -325,14 +401,16 @@ public final class SqliteDashboardSource implements DashboardSource {
         }
     }
 
-    private static List<String> columnList(DashboardAccess.Open open, String sql, String arg) throws SQLException {
-        List<String> values = new ArrayList<>();
+    private static Map<String, List<String>> columnLists(DashboardAccess.Open open, String sql, List<String> ids) throws SQLException {
+        Map<String, List<String>> values = new LinkedHashMap<>();
         try (PreparedStatement statement = open.connection().prepareStatement(sql)) {
-            statement.setString(1, arg);
+            bind(statement, ids);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    String value = rows.getString(1);
-                    if (value != null && !value.isBlank()) values.add(value);
+                    String value = rows.getString(2);
+                    if (value != null && !value.isBlank()) {
+                        values.computeIfAbsent(rows.getString(1), key -> new ArrayList<>()).add(value);
+                    }
                 }
             }
         }

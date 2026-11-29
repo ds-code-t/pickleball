@@ -22,6 +22,8 @@ Dashboard polish adds the recorded start and elapsed time to run details. Durati
 
 `dashboard query` prints one JSON object and does not write the HTML file or the store. Filters are `--from`, `--to`, `--status`, `--feature`, `--run`, `--entity`, `--text`, and `--element`. `--element` is a hint matched against step text, scenario keys, artifact paths, entity ids, and log lines. `--limit` defaults to 20 and stops at 100. The object has `op` `query`, `count`, `total`, and `runs`. Each run has `name`, `ref`, `status`, `startedAt`, `finishedAt`, `feature`, `scenarios`, `artifacts`, `data`, and a short `summary`. MCP `workbench_dashboard_query` forwards the same command. It is not `history-query` and it is not `store query`.
 
+Query replies put the newest matches first and use descending run ID to break ties. `total` counts all matches, and `--limit=0` returns only that count. Text also matches stored scenario keys and feature paths. The HTML export keeps up to 2,000 of the newest matching runs. HTML and query time filters include runs whose start falls within the bounds. A date alone means midnight UTC.
+
 ```text
 dashboard query [--project=<dir>] [--from=<iso>] [--to=<iso>] [--status=<status>] [--feature=<path>] [--run=<id>] [--entity=<Type#id>] [--text=<words>] [--element=<hint>] [--limit=<n>]
 ```
@@ -33,6 +35,8 @@ dashboard xref [--project=<dir>] [--id=<id>] [--selector=<selector>] [--role=<ro
 ```
 
 `dashboard overlap` groups runs whose times overlap and lists the failure text shared by at least two runs in a group. A blank finish is a point at the start. Two points overlap only when the timestamps are equal. A point overlaps a range when the start is at or before the point and the point is at or before the end. `--from` and `--to` keep runs whose interval meets that window. A failure line is a failed step, or a log line on a failed run. The store is not written. MCP `workbench_dashboard_overlap` forwards the same command. For an intermittent failure, run `dashboard overlap` first, then `dashboard xref` for the element on the page.
+
+Overlap and xref compare the instants recorded in ISO timestamps. Equivalent offsets and fractional spellings match at inclusive boundaries. Overlap considers all retained runs and returns groups in start order.
 
 ```text
 dashboard overlap [--project=<dir>] [--from=<iso>] [--to=<iso>] [--limit=<n>]

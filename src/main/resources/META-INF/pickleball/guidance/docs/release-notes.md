@@ -278,6 +278,8 @@ The same page is easier to read on a desktop. The filter bar stays pinned, marke
 
 `dashboard query` prints one JSON object for the same history. Filters are a time range, status, feature, entity, text, and an element hint. Each row has a name, a ref, scenario paths, artifact paths, data paths, and a short summary. MCP `workbench_dashboard_query` forwards that command. The store is not written.
 
+Dashboard queries return newest matches first and count all matches before applying the reply limit. Text includes scenario keys and feature paths. Overlap checks all retained runs and compares ISO timestamps as instants, including when xref lists concurrent runs.
+
 `dashboard xref` links one element (an id, a selector, or a role and name) to related runs, scenario paths, log excerpts, and screenshot paths, plus other runs active at the same time. The reply includes summary, overlay, and chat text. `--window` writes one HTML file and does not open a browser. MCP `workbench_dashboard_xref` forwards that command.
 
 `dashboard overlap` groups runs that were active together and lists a failure line when at least two runs in the group share it. A blank finish is a point at the start. MCP `workbench_dashboard_overlap` forwards that command. The store is not written.

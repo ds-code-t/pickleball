@@ -199,6 +199,70 @@ class DashboardTest {
     }
 
     @Test
+    void queryCountsAllMatchesAndReturnsNewestWithinTheReplyLimit() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    WITH RECURSIVE sample(n) AS (
+                        SELECT 1 UNION ALL SELECT n + 1 FROM sample WHERE n < 2001
+                    )
+                    INSERT INTO runs(run_id, started_at, status, scenario, note)
+                    SELECT printf('batch-%04d', n), '2021-01-01T00:00:00Z', 'PASSED', 'Batch', '' FROM sample
+                    """);
+            statement.execute("INSERT INTO scenario_executions VALUES "
+                    + "('batch-exec','batch-2001','features/latest.feature|27','2021-01-01T00:00:00.001Z')");
+        }
+        var page = history("query", "--text=Batch");
+        assertEquals(20, page.path("count").asInt());
+        assertEquals(2001, page.path("total").asInt());
+        assertEquals("batch-2001", page.path("runs").get(0).path("ref").asText());
+        assertEquals(100, history("query", "--limit=101").path("count").asInt());
+        var countOnly = history("query", "--text=Batch", "--limit=0");
+        assertEquals(0, countOnly.path("count").asInt());
+        assertEquals(2001, countOnly.path("total").asInt());
+        assertEquals("batch-2001", history("query", "--text=latest.feature|27", "--element=latest.feature")
+                .path("runs").get(0).path("ref").asText());
+        assertFalse(Files.exists(project.resolve(".pickleball/dashboard/index.html")));
+    }
+
+    @Test
+    void overlapComparesInstantsAtInclusiveBoundaries() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    UPDATE runs SET started_at = '2020-02-01T00:00:00Z', finished_at = '2020-02-01T00:00:00.500Z'
+                    WHERE run_id = 'pay-run'
+                    """);
+            statement.execute("""
+                    UPDATE runs SET started_at = '2020-02-01T01:00:00.5+01:00' WHERE run_id = 'other-run'
+                    """);
+            statement.execute("""
+                    INSERT INTO runs VALUES
+                    ('equal-point','2020-02-01T00:00:00.500000000Z',NULL,'PASSED','Point',1,0,'','',''),
+                    ('after-point','2020-02-01T00:00:00.500000001Z',NULL,'PASSED','After',1,0,'','','')
+                    """);
+        }
+        var groups = history("overlap", "--from=2020-02-01T00:00:00.5Z", "--to=2020-02-01T00:00:00.5Z")
+                .path("groups");
+        assertEquals(1, groups.size());
+        String members = groups.get(0).path("runs").toString();
+        assertTrue(members.contains("pay-run") && members.contains("other-run") && members.contains("equal-point"), members);
+        assertFalse(members.contains("after-point"), members);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode history(String... args) throws Exception {
+        List<String> command = new ArrayList<>(List.of("dashboard", "--project=" + project));
+        command.addAll(List.of(args));
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        assertEquals(0, DashboardCli.execute(command.toArray(String[]::new), new PrintStream(out), new PrintStream(err)),
+                err.toString(StandardCharsets.UTF_8));
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(out.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void queryReturnsLeanRowsAndDoesNotChangeTheStore() throws Exception {
         seed();
         try (Connection connection = DriverManager.getConnection(

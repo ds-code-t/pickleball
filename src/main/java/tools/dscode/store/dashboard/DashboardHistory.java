@@ -45,15 +45,8 @@ public final class DashboardHistory {
         );
         String element = value(tokens, "--element");
         try {
-            DashboardSnapshot snapshot = new SqliteDashboardSource(project).read(filter);
-            Map<String, List<String>> lines = element.isEmpty() ? Map.of() : lines(project);
-            List<DashboardSnapshot.RunView> matched = new ArrayList<>();
-            for (DashboardSnapshot.RunView run : snapshot.runs()) {
-                if (element.isEmpty() || matches(run, snapshot, lines, element)) matched.add(run);
-            }
-            int total = matched.size();
-            if (matched.size() > limit) matched = matched.subList(0, limit);
-            stdout.println(runsJson(total, matched));
+            SqliteDashboardSource.Page page = new SqliteDashboardSource(project).query(filter, element, limit);
+            stdout.println(runsJson(page.total(), page.runs()));
             return 0;
         } catch (Exception failure) {
             stderr.println("error: " + (failure.getMessage() == null ? failure : failure.getMessage()));
@@ -126,10 +119,10 @@ public final class DashboardHistory {
         String from = value(tokens, "--from");
         String to = value(tokens, "--to");
         try {
-            DashboardSnapshot snapshot = new SqliteDashboardSource(project).read(DashboardQuery.all());
+            List<DashboardSnapshot.RunView> runs = new SqliteDashboardSource(project).headers();
             Map<String, List<String>> failures = failures(project);
             List<DashboardSnapshot.RunView> window = new ArrayList<>();
-            for (DashboardSnapshot.RunView run : snapshot.runs()) {
+            for (DashboardSnapshot.RunView run : runs) {
                 if (inWindow(run, from, to)) window.add(run);
             }
             List<List<DashboardSnapshot.RunView>> groups = groups(window);
@@ -274,70 +267,44 @@ public final class DashboardHistory {
         String aStart = left.startedAt() == null ? "" : left.startedAt();
         String bStart = right.startedAt() == null ? "" : right.startedAt();
         if (aStart.isBlank() || bStart.isBlank()) return false;
-        boolean aPoint = left.finishedAt() == null || left.finishedAt().isBlank();
-        boolean bPoint = right.finishedAt() == null || right.finishedAt().isBlank();
-        if (aPoint && bPoint) return aStart.equals(bStart);
-        if (aPoint) return between(aStart, bStart, right.finishedAt());
-        if (bPoint) return between(bStart, aStart, left.finishedAt());
-        return aStart.compareTo(right.finishedAt()) <= 0 && bStart.compareTo(left.finishedAt()) <= 0;
+        String aEnd = end(left);
+        String bEnd = end(right);
+        return DashboardQuery.TIME_ORDER.compare(aStart, aEnd) <= 0
+                && DashboardQuery.TIME_ORDER.compare(bStart, bEnd) <= 0
+                && DashboardQuery.TIME_ORDER.compare(aStart, bEnd) <= 0
+                && DashboardQuery.TIME_ORDER.compare(bStart, aEnd) <= 0;
     }
 
-    private static boolean between(String point, String start, String end) {
-        return start.compareTo(point) <= 0 && point.compareTo(end) <= 0;
+    private static String end(DashboardSnapshot.RunView run) {
+        return run.finishedAt() == null || run.finishedAt().isBlank() ? run.startedAt() : run.finishedAt();
     }
 
     private static boolean inWindow(DashboardSnapshot.RunView run, String from, String to) {
         String start = run.startedAt() == null ? "" : run.startedAt();
         if (start.isBlank()) return false;
-        String end = run.finishedAt() == null || run.finishedAt().isBlank() ? start : run.finishedAt();
-        if (from != null && !from.isEmpty() && end.compareTo(from) < 0) return false;
-        return to == null || to.isEmpty() || start.compareTo(to) <= 0;
+        String end = end(run);
+        if (DashboardQuery.TIME_ORDER.compare(end, start) < 0) return false;
+        if (!from.isEmpty() && DashboardQuery.TIME_ORDER.compare(end, from) < 0) return false;
+        return to.isEmpty() || DashboardQuery.TIME_ORDER.compare(start, to) <= 0;
     }
 
     private static List<List<DashboardSnapshot.RunView>> groups(List<DashboardSnapshot.RunView> runs) {
-        int count = runs.size();
-        int[] parent = new int[count];
-        for (int index = 0; index < count; index++) parent[index] = index;
-        for (int left = 0; left < count; left++) {
-            for (int right = left + 1; right < count; right++) {
-                if (overlaps(runs.get(left), runs.get(right))) union(parent, left, right);
-            }
-        }
-        Map<Integer, List<DashboardSnapshot.RunView>> buckets = new LinkedHashMap<>();
-        for (int index = 0; index < count; index++) {
-            buckets.computeIfAbsent(find(parent, index), key -> new ArrayList<>()).add(runs.get(index));
-        }
         List<List<DashboardSnapshot.RunView>> groups = new ArrayList<>();
-        for (List<DashboardSnapshot.RunView> group : buckets.values()) {
-            if (group.size() < 2) continue;
-            group.sort((left, right) -> {
-                int time = String.valueOf(left.startedAt()).compareTo(String.valueOf(right.startedAt()));
-                return time == 0 ? left.id().compareTo(right.id()) : time;
-            });
-            groups.add(group);
+        List<DashboardSnapshot.RunView> group = new ArrayList<>();
+        String latestEnd = null;
+        for (DashboardSnapshot.RunView run : runs) {
+            // The inputs are sorted by start. An overlapping chain extends to its latest end.
+            if (DashboardQuery.TIME_ORDER.compare(run.startedAt(), latestEnd) > 0) {
+                if (group.size() > 1) groups.add(group);
+                group = new ArrayList<>();
+                latestEnd = end(run);
+            } else if (DashboardQuery.TIME_ORDER.compare(end(run), latestEnd) > 0) {
+                latestEnd = end(run);
+            }
+            group.add(run);
         }
-        groups.sort((left, right) -> {
-            int time = String.valueOf(left.get(0).startedAt()).compareTo(String.valueOf(right.get(0).startedAt()));
-            return time == 0 ? left.get(0).id().compareTo(right.get(0).id()) : time;
-        });
+        if (group.size() > 1) groups.add(group);
         return groups;
-    }
-
-    private static int find(int[] parent, int index) {
-        int root = index;
-        while (parent[root] != root) root = parent[root];
-        while (parent[index] != root) {
-            int next = parent[index];
-            parent[index] = root;
-            index = next;
-        }
-        return root;
-    }
-
-    private static void union(int[] parent, int left, int right) {
-        int a = find(parent, left);
-        int b = find(parent, right);
-        if (a != b) parent[b] = a;
     }
 
     private static Map<String, List<String>> failures(Path project) throws SQLException {
@@ -623,50 +590,8 @@ public final class DashboardHistory {
         return text.length() <= 160 ? text : text.substring(0, 160);
     }
 
-    private static boolean matches(
-            DashboardSnapshot.RunView run,
-            DashboardSnapshot snapshot,
-            Map<String, List<String>> lines,
-            String hint
-    ) {
-        String needle = hint.toLowerCase(Locale.ROOT);
-        StringBuilder blob = new StringBuilder();
-        append(blob, run.id());
-        append(blob, run.scenario());
-        append(blob, run.note());
-        append(blob, run.featurePath());
-        if (run.features() != null) run.features().forEach(value -> append(blob, value));
-        if (run.dataFiles() != null) run.dataFiles().forEach(value -> append(blob, value));
-        if (run.artifacts() != null) run.artifacts().forEach(value -> append(blob, value));
-        if (run.scenarios() != null) run.scenarios().forEach(value -> append(blob, value));
-        for (DashboardSnapshot.Marker marker : snapshot.markers()) {
-            if (!run.id().equals(marker.runId())) continue;
-            append(blob, marker.id());
-            append(blob, marker.label());
-        }
-        for (String line : lines.getOrDefault(run.id(), List.of())) append(blob, line);
-        return blob.toString().toLowerCase(Locale.ROOT).contains(needle);
-    }
-
     private static void append(StringBuilder blob, String value) {
         if (value != null && !value.isBlank()) blob.append(value).append('\n');
-    }
-
-    private static Map<String, List<String>> lines(Path project) throws SQLException {
-        Map<String, List<String>> found = new LinkedHashMap<>();
-        try (DashboardAccess.Open open = DashboardAccess.open(project)) {
-            if (open == null) return found;
-            String qualifier = open.runs();
-            if (table(open, "scenario_executions") && table(open, "step_executions")) {
-                readPairs(open, "SELECT se.run_id, st.step_text FROM " + qualifier
-                        + "step_executions st JOIN " + qualifier
-                        + "scenario_executions se ON se.exec_id = st.scenario_exec_id", found);
-            }
-            if (table(open, "run_logs") && column(open, "run_logs", "message")) {
-                readPairs(open, "SELECT run_id, message FROM " + qualifier + "run_logs", found);
-            }
-        }
-        return found;
     }
 
     private static void readPairs(DashboardAccess.Open open, String sql, Map<String, List<String>> found) throws SQLException {
