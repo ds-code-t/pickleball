@@ -93,10 +93,14 @@ class WorkbenchTrackingForwarderTest {
         ConsumerReadyForwarder.runner = command -> {
             seen.add(List.copyOf(command));
             return new ConsumerReadyForwarder.Result(
-                    0, "dashboard=.pickleball/dashboard/index.html\nruns=0\n", "", command);
+                    0, "Starting dashboard export\r\ndashboard=.pickleball/dashboard/index.html\r\nruns=0\r\n", "", command);
         };
         java.util.function.Consumer<Path> previousOpener = TrackingPanel.dashboardOpener;
-        TrackingPanel.dashboardOpener = opened::add;
+        var openerOnEdt = new java.util.concurrent.atomic.AtomicBoolean();
+        TrackingPanel.dashboardOpener = path -> {
+            openerOnEdt.set(SwingUtilities.isEventDispatchThread());
+            opened.add(path);
+        };
         try {
             TrackingPanel[] holder = new TrackingPanel[1];
             SwingUtilities.invokeAndWait(() -> holder[0] = new TrackingPanel(
@@ -113,6 +117,7 @@ class WorkbenchTrackingForwarderTest {
             assertEquals(
                     List.of(project.resolve(".pickleball/dashboard/index.html").toAbsolutePath().normalize()),
                     opened);
+            assertFalse(openerOnEdt.get(), "browser opening must stay off the event thread");
         } finally {
             ConsumerReadyForwarder.runner = null;
             TrackingPanel.dashboardOpener = previousOpener;

@@ -12,6 +12,8 @@ Case ids are entities whose type is `Case`. The case type is the `type` or `case
 
 Open it from the Workbench Tracking tab (HTML dashboard) or from the CLI. The Workbench button writes the page off the UI thread and opens it in the desktop browser when one is available. The Tracking timeline, query, and Explorer actions stay.
 
+The Tracking button shows progress while exporting and opening the file. If the desktop browser is unavailable or fails to open, the status keeps the generated path for manual opening.
+
 ```text
 dashboard --project=<dir> [--out=<file>] [--from=<iso>] [--to=<iso>] [--status=<status>] [--feature=<path>] [--run=<id>] [--entity=<Type#id>] [--text=<words>]
 ```

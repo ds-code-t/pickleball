@@ -57,6 +57,7 @@ final class TrackingPanel extends JPanel {
     private final JComboBox<String> speed = new JComboBox<>(new String[] {"0.5x", "1x", "2x", "4x"});
     private final JLabel honesty = new JLabel(HONESTY);
     private final JLabel status = new JLabel("Tracking");
+    private final JButton dashboardButton = button("HTML dashboard", "Write and open the static dashboard", this::dashboard);
     private final List<Beat> beats = new ArrayList<>();
     private final Timer playTimer;
     private int index;
@@ -103,7 +104,7 @@ final class TrackingPanel extends JPanel {
         north.add(new JLabel("Speed"));
         north.add(speed);
         north.add(button("Open in Explorer", "Jump to the existing Explorer for this run", this::open));
-        north.add(button("HTML dashboard", "Write the static dashboard from the same store", this::dashboard));
+        north.add(dashboardButton);
         speed.addActionListener(event -> playTimer.setDelay(delayMillis()));
         scrub.addChangeListener(event -> {
             if (!scrub.getValueIsAdjusting()) select(scrub.getValue());
@@ -193,41 +194,39 @@ final class TrackingPanel extends JPanel {
     static Consumer<Path> dashboardOpener = TrackingPanel::browse;
 
     private void dashboard() {
-        status.setText("dashboard");
+        status.setText("Creating HTML dashboard…");
+        dashboardButton.setEnabled(false);
         Path root = project.get();
-        new SwingWorker<ConsumerReadyForwarder.Result, Void>() {
+        new SwingWorker<String, Void>() {
             @Override
-            protected ConsumerReadyForwarder.Result doInBackground() {
-                return ConsumerReadyForwarder.forward(root, java.util.List.of("dashboard"));
+            protected String doInBackground() {
+                ConsumerReadyForwarder.Result result = ConsumerReadyForwarder.forward(root, List.of("dashboard"));
+                if (result.exit() != 0) {
+                    String err = result.err() == null ? "" : result.err().trim();
+                    return err.isBlank() ? "exit " + result.exit() : err;
+                }
+                String line = result.out() == null ? "" : result.out().lines().map(String::strip)
+                        .filter(text -> text.startsWith("dashboard=")).findFirst().orElse("");
+                String path = line.isEmpty() ? "" : line.substring("dashboard=".length()).strip();
+                if (path.isEmpty()) return "error: dashboard export did not report a file path";
+                try {
+                    Path page = Path.of(path);
+                    Path file = page.isAbsolute() || root == null ? page : root.resolve(page);
+                    dashboardOpener.accept(file.toAbsolutePath().normalize());
+                    return line;
+                } catch (RuntimeException failure) {
+                    return line + " (open it in a browser: " + failure.getMessage() + ")";
+                }
             }
 
             @Override
             protected void done() {
-                ConsumerReadyForwarder.Result result;
                 try {
-                    result = get();
+                    status.setText(get());
                 } catch (Exception failure) {
                     status.setText("error: " + failure.getMessage());
-                    return;
-                }
-                if (result.exit() == 0) {
-                    String line = result.out() == null ? "" : result.out().trim();
-                    int cut = line.indexOf('\n');
-                    String first = cut < 0 ? line : line.substring(0, cut);
-                    String shown = first;
-                    if (first.startsWith("dashboard=")) {
-                        Path page = Path.of(first.substring("dashboard=".length()).trim());
-                        Path file = page.isAbsolute() || root == null ? page : root.resolve(page);
-                        try {
-                            dashboardOpener.accept(file.toAbsolutePath().normalize());
-                        } catch (RuntimeException failure) {
-                            shown = first + " (open it in a browser: " + failure.getMessage() + ")";
-                        }
-                    }
-                    status.setText(shown);
-                } else {
-                    String err = result.err() == null ? "" : result.err().trim();
-                    status.setText(err.isBlank() ? "exit " + result.exit() : err);
+                } finally {
+                    dashboardButton.setEnabled(true);
                 }
             }
         }.execute();
@@ -236,7 +235,7 @@ final class TrackingPanel extends JPanel {
     private static void browse(Path file) {
         if (java.awt.GraphicsEnvironment.isHeadless() || !java.awt.Desktop.isDesktopSupported()
                 || !java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
-            return;
+            throw new IllegalStateException("desktop browser unavailable");
         }
         try {
             java.awt.Desktop.getDesktop().browse(file.toUri());
