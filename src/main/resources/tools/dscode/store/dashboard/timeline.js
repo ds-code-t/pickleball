@@ -38,6 +38,46 @@ function axisScale([start, end], adaptive) {
 function intersects(start, end, [from, to]) {
   return Number.isFinite(start) && end >= (from ?? -Infinity) && start <= (to ?? Infinity);
 }
+function zoomBounds(basis, adaptive, factor, anchor, midpoint) {
+  const span = Math.max(MIN_SPAN, Math.min(100 * 365 * 24 * HOUR, (basis[1] - basis[0]) * factor));
+  const at = axisScale(basis, adaptive).at(anchor);
+  const end = adaptive ? at + HOUR * Math.expm1((1 - midpoint) * Math.log1p(span / HOUR)) :
+    at + (1 - midpoint) * span;
+  return [Math.round(end - span), Math.round(end)];
+}
+function bindPinch(surface, fraction, update, begin = () => {}) {
+  const contacts = new Map();
+  let origin;
+  const measure = () => {
+    const [a, b] = contacts.values();
+    return {
+      midpoint:fraction({clientX:(a.clientX + b.clientX) / 2}),
+      distance:Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+    };
+  };
+  surface.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || contacts.size === 2) return;
+    surface.setPointerCapture(event.pointerId);
+    contacts.set(event.pointerId, event);
+    if (contacts.size === 2) {
+      origin = measure();
+      begin();
+    }
+  });
+  surface.addEventListener("pointermove", event => {
+    if (!contacts.has(event.pointerId)) return;
+    contacts.set(event.pointerId, event);
+    if (origin) {
+      const next = measure();
+      update(origin.midpoint, next.midpoint, origin.distance / next.distance);
+    }
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    surface.addEventListener(type, event => {
+      if (contacts.delete(event.pointerId)) origin = undefined;
+    });
+  }
+}
 
 const eventType = {run:"run", step:"step", scenario:"step", error:"error",
   exception:"error", log:"log", artifact:"log", case:"entity", entity:"entity"};
@@ -283,11 +323,8 @@ function fraction(event, rect) {
 }
 function zoom(factor, anchor, defer = false) {
   const basis = animation?.target || currentView();
-  const span = Math.max(MIN_SPAN, Math.min(100 * 365 * 24 * HOUR, (basis[1] - basis[0]) * factor));
-  const at = axisScale(basis, adaptive()).at(anchor);
-  const end = adaptive() ? at + HOUR * Math.expm1((1 - anchor) * Math.log1p(span / HOUR)) : at + (1 - anchor) * span;
   if (!animation) preview();
-  setWindow([Math.round(end - span), Math.round(end)], {defer});
+  setWindow(zoomBounds(basis, adaptive(), factor, anchor, anchor), {defer});
 }
 new ResizeObserver(([entry]) => {
   width = entry.contentRect.width;
@@ -299,6 +336,16 @@ new ResizeObserver(([entry]) => {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   queuePaint();
 }).observe(axis);
+let pinchBasis;
+bindPinch(axis, point => fraction(point, axis.getBoundingClientRect()), (anchor, midpoint, factor) => {
+  setWindow(zoomBounds(pinchBasis, adaptive(), factor, anchor, midpoint), {defer:true, smooth:false});
+}, () => {
+  pinchBasis = currentView();
+  drag = null;
+  axis.dataset.dragging = "false";
+  preview();
+  queuePaint();
+});
 axis.addEventListener("pointerdown", event => {
   if (!event.isPrimary || event.button !== 0) return;
   axis.focus({preventScroll:true});
@@ -351,6 +398,7 @@ function finishDrag(event, cancelled) {
   queuePaint();
 }
 axis.addEventListener("pointerup", event => finishDrag(event, false));
+axis.addEventListener("pointercancel", event => finishDrag(event, true));
 axis.addEventListener("lostpointercapture", event => finishDrag(event, true));
 axis.addEventListener("wheel", event => {
   event.preventDefault();

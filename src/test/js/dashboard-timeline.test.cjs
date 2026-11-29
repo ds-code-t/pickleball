@@ -65,3 +65,34 @@ test("all statuses have visible labels and distinct accessible styles", () => {
   assert.equal(styleFor("failure"), styleFor("failed"));
   assert.equal(styleFor("__proto__"), styleFor("unknown"));
 });
+
+test("two touch contacts zoom around their moving midpoint and cancel cleanly", () => {
+  const {bindPinch, zoomBounds} = runInNewContext(model + "\n({bindPinch, zoomBounds})");
+  const surface = new EventTarget();
+  const updates = [];
+  const captured = [];
+  surface.setPointerCapture = id => captured.push(id);
+  const send = (type, id, x, y = 0, pointerType = "touch") =>
+    surface.dispatchEvent(Object.assign(new Event(type), {pointerType, pointerId:id, clientX:x, clientY:y}));
+  bindPinch(surface, point => point.clientX / 100, (start, end, factor) => updates.push([start, end, factor]));
+  send("pointerdown", 1, 30);
+  send("pointermove", 1, 25);
+  assert.equal(updates.length, 0);
+  send("pointerdown", 2, 65);
+  send("pointerdown", 3, 90, 0, "mouse");
+  send("pointermove", 2, 85, Math.sqrt(2800));
+  assert.deepEqual(captured, [1, 2]);
+  assert.deepEqual(updates, [[.45, .55, .5]]);
+  send("pointercancel", 2, 85);
+  send("pointermove", 1, 10);
+  assert.equal(updates.length, 1);
+
+  for (const adaptive of [false, true]) {
+    const basis = [0, 10 * HOUR];
+    const bounds = zoomBounds(basis, adaptive, .5, .45, .55);
+    assert.equal(bounds[1] - bounds[0], 5 * HOUR);
+    assert.ok(Math.abs(axisScale(bounds, adaptive).at(.55) - axisScale(basis, adaptive).at(.45)) < 1);
+    const minimum = zoomBounds(basis, adaptive, 0, .5, .5);
+    assert.equal(minimum[1] - minimum[0], 1000);
+  }
+});
