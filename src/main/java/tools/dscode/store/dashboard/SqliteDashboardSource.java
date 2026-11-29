@@ -2,6 +2,7 @@ package tools.dscode.store.dashboard;
 
 import tools.dscode.store.sql.DashboardAccess;
 import tools.dscode.store.StoreSecrets;
+import tools.dscode.store.RunProvenance;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -48,22 +49,26 @@ public final class SqliteDashboardSource implements DashboardSource {
             if (!hasRuns(open)) return empty();
             String repo = open.entities() ? githubRepo(open.connection()) : "";
             List<DashboardSnapshot.RunView> headers = headers(open, filter, repo);
-            List<DashboardSnapshot.RunView> runs = hydrate(open,
-                    headers.subList(Math.max(0, headers.size() - MAX_RUNS), headers.size()));
-            List<String> ids = runs.stream().map(DashboardSnapshot.RunView::id).toList();
+            List<DashboardSnapshot.RunView> runs = new ArrayList<>();
             List<DashboardSnapshot.Marker> markers = new ArrayList<>();
             Map<String, Integer> entities = new LinkedHashMap<>();
             Map<String, Integer> cases = new LinkedHashMap<>();
             Map<String, Integer> errors = new LinkedHashMap<>();
             Map<String, Integer> caseTypes = new LinkedHashMap<>();
-            for (DashboardSnapshot.RunView run : runs) {
-                markers.add(new DashboardSnapshot.Marker(run.startedAt(), "run", run.id(), run.status(), run.id()));
-                for (String scenario : run.scenarios()) {
-                    markers.add(new DashboardSnapshot.Marker(run.startedAt(), "scenario", scenario, scenario, run.id()));
+            int first = includeEvidence ? Math.max(0, headers.size() - MAX_RUNS) : 0;
+            Map<String, String> types = first < headers.size() ? caseTypes(open) : Map.of();
+            for (int offset = first; offset < headers.size(); offset += MAX_RUNS) {
+                List<DashboardSnapshot.RunView> batch = hydrate(open,
+                        headers.subList(offset, Math.min(offset + MAX_RUNS, headers.size())));
+                runs.addAll(batch);
+                for (DashboardSnapshot.RunView run : batch) {
+                    markers.add(new DashboardSnapshot.Marker(run.startedAt(), "run", run.id(), run.status(), run.id()));
+                    for (String scenario : run.scenarios()) {
+                        markers.add(new DashboardSnapshot.Marker(run.startedAt(), "scenario", scenario, scenario, run.id()));
+                    }
                 }
-            }
-            if (!ids.isEmpty()) {
-                usages(open, ids, markers, entities, cases, caseTypes);
+                List<String> ids = batch.stream().map(DashboardSnapshot.RunView::id).toList();
+                usages(open, ids, markers, entities, cases, caseTypes, types);
                 errors(open, ids, markers, errors);
             }
             return new DashboardSnapshot(
@@ -74,8 +79,23 @@ public final class SqliteDashboardSource implements DashboardSource {
                     counts(cases),
                     counts(errors),
                     counts(caseTypes),
-                    includeEvidence && !ids.isEmpty() ? evidence(open, ids) : Map.of()
+                    includeEvidence && !runs.isEmpty()
+                            ? evidence(open, runs.stream().map(DashboardSnapshot.RunView::id).toList())
+                            : Map.of()
             );
+        }
+    }
+
+    public boolean hasRun(String id) throws SQLException {
+        try (DashboardAccess.Open open = DashboardAccess.open(project)) {
+            if (!hasRuns(open)) return false;
+            try (PreparedStatement statement = open.connection().prepareStatement(
+                    "SELECT 1 FROM " + open.runs() + "runs WHERE run_id = ?")) {
+                statement.setString(1, id);
+                try (ResultSet row = statement.executeQuery()) {
+                    return row.next();
+                }
+            }
         }
     }
 
@@ -348,7 +368,8 @@ public final class SqliteDashboardSource implements DashboardSource {
             List<DashboardSnapshot.Marker> markers,
             Map<String, Integer> entities,
             Map<String, Integer> cases,
-            Map<String, Integer> caseTypes
+            Map<String, Integer> caseTypes,
+            Map<String, String> types
     ) throws SQLException {
         String r = open.runs();
         String marks = marks(runIds.size());
@@ -359,7 +380,6 @@ public final class SqliteDashboardSource implements DashboardSource {
                 + "log_entity_links lk JOIN " + r + "run_logs rl ON rl.id = lk.log_id WHERE rl.run_id IN (" + marks + ")";
         List<String> args = new ArrayList<>(runIds);
         args.addAll(runIds);
-        Map<String, String> types = caseTypes(open);
         try (PreparedStatement statement = open.connection().prepareStatement(sql)) {
             bind(statement, args);
             try (ResultSet rows = statement.executeQuery()) {
@@ -463,13 +483,8 @@ public final class SqliteDashboardSource implements DashboardSource {
     }
 
     private static void addFeature(List<String> found, String raw) {
-        if (raw == null) return;
-        String path = raw.trim().replace('\\', '/');
-        int bar = path.indexOf('|');
-        if (bar >= 0) path = path.substring(0, bar).trim();
-        if (path.isEmpty() || found.contains(path)) return;
-        if (!path.contains("/") && !path.endsWith(".feature")) return;
-        found.add(path);
+        String path = RunProvenance.featureOf(raw);
+        if (!path.isEmpty() && !found.contains(path)) found.add(path);
     }
 
     private static String commitUrl(String repo, String commit) {

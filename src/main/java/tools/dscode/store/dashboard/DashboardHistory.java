@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Lean, read-only answers over the same store the HTML page reads.
@@ -81,9 +83,11 @@ public final class DashboardHistory {
         try {
             DashboardSnapshot snapshot = new SqliteDashboardSource(project).readHistory();
             Evidence evidence = evidence(project);
+            Map<String, List<DashboardSnapshot.Marker>> markers = snapshot.markers().stream()
+                    .collect(Collectors.groupingBy(DashboardSnapshot.Marker::runId));
             List<DashboardSnapshot.RunView> matched = new ArrayList<>();
-            for (DashboardSnapshot.RunView run : snapshot.runs()) {
-                if (matchesAll(run, snapshot, evidence, hints)) matched.add(run);
+            for (DashboardSnapshot.RunView run : snapshot.runs().reversed()) {
+                if (matchesAll(run, markers.getOrDefault(run.id(), List.of()), evidence, hints)) matched.add(run);
             }
             int total = matched.size();
             if (matched.size() > limit) matched = new ArrayList<>(matched.subList(0, limit));
@@ -95,7 +99,8 @@ public final class DashboardHistory {
             if (flag(tokens, "--window")) {
                 Path file = windowFile(tokens, project);
                 Files.createDirectories(file.getParent());
-                Files.writeString(file, windowHtml(summary, matched, evidence, concurrent), StandardCharsets.UTF_8);
+                Files.writeString(file, windowHtml(summary, matched, evidence, concurrent,
+                        DashboardCli.linkBase(project, file)), StandardCharsets.UTF_8);
                 window = StorePaths.display(project, file);
             }
             stdout.println(xrefJson(total, matched, evidence, concurrent, id, selector, role, name, summary, overlay, chat, window));
@@ -190,8 +195,8 @@ public final class DashboardHistory {
             appendRun(out, runs.get(i));
         }
         out.append("],\"scenarios\":").append(array(scenarios(runs)))
-                .append(",\"logs\":").append(array(gather(runs, evidence.logs(), 8)))
-                .append(",\"screenshots\":").append(array(gather(runs, evidence.shots(), 20)))
+                .append(",\"logs\":").append(array(gather(runs, evidence.logs(), 8, DashboardHistory::excerpt)))
+                .append(",\"screenshots\":").append(array(gather(runs, evidence.shots(), 20, UnaryOperator.identity())))
                 .append(",\"concurrent\":[");
         for (int i = 0; i < concurrent.size(); i++) {
             if (i > 0) out.append(',');
@@ -213,18 +218,18 @@ public final class DashboardHistory {
 
     private static boolean matchesAll(
             DashboardSnapshot.RunView run,
-            DashboardSnapshot snapshot,
+            List<DashboardSnapshot.Marker> markers,
             Evidence evidence,
             List<String> hints
     ) {
-        String blob = blob(run, snapshot, evidence).toLowerCase(Locale.ROOT);
+        String blob = blob(run, markers, evidence).toLowerCase(Locale.ROOT);
         for (String hint : hints) {
             if (!blob.contains(hint.toLowerCase(Locale.ROOT))) return false;
         }
         return true;
     }
 
-    private static String blob(DashboardSnapshot.RunView run, DashboardSnapshot snapshot, Evidence evidence) {
+    private static String blob(DashboardSnapshot.RunView run, List<DashboardSnapshot.Marker> markers, Evidence evidence) {
         StringBuilder blob = new StringBuilder();
         append(blob, run.id());
         append(blob, run.scenario());
@@ -234,8 +239,7 @@ public final class DashboardHistory {
         if (run.dataFiles() != null) run.dataFiles().forEach(value -> append(blob, value));
         if (run.artifacts() != null) run.artifacts().forEach(value -> append(blob, value));
         if (run.scenarios() != null) run.scenarios().forEach(value -> append(blob, value));
-        for (DashboardSnapshot.Marker marker : snapshot.markers()) {
-            if (!run.id().equals(marker.runId())) continue;
+        for (DashboardSnapshot.Marker marker : markers) {
             append(blob, marker.id());
             append(blob, marker.label());
         }
@@ -249,7 +253,7 @@ public final class DashboardHistory {
             List<DashboardSnapshot.RunView> all,
             List<DashboardSnapshot.RunView> matched
     ) {
-        List<String> ids = matched.stream().map(DashboardSnapshot.RunView::id).toList();
+        Set<String> ids = matched.stream().map(DashboardSnapshot.RunView::id).collect(Collectors.toSet());
         List<DashboardSnapshot.RunView> found = new ArrayList<>();
         for (DashboardSnapshot.RunView other : all) {
             if (ids.contains(other.id())) continue;
@@ -406,7 +410,7 @@ public final class DashboardHistory {
         text.append("History for ").append(hint).append(": ")
                 .append(label).append(" (").append(first.id()).append(") ").append(first.status()).append('.');
         if (!first.scenarios().isEmpty()) text.append(" Scenario ").append(first.scenarios().get(0)).append('.');
-        List<String> shots = gather(List.of(first), evidence.shots(), 1);
+        List<String> shots = gather(List.of(first), evidence.shots(), 1, UnaryOperator.identity());
         if (!shots.isEmpty()) text.append(" Screenshot ").append(shots.get(0)).append('.');
         if (!concurrent.isEmpty()) text.append(' ').append(count(concurrent.size(), "other run")).append(" overlap that time.");
         return text.toString();
@@ -419,7 +423,7 @@ public final class DashboardHistory {
         StringBuilder text = new StringBuilder();
         text.append("History for ").append(hint).append(": ").append(first.id()).append(' ').append(first.status());
         if (!first.scenarios().isEmpty()) text.append(", ").append(first.scenarios().get(0));
-        List<String> shots = gather(List.of(first), evidence.shots(), 1);
+        List<String> shots = gather(List.of(first), evidence.shots(), 1, UnaryOperator.identity());
         if (!shots.isEmpty()) text.append(", ").append(shots.get(0));
         text.append('.');
         return text.toString();
@@ -489,13 +493,14 @@ public final class DashboardHistory {
     private static List<String> gather(
             List<DashboardSnapshot.RunView> runs,
             Map<String, List<String>> values,
-            int cap
+            int cap,
+            UnaryOperator<String> display
     ) {
         List<String> found = new ArrayList<>();
         if (cap == 0) return found;
         for (DashboardSnapshot.RunView run : runs) {
             for (String value : values.getOrDefault(run.id(), List.of())) {
-                String text = excerpt(value);
+                String text = display.apply(value);
                 if (text.isEmpty() || found.contains(text)) continue;
                 found.add(text);
                 if (found.size() == cap) return found;
@@ -532,7 +537,8 @@ public final class DashboardHistory {
             String summary,
             List<DashboardSnapshot.RunView> runs,
             Evidence evidence,
-            List<DashboardSnapshot.RunView> concurrent
+            List<DashboardSnapshot.RunView> concurrent,
+            String linkBase
     ) {
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>History</title>\n<style>\n");
@@ -541,8 +547,8 @@ public final class DashboardHistory {
         html.append("</style>\n</head>\n<body>\n<h1>History</h1>\n<p>").append(html(summary)).append("</p>\n");
         section(html, "Runs", runLines(runs));
         section(html, "Scenarios", scenarios(runs));
-        section(html, "Logs", gather(runs, evidence.logs(), 8));
-        section(html, "Screenshots", gather(runs, evidence.shots(), 20));
+        section(html, "Logs", gather(runs, evidence.logs(), 8, DashboardHistory::excerpt));
+        section(html, "Screenshots", gather(runs, evidence.shots(), 20, UnaryOperator.identity()), linkBase);
         section(html, "Other runs", concurrent.stream().map(DashboardSnapshot.RunView::id).toList());
         html.append("</body>\n</html>\n");
         return html.toString();
@@ -558,9 +564,20 @@ public final class DashboardHistory {
     }
 
     private static void section(StringBuilder html, String title, List<String> rows) {
+        section(html, title, rows, null);
+    }
+
+    private static void section(StringBuilder html, String title, List<String> rows, String linkBase) {
         html.append("<section><h2>").append(html(title)).append("</h2><ul>");
         if (rows.isEmpty()) html.append("<li>None</li>");
-        for (String row : rows) html.append("<li>").append(html(row)).append("</li>");
+        for (String row : rows) {
+            String display = DashboardHtml.shown(row);
+            String href = linkBase != null && row.equals(display) ? DashboardHtml.localHref(linkBase, row) : null;
+            html.append("<li>");
+            if (href == null) html.append(html(display));
+            else html.append("<a href=\"").append(html(href)).append("\">").append(html(display)).append("</a>");
+            html.append("</li>");
+        }
         html.append("</ul></section>\n");
     }
 

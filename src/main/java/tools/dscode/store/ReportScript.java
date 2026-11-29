@@ -70,10 +70,11 @@ public final class ReportScript {
             return fail(err, "error: store report export needs --run and --html",
                     "fix: store report export --run=<id> --html=<file>");
         }
-        if (!runExists(project, runId)) {
+        SqliteDashboardSource source = new SqliteDashboardSource(project);
+        if (!source.hasRun(runId)) {
             return fail(err, "error: run not found: " + runId, "fix: store history list");
         }
-        DashboardSnapshot snapshot = new SqliteDashboardSource(project).read(DashboardQuery.all());
+        DashboardSnapshot snapshot = source.read(DashboardQuery.all());
         Path file = Path.of(html);
         if (!file.isAbsolute()) file = project.resolve(html);
         if (file.getParent() != null) Files.createDirectories(file.getParent());

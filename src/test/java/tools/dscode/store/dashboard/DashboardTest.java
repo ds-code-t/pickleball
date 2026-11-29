@@ -268,6 +268,49 @@ class DashboardTest {
     }
 
     @Test
+    void xrefSearchesBeyondTheHtmlCapAndPreservesScreenshotPaths() throws Exception {
+        seed();
+        String screenshot = "reports/space  here/" + "x".repeat(150) + ".png";
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE step_executions SET step_text = 'click #historic'");
+            statement.execute("UPDATE artifacts SET path = '" + screenshot + "'");
+            statement.execute("""
+                    WITH RECURSIVE sample(n) AS (
+                        SELECT 1 UNION ALL SELECT n + 1 FROM sample WHERE n < 2001
+                    )
+                    INSERT INTO runs(run_id, started_at, status, scenario, note)
+                    SELECT printf('batch-%04d', n), '2021-01-01T00:00:00Z', 'PASSED', 'Batch', '' FROM sample
+                    """);
+        }
+        var xref = history("xref", "--id=#historic", "--window");
+        assertEquals(1, xref.path("total").asInt());
+        assertEquals("pay-run", xref.path("runs").get(0).path("ref").asText());
+        assertEquals(screenshot, xref.path("screenshots").get(0).asText());
+        String window = Files.readString(project.resolve(xref.path("window").asText()));
+        assertTrue(window.contains("href=\"../../reports/space%20%20here/" + "x".repeat(150) + ".png\""));
+    }
+
+    @Test
+    void reportExportReadsLegacyStoreAndLinksRootLevelTestScripts() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE scenario_executions SET scenario_key = 'checkout.spec.ts|12'");
+        }
+        byte[] runs = Files.readAllBytes(StorePaths.runState(project));
+        byte[] main = Files.readAllBytes(StorePaths.mainDatabase(project));
+        var err = new ByteArrayOutputStream();
+        assertEquals(0, tools.dscode.store.ReportScript.export(project,
+                List.of("--run=pay-run", "--html=reports/archive/index.html"), System.out, new PrintStream(err)),
+                err.toString(StandardCharsets.UTF_8));
+        String html = Files.readString(project.resolve("reports/archive/index.html"));
+        assertTrue(html.contains("\"checkout.spec.ts\":\"../../checkout.spec.ts\""));
+        assertArrayEquals(runs, Files.readAllBytes(StorePaths.runState(project)));
+        assertArrayEquals(main, Files.readAllBytes(StorePaths.mainDatabase(project)));
+    }
+
+    @Test
     void overlapComparesInstantsAtInclusiveBoundaries() throws Exception {
         seed();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));

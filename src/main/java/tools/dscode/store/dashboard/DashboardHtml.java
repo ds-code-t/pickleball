@@ -608,7 +608,7 @@ public final class DashboardHtml {
         out.append('}');
     }
 
-    private static String localHref(String base, String raw) {
+    static String localHref(String base, String raw) {
         String path = raw.replace('\\', '/');
         try {
             if (path.matches("(?i)^[a-z]:/.*")) return new URI("file", "", "/" + path, null).toASCIIString();
@@ -666,7 +666,7 @@ public final class DashboardHtml {
     }
 
     /** A secret assignment never reaches the page. The whole string becomes {@code ~MASK;}. */
-    private static String shown(String value) {
+    static String shown(String value) {
         if (value == null || value.isBlank()) return value;
         try {
             tools.dscode.store.StoreSecrets.rejectAssignment(null, value);

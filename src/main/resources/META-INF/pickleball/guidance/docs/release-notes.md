@@ -286,6 +286,8 @@ Dashboard queries return newest matches first and count all matches before apply
 
 `dashboard xref` links one element (an id, a selector, or a role and name) to related runs, scenario paths, log excerpts, and screenshot paths, plus other runs active at the same time. The reply includes summary, overlay, and chat text. `--window` writes one HTML file and does not open a browser. MCP `workbench_dashboard_xref` forwards that command.
 
+Xref searches all retained runs, preserves complete screenshot filenames, and links them from its HTML window. Dashboard and report HTML include root-level Playwright scripts, and report export reads legacy history without upgrading the Store.
+
 `dashboard overlap` groups runs that were active together and lists a failure line when at least two runs in the group share it. A blank finish is a point at the start. MCP `workbench_dashboard_overlap` forwards that command. The store is not written.
 
 

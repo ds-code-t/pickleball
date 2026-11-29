@@ -81,7 +81,8 @@ public final class RunProvenance {
         int bar = path.indexOf('|');
         if (bar >= 0) path = path.substring(0, bar).trim();
         if (path.isBlank() || "memory".equals(path) || "scenario".equals(path)) return "";
-        if (!path.contains("/") && !path.endsWith(".feature")) return "";
+        if (!path.contains("/") && !path.endsWith(".feature")
+                && !path.endsWith(".spec.ts") && !path.endsWith(".spec.js")) return "";
         return path;
     }
 
