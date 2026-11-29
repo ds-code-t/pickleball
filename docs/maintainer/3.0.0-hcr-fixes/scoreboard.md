@@ -86,3 +86,22 @@ Windows targeted tests for the Codex round (PowerShell, from the repo root):
 ```
 
 Manual headed checks named by the items: HCR-16 and HCR-18 (b), HCR-17 and HCR-24 (c), HCR-44 and HCR-65 (d), HCR-25 (e), HCR-05 (f). Items (g) and (h) had no headed check run; check the Guide badge with Chat selected in helper views (g).
+
+## Codex dashboard polish (2026-11-28, branch `3.0.0-codex-dashboard`)
+
+Implemented by the Codex CLI on Dan's Windows PC (four items: dash, dash-timeline, dash-launch, dash-launch-id). Audited and merged into `3.0.0-spine`, then fast-forwarded `3.0.0`, after log and diff review. Design notes: [dashboard polish](../3.0.0-dashboard-polish.md), [timeline](dashboard-timeline.md), [launch grouping](dashboard-launch.md). Contract: `docs/dashboard.md`.
+
+| Item | Status | Commits | What landed |
+|---|---|---|---|
+| dash | Fixed | `9b478f0d6` `9c65f0b0c` `5539f41c2` `cfe8d0204` `0986e8c15` `e714e1439` | HTML/query/link polish: local export links, query match counts and interval compare, evidence links to steps and entities, non-blocking Tracking export, historical xref/report links, timeline ordering and evidence filters |
+| dash-timeline | Fixed (launch leftovers completed later) | `b81f5b85d` `a2d196ecc` | Live rewindable timeline with a list/timeline toggle, shared filters, drag and keyboard pan, wheel zoom, brush time range, duration tails, configurable height |
+| dash-launch | Fixed (grouping completed in dash-launch-id) | `c474135f1` `60f1a7f0c` | Two-finger pinch zoom (synthetic tests; physical touch still open) and recorded log status colors using the shared palette |
+| dash-launch-id | Fixed | `69070b7e1` `817a7f0d7` | One `pkb_launch_id` (optional `pkb_launch_name`) per top-level invocation, inherited by workers and forks, stored on every `scenario_executions` row; list and timeline launch filter, lanes, aggregates, and status colors. Legacy rows appear as Ungrouped |
+
+Windows targeted tests reported by Codex for launch grouping: `DashboardTest` 26, `StoreLinkedTrackingSmokeTest` 4, `StoreRunTest` 1, `StoreExecutionRecordingTest` 7, `StoreRunWorkerArgsTest` 1, `PickleballEngineTest` 3, `StoreSchemaTest` 5, `StoreSchemaUpgradeTest` 2, `ConsumerMavenTestRunnerTest` 11, `PickleballWorkbenchLauncherTest` 12, `WorkbenchAgentCommandsTest` 39, `WorkbenchWorkerManagerTest` 12, plus 9 `dashboard-timeline.test.cjs` tests, two Maven outline passes, and a headless Chrome check of the exported page.
+
+```
+.\gradlew.bat "-Ppkb.test.forks=1" :test --tests DashboardTest --tests StoreLinkedTrackingSmokeTest --tests StoreRunTest --tests StoreExecutionRecordingTest --tests StoreRunWorkerArgsTest --tests PickleballEngineTest --tests StoreSchemaTest --tests StoreSchemaUpgradeTest --tests ConsumerMavenTestRunnerTest --tests PickleballWorkbenchLauncherTest --tests WorkbenchAgentCommandsTest --tests WorkbenchWorkerManagerTest --tests ReportScriptTest
+```
+
+Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pinch on a physical touch device in Windows Chrome; headed Tracking-button desktop launch. Other open findings (query profiling, unkeyed log attribution, exception-cluster drill-down, historical source views) stay in the polish notes.
