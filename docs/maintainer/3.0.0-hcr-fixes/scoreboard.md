@@ -110,6 +110,6 @@ Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pi
 
 | Bug | Status | Commit | Tests | Headed check |
 |---|---|---|---|---|
-| 1 (hcr-a1), HCR-22 | Fixed | Recorded after commit | `HcrLiveFixesTest`, `ContextLiveTest`, `OverlayRuntimeLiveTest` | Dan to rerun HCR-22 in headed Chrome. Verify that the panel, toolbar, pin and current guide step return after both reload flags. |
+| 1 (hcr-a1), HCR-22 | Fixed | `fb9e8c556` | Windows Chrome 157 `:testLive`: `HcrLiveFixesTest` 13 passed, `ContextLiveTest` 17 passed, `OverlayRuntimeLiveTest` 37 passed | Dan to rerun HCR-22 in headed Chrome. Verify that the panel, toolbar, pin and current guide step return after both reload flags. |
 
 Design and regression details are in [hcr-1129-reload-layer.md](hcr-1129-reload-layer.md).
