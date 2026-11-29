@@ -81,7 +81,10 @@ public final class PKB_props {
             PKB_RUN_GROUP,
             PKB_RUN_SEQUENCE,
             PKB_RUN_WHO,
-            PKB_RUN_WHY
+            PKB_RUN_WHY,
+            "pkb_launch_id",
+            "pkb_launch_name",
+            "pkb_build_launch_id"
     );
 
     private PKB_props() {

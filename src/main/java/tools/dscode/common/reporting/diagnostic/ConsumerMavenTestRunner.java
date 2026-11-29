@@ -291,6 +291,8 @@ public final class ConsumerMavenTestRunner {
             ProcessBuilder builder = new ProcessBuilder(windowsCommand(command))
                     .directory(directory.toFile())
                     .redirectInput(ProcessBuilder.Redirect.INHERIT);
+            if (command.contains("test")) tools.dscode.store.StoreLaunch.propagate(builder, command);
+            else tools.dscode.store.StoreLaunch.forward(builder);
             Process process = builder.start();
             Thread output = pump(process.getInputStream(), out, "pickleball-maven-stdout");
             Thread errors = pump(process.getErrorStream(), err, "pickleball-maven-stderr");

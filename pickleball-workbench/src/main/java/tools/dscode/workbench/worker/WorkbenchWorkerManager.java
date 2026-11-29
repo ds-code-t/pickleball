@@ -102,6 +102,12 @@ public final class WorkbenchWorkerManager implements AutoCloseable {
                 .directory(projectRoot.toFile())
                 .redirectOutput(stdout.toFile())
                 .redirectError(ProcessBuilder.Redirect.appendTo(stderr.toFile()));
+        String launchId = System.getProperty("pkb_launch_id");
+        if (launchId == null || launchId.isBlank()) launchId = System.getenv("PKB_LAUNCH_ID");
+        if (launchId == null || launchId.isBlank()) launchId = java.util.UUID.randomUUID().toString();
+        builder.environment().put("PKB_LAUNCH_ID", launchId);
+        String launchName = System.getProperty("pkb_launch_name");
+        if (launchName != null && !launchName.isBlank()) builder.environment().put("PKB_LAUNCH_NAME", launchName);
         builder.environment().put(ControlProtocol.SESSION_DIRECTORY_ENV, sessionDirectory.toString());
         builder.environment().put(ControlProtocol.SESSION_ID_ENV, sessionId);
         builder.environment().put(ControlProtocol.SESSION_TOKEN_ENV, token);

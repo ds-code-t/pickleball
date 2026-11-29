@@ -5,6 +5,7 @@ import io.cucumber.plugin.event.EventPublisher;
 import io.cucumber.plugin.event.PickleStepTestStep;
 import io.cucumber.plugin.event.TestCase;
 import io.cucumber.plugin.event.TestCaseFinished;
+import io.cucumber.plugin.event.TestCaseStarted;
 import io.cucumber.plugin.event.TestStepFinished;
 import io.cucumber.plugin.event.TestStepStarted;
 import tools.dscode.store.StoreConfig;
@@ -47,6 +48,10 @@ public final class StoreRunTracePlugin implements ConcurrentEventListener {
 
     @Override
     public void setEventPublisher(EventPublisher publisher) {
+        publisher.registerHandlerFor(TestCaseStarted.class, event -> {
+            TestCase testCase = event.getTestCase();
+            StoreExecution.startScenario(null, testCase.getName(), uri(testCase), line(testCase), null);
+        });
         publisher.registerHandlerFor(TestCaseFinished.class, event -> {
             append("scenario " + event.getResult().getStatus() + " " + event.getTestCase().getName());
             StoreExecution.finishScenario(String.valueOf(event.getResult().getStatus()));

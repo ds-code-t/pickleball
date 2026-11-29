@@ -1441,6 +1441,7 @@ public final class WorkbenchAgentCommands {
             PrintStream captureErr,
             MavenRunner maven
     ) {
+        command = tools.dscode.store.StoreLaunch.runProperties(command);
         WorkbenchSpeed.DirectAttempt direct = WorkbenchSpeed.tryDirect(
                 parsed.project(), command, captureOut, captureErr, parsed.runTimeoutSeconds()
         );

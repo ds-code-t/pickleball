@@ -103,10 +103,86 @@ function firstVisible(ordered, from) {
   }
   return low;
 }
+function launchGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const group = groups.get(row.launchId) || {
+      id:row.launchId, name:row.launchName || row.launchId, count:0,
+      passed:0, failed:0, skipped:0, running:0, start:Infinity, end:-Infinity, runs:new Set()
+    };
+    group.runs.add(row.runId);
+    if (!row.placeholder) {
+      group.count++;
+      const outcome = styleFor(row.status).label.toLowerCase();
+      if (outcome === "passed" || outcome === "skipped" || outcome === "running") group[outcome]++;
+      if (["failed", "undefined", "pending"].includes(outcome)) group.failed++;
+    }
+    if (Number.isFinite(row.start)) {
+      group.start = Math.min(group.start, row.start);
+      group.end = Math.max(group.end, row.end);
+    }
+    groups.set(group.id, group);
+  }
+  for (const group of groups.values()) {
+    group.status = group.failed ? "failed" : group.running ? "running" : group.passed ? "passed"
+      : group.skipped ? "skipped" : "";
+    group.duration = Number.isFinite(group.start) ? group.end - group.start : null;
+  }
+  return [...groups.values()].sort((a, b) => b.start - a.start || a.id.localeCompare(b.id));
+}
+
 const runsById = new Map();
+const executionsByRun = new Map();
+const executionsById = new Map();
+for (const row of data.executions) {
+  [row.start, row.end] = runInterval(row);
+  if (!executionsByRun.has(row.runId)) executionsByRun.set(row.runId, []);
+  executionsByRun.get(row.runId).push(row);
+  executionsById.set(row.id, row);
+}
+function executionRows(run) {
+  return executionsByRun.get(run.id) || [{
+    launchId:"ungrouped", launchName:"Ungrouped", runId:run.id, start:run.start, end:run.end, placeholder:true
+  }];
+}
+function eventMatchesLaunch(event) {
+  const launch = $("launch").value;
+  if (!launch) return true;
+  if (event.launchId) return event.launchId === launch;
+  const run = runsById.get(event.runId);
+  return executionRows(run).some(row => row.launchId === launch
+    && intersects(event.start, event.end, [row.start, row.end]));
+}
+function visibleLaunchEvent(event) {
+  if (event.kind === "run" && executionsByRun.has(event.runId)) {
+    if (!$("launch").value) return !event.launchId;
+    if (!event.launchId) return false;
+  }
+  return eventMatchesLaunch(event);
+}
+function launchRow(group, plot = false) {
+  const style = styleFor(group.status);
+  const totals = group.count + " scenarios ? " + group.passed + " passed ? " + group.failed
+    + " failed ? " + group.skipped + " skipped" + (group.duration == null ? "" : " ? " + duration(group.duration));
+  const button = pick(style.icon + " " + group.name, totals, false, () => filterBy("launch", group.id));
+  button.firstChild.style.color = style.ink;
+  button.dataset.launchId = group.id;
+  button.classList.add("launch-lane");
+  button.title = group.name + " ? " + totals;
+  if (plot) {
+    const bar = document.createElement("span");
+    bar.className = "launch-bar";
+    bar.style.backgroundColor = style.ink;
+    bar.dataset.start = group.start;
+    bar.dataset.end = group.end;
+    button.appendChild(bar);
+  }
+  return button;
+}
+
 const events = [];
-function addEvent(run, kind, id, label, at, status, stepId, start = Date.parse(at), end = start) {
-  const event = {kind, type:eventType[kind], id, label, at, status, stepId, runId:run.id, start, end};
+function addEvent(run, kind, id, label, at, status, stepId, start = Date.parse(at), end = start, launchId) {
+  const event = {kind, type:eventType[kind], id, label, at, status, stepId, runId:run.id, start, end, launchId};
   run.events.push(event);
   events.push(event);
 }
@@ -115,11 +191,15 @@ for (const run of data.runs) {
   run.events = [];
   runsById.set(run.id, run);
   addEvent(run, "run", run.id, run.scenario, run.startedAt, run.status, "", run.start, run.end);
-  for (const step of run.steps) addEvent(run, "step", step.text, step.scenario, step.at, step.status, step.id);
+  for (const row of executionsByRun.get(run.id) || []) {
+    addEvent(run, "run", run.id, run.scenario, row.startedAt, row.status || run.status, "", row.start, row.end, row.launchId);
+  }
+  for (const step of run.steps) addEvent(run, "step", step.text, step.scenario, step.at, step.status, step.id, undefined, undefined, executionsById.get(step.scenarioId)?.launchId);
   for (const log of run.logs) addEvent(run, "log", log.message, "", log.at, log.status, "");
   const steps = new Map(run.steps.map(step => [step.id, step]));
   for (const artifact of run.artifactEvents) {
-    addEvent(run, "artifact", artifact.path, "", artifact.at, steps.get(artifact.stepId)?.status, artifact.stepId);
+    addEvent(run, "artifact", artifact.path, "", artifact.at, steps.get(artifact.stepId)?.status, artifact.stepId,
+      undefined, undefined, executionsById.get(steps.get(artifact.stepId)?.scenarioId)?.launchId);
   }
   if (Object.keys(run.exception).length) {
     addEvent(run, "exception", run.exception.signature || "Recorded exception", "",
@@ -132,13 +212,20 @@ for (const mark of data.markers) {
   addEvent(run, mark.kind, mark.id, mark.label, mark.at, mark.kind === "error" ? "failed" : "", mark.stepId);
 }
 events.sort((a, b) => (a.start || 0) - (b.start || 0));
+for (const group of launchGroups(data.runs.flatMap(executionRows))) {
+  const option = document.createElement("option");
+  option.value = group.id;
+  option.textContent = group.id === "ungrouped" ? group.name : group.name + " (" + group.id.slice(0, 12) + ")";
+  $("launch").appendChild(option);
+}
+$("launch").onchange = () => render();
 const starts = data.runs.map(run => run.start).filter(Number.isFinite).sort((a, b) => a - b);
 const rewindTimes = times.map(value => {
   const at = Date.parse(value);
   return Number.isNaN(at) ? -Infinity : at;
 });
 const oldest = starts[0];
-const newest = data.runs.reduce((latest, run) => Number.isFinite(run.end) ? Math.max(latest, run.end) : latest, -Infinity);
+const newest = [...data.runs, ...data.executions].reduce((latest, run) => Number.isFinite(run.end) ? Math.max(latest, run.end) : latest, -Infinity);
 const enabledTypes = new Set(Object.values(eventType));
 const adaptive = () => $("time-scale").value === "adaptive";
 const axis = $("time-axis");
@@ -210,7 +297,14 @@ function moveViewport(target, smooth) {
   if (!animation) range.viewport = target;
   queuePaint();
 }
-function updateGraph(runs, markers) {
+function updateGraph(runs, markers, groups) {
+  const lanes = $("launch-lanes");
+  lanes.hidden = !enabledTypes.has("run") || !groups.length;
+  if (!lanes.hidden) {
+    virtualize(lanes, groups, group => launchRow(group, true));
+    const scroll = lanes.onscroll;
+    lanes.onscroll = () => { scroll(); queuePaint(); };
+  }
   graphRuns = runs;
   graphEvents = indexEvents(markers);
   if (!markers.includes(active)) {
@@ -234,6 +328,16 @@ function paintGraph(now) {
   }
   const viewport = currentView();
   const scale = axisScale(viewport, adaptive());
+  for (const bar of $("launch-lanes").querySelectorAll(".launch-bar")) {
+    const start = Number(bar.dataset.start), end = Number(bar.dataset.end);
+    bar.hidden = !Number.isFinite(start) || !intersects(start, end, viewport);
+    if (!bar.hidden) {
+      const from = Math.max(0, scale.x(start));
+      const to = Math.min(1, scale.x(end));
+      bar.style.left = (100 * from) + "%";
+      bar.style.width = (100 * (to - from)) + "%";
+    }
+  }
   const pad = Math.min(18, width / 4);
   const inner = width - 2 * pad;
   const x = at => pad + scale.x(at) * inner;
@@ -309,7 +413,7 @@ function preview() {
   range.bounds = [null, null];
   const ids = new Set(runsNow().map(run => run.id));
   range.bounds = saved;
-  previewEvents = indexEvents(events.filter(event => enabledTypes.has(event.type) && ids.has(event.runId)));
+  previewEvents = indexEvents(events.filter(event => enabledTypes.has(event.type) && ids.has(event.runId) && visibleLaunchEvent(event)));
 }
 function activate(event) {
   if (pendingRange || !graphRuns.includes(runsById.get(event.runId))) return;
@@ -492,7 +596,7 @@ for (const id of textInputs) $(id).oninput = () => {
   }, 80);
 };
 $("clear").onclick = () => {
-  for (const id of textInputs) $(id).value = "";
+  for (const id of [...textInputs, "launch"]) $(id).value = "";
   for (const input of $("event-types").querySelectorAll("input")) {
     input.checked = true;
     enabledTypes.add(input.value);

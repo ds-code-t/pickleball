@@ -76,7 +76,7 @@ public final class DynamicSuiteEngine implements TestEngine {
             MergedConfigurationParameters mergedParameters =
                     new MergedConfigurationParameters(
                             discoveryRequest.getConfigurationParameters(),
-                            overlayTopLevelFeatures(suite.values())
+                            trackingPlugins(overlayTopLevelFeatures(suite.values()))
                     );
             String discoverKey = discoverKey(uniqueId, discoveryRequest, mergedParameters);
             TestDescriptor cached = takeCachedDiscover(discoverKey);
@@ -142,14 +142,19 @@ public final class DynamicSuiteEngine implements TestEngine {
                     mergedParameters
             );
 
-            if (tools.dscode.engine.EngineConfig.nativeSelected()) {
-                tools.dscode.engine.adapter.cucumber.NativeSuiteExecution.execute(wrappedRequest);
-                logTrace("[DynamicSuiteEngine] Native execution completed");
-                return;
+            try (var launch = tools.dscode.store.StoreLaunch.suite(
+                    mergedParameters.get(FILTER_TAGS_PROPERTY_NAME).orElse(null),
+                    mergedParameters.get(FILTER_NAME_PROPERTY_NAME).orElse(null),
+                    mergedParameters.get(PKB_props.PKB_TAGS).orElse(null),
+                    mergedParameters.get(PKB_props.PKB_NAME).orElse(null))) {
+                if (tools.dscode.engine.EngineConfig.nativeSelected()) {
+                    tools.dscode.engine.adapter.cucumber.NativeSuiteExecution.execute(wrappedRequest);
+                    logTrace("[DynamicSuiteEngine] Native execution completed");
+                } else {
+                    delegate.execute(wrappedRequest);
+                    logTrace("[DynamicSuiteEngine] Delegate execution completed");
+                }
             }
-
-                delegate.execute(wrappedRequest);
-                logTrace("[DynamicSuiteEngine] Delegate execution completed");
 
         } catch (RuntimeException e) {
            logError("[DynamicSuiteEngine] execute() failed: " + e.getMessage());
@@ -299,6 +304,9 @@ public final class DynamicSuiteEngine implements TestEngine {
     private static Map<String, String> materialize(ConfigurationParameters parameters) {
         Map<String, String> out = new TreeMap<>();
         for (String key : parameters.keySet()) {
+            if (key.equals("pkb_launch_id") || key.equals("pkb_launch_name") || key.equals("pkb_build_launch_id")) {
+                continue;
+            }
             parameters.get(key).ifPresent(value -> out.put(key, value));
         }
         return out;

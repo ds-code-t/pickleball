@@ -31,6 +31,32 @@ class DashboardTest {
     Path project;
 
     @Test
+    void exportsLaunchMetadataAndGroupsLegacyExecutionsWithoutWritingHistory() throws Exception {
+        seed();
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             var statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE scenario_executions ADD COLUMN launch_id TEXT");
+            statement.execute("ALTER TABLE scenario_executions ADD COLUMN launch_name TEXT");
+            statement.execute("UPDATE scenario_executions SET launch_id = 'batch', launch_name = 'token=hiddenvalue'");
+            statement.execute("""
+                    INSERT INTO scenario_executions (exec_id, run_id, scenario_key, started_at)
+                    VALUES ('legacy', 'other-run', 'old.feature|3', '2020-01-01T00:00:00Z')
+                    """);
+        }
+        byte[] before = Files.readAllBytes(StorePaths.runState(project));
+        DashboardSnapshot snapshot = new SqliteDashboardSource(project).read(DashboardQuery.all());
+        assertEquals(List.of("ungrouped", "batch"),
+                snapshot.executions().stream().map(DashboardSnapshot.ExecutionView::launchId).toList());
+        String page = DashboardHtml.render(snapshot);
+        assertTrue(page.contains("id=\"launch\""));
+        assertTrue(page.contains("id=\"launch-lanes\""));
+        assertTrue(page.contains("groupedRows"));
+        assertTrue(page.contains("~MASK;"));
+        assertFalse(page.contains("hiddenvalue"));
+        assertArrayEquals(before, Files.readAllBytes(StorePaths.runState(project)));
+    }
+
+    @Test
     void historyRecordsKnownLogStatusAndExportsIt() throws Exception {
         for (String status : List.of("FAILED", "RUNNING", "SKIPPED", "PASSED", "recorded")) {
             StoreHistory.record(project, new StoreHistory.Draft(status, "", status, "", 0, 0,

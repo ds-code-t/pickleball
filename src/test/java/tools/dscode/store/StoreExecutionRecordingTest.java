@@ -116,7 +116,8 @@ class StoreExecutionRecordingTest {
         String root = System.getProperty("pkb_store_project");
         try {
             System.setProperty("pkb_store_track", "true");
-            System.setProperty("pkb_run_id", "engine-sample");
+            String sampleRun = "engine-sample-" + java.util.UUID.randomUUID();
+            System.setProperty("pkb_run_id", sampleRun);
             System.setProperty("pkb_store_project", project.toAbsolutePath().normalize().toString());
             RunResult result = PickleballEngine.run("""
                     Feature: Store sample
@@ -124,7 +125,7 @@ class StoreExecutionRecordingTest {
                         * ASSERT: "10" equals "10"
                     """, EngineOptions.of().project(project));
             assertEquals(Status.PASSED, result.status(), result.message());
-            List<StoreExecution.StepRow> steps = StoreExecution.steps(project, "engine-sample");
+            List<StoreExecution.StepRow> steps = StoreExecution.steps(project, sampleRun);
             assertEquals(1, steps.size(), steps.toString());
             assertEquals("ASSERT: \"10\" equals \"10\"", steps.get(0).stepText());
             assertEquals("PASSED", steps.get(0).status());
@@ -174,7 +175,8 @@ class StoreExecutionRecordingTest {
             assertTrue(timeline.contains(firstId), timeline);
             assertTrue(timeline.contains(secondId), timeline);
 
-            System.setProperty("pkb_run_id", "outline-run");
+            String outlineRun = "outline-run-" + java.util.UUID.randomUUID();
+            System.setProperty("pkb_run_id", outlineRun);
             RunResult outline = PickleballEngine.run("""
                     Feature: Outline
                       Scenario Outline: Pay <who>
@@ -188,7 +190,7 @@ class StoreExecutionRecordingTest {
             try (StoreDatabase database = StoreDatabase.open(project);
                  Statement statement = database.connection().createStatement();
                  ResultSet rows = statement.executeQuery(
-                         "SELECT examples_row FROM scenario_executions WHERE run_id = 'outline-run' ORDER BY examples_row")) {
+                         "SELECT examples_row FROM scenario_executions WHERE run_id = '" + outlineRun + "' ORDER BY examples_row")) {
                 assertTrue(rows.next());
                 assertEquals(1, rows.getInt(1));
                 assertTrue(rows.next());
@@ -215,7 +217,8 @@ class StoreExecutionRecordingTest {
             System.setProperty("pkb_store", "true");
             System.setProperty("pkb_store_track", "true");
             System.setProperty("pkb_store_project", configured.toAbsolutePath().normalize().toString());
-            System.setProperty("pkb_run_id", "configured-run");
+            String configuredRun = "configured-run-" + java.util.UUID.randomUUID();
+            System.setProperty("pkb_run_id", configuredRun);
             StoreExecution.beforeStep(other, "Pay", "features/pay.feature", 2, "the total is 10", 3);
             StoreExecution.afterStep("PASSED");
             RunResult result = PickleballEngine.run("""
@@ -224,7 +227,7 @@ class StoreExecutionRecordingTest {
                         * ASSERT: "10" equals "10"
                     """, EngineOptions.of().project(other));
             assertEquals(Status.PASSED, result.status(), result.message());
-            assertFalse(StoreExecution.steps(configured, "configured-run").isEmpty());
+            assertFalse(StoreExecution.steps(configured, configuredRun).isEmpty());
             assertFalse(Files.exists(StorePaths.database(other)));
             assertTrue(StorePaths.ready(configured));
         } finally {
@@ -263,6 +266,12 @@ class StoreExecutionRecordingTest {
                 try (ResultSet scenarios = statement.executeQuery("SELECT COUNT(*) FROM scenario_executions")) {
                     assertTrue(scenarios.next());
                     assertTrue(scenarios.getInt(1) >= 1);
+                }
+                try (ResultSet launch = statement.executeQuery("SELECT launch_id, launch_name FROM scenario_executions")) {
+                    assertTrue(launch.next());
+                    assertFalse(launch.getString(1).isBlank());
+                    assertNotEquals("ungrouped", launch.getString(1));
+                    assertEquals("pay.feature", launch.getString(2));
                 }
                 try (ResultSet steps = statement.executeQuery("SELECT COUNT(*) FROM step_executions")) {
                     assertTrue(steps.next());
@@ -336,16 +345,17 @@ class StoreExecutionRecordingTest {
             assertEquals(1, StoreExecution.steps(project, runIds.get(1)).size());
             assertEquals(1, StoreExecution.steps(project, runIds.get(2)).size());
 
-            System.setProperty("pkb_run_id", "caller-x");
+            String callerRun = "caller-x-" + java.util.UUID.randomUUID();
+            System.setProperty("pkb_run_id", callerRun);
             RunResult fourth = PickleballEngine.run(pass, EngineOptions.of().project(project));
             assertEquals(Status.PASSED, fourth.status(), fourth.message());
-            assertEquals("caller-x", System.getProperty("pkb_run_id"));
+            assertEquals(callerRun, System.getProperty("pkb_run_id"));
             assertFalse(StoreExecution.activePresent());
-            assertEquals(1, StoreExecution.steps(project, "caller-x").size());
+            assertEquals(1, StoreExecution.steps(project, callerRun).size());
             try (StoreDatabase database = StoreDatabase.open(project);
                  Statement statement = database.connection().createStatement();
                  ResultSet rows = statement.executeQuery(
-                         "SELECT COUNT(*) FROM scenario_executions WHERE run_id = 'caller-x'")) {
+                         "SELECT COUNT(*) FROM scenario_executions WHERE run_id = '" + callerRun + "'")) {
                 assertTrue(rows.next());
                 assertEquals(1, rows.getInt(1));
             }

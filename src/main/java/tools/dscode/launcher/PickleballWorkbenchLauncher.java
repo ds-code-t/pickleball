@@ -389,10 +389,10 @@ public final class PickleballWorkbenchLauncher {
         }
         try {
             Path controllerJar = extractEmbeddedPayload(project);
-            Process process = new ProcessBuilder(command(controllerJar, forwarded))
-                    .directory(project.toFile())
-                    .inheritIO()
-                    .start();
+            ProcessBuilder builder = new ProcessBuilder(command(controllerJar, forwarded))
+                    .directory(project.toFile()).inheritIO();
+            tools.dscode.store.StoreLaunch.forward(builder);
+            Process process = builder.start();
             int exitCode = process.waitFor();
             finish(args, exitCode);
         } catch (InterruptedException failure) {
@@ -525,6 +525,7 @@ public final class PickleballWorkbenchLauncher {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.inheritIO();
         builder.environment().put(REEXEC_ENV, "1");
+        tools.dscode.store.StoreLaunch.forward(builder);
         return builder.start().waitFor();
     }
 

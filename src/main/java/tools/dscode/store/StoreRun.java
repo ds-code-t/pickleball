@@ -129,7 +129,7 @@ public final class StoreRun {
         }
         boolean reused = workerAlive(root, Files.readString(state(root).resolve(FINGERPRINT)).trim());
         if (!reused) startWorker(root);
-        List<String> properties = coldUnlessSpine(root, dashD);
+        List<String> properties = StoreLaunch.runProperties(coldUnlessSpine(root, dashD));
         String response = send(root, runRequest(root, properties), Duration.ofMinutes(10));
         int exit = exitCode(response);
         String body = body(response);

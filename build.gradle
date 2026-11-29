@@ -1299,6 +1299,11 @@ allprojects {
         task.systemProperty('pkb.test.console.dir', consoleDir.get().asFile.absolutePath)
         task.doFirst {
             consoleDir.get().asFile.mkdirs()
+            def suppliedLaunch = System.getProperty('pkb_launch_id')
+            def suppliedName = System.getProperty('pkb_launch_name')
+            if (suppliedLaunch?.trim()) task.systemProperty('pkb_launch_id', suppliedLaunch)
+            if (suppliedName?.trim()) task.systemProperty('pkb_launch_name', suppliedName)
+            task.environment('PKB_BUILD_LAUNCH_ID', UUID.randomUUID().toString())
             if (task.project.path == ':' && task.name == 'testLive') {
                 logger.lifecycle("pkb.test.liveForks ${task.path} maxParallelForks=${task.maxParallelForks} maxHeap=${task.maxHeapSize} minHeap=${task.minHeapSize}")
             } else {

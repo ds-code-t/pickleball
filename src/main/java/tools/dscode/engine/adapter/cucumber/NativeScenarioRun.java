@@ -93,6 +93,10 @@ public final class NativeScenarioRun {
         boolean diagnostic = source != null && DiagnosticRuntime.isDiagnostic();
         try {
             if (diagnostic) DiagnosticRuntime.startScenario(state);
+            tools.dscode.store.StoreExecution.startScenario(
+                    options == null ? null : options.project(), scenario.name(),
+                    scenario.location() == null ? "" : scenario.location().uri(),
+                    scenario.location() == null ? 0 : scenario.location().line(), exampleRow(scenario));
             try (ExecutionContext context = ExecutionContext.open(scenario)) {
             context.phase(ExecutionContext.Phase.RUNNING);
             context.resource("registry", registry);

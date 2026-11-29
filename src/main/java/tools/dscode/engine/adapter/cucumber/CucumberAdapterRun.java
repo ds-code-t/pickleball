@@ -12,7 +12,7 @@ import io.cucumber.plugin.event.TestStep;
 import io.cucumber.plugin.event.TestStepFinished;
 import tools.dscode.common.reporting.logging.Level;
 import tools.dscode.store.StoreConfig;
-import tools.dscode.engine.adapter.cucumber.StoreRunTracePlugin;
+import tools.dscode.store.StoreLaunch;
 import tools.dscode.engine.model.DocText;
 import tools.dscode.engine.model.EngineFeature;
 import tools.dscode.engine.model.EngineScenario;
@@ -93,7 +93,7 @@ public final class CucumberAdapterRun {
             // and leaves those trace lines out.
             Level previous = PickleballRunner.LOG_LEVEL;
             PickleballRunner.LOG_LEVEL = Level.DEBUG;
-            try {
+            try (var launch = StoreLaunch.engine(featureFile.getFileName().toString())) {
                 runtime.run();
                 return parse(RECORD.toString());
             } finally {
@@ -151,7 +151,7 @@ public final class CucumberAdapterRun {
             Runtime runtime = runtimeBuilder.build();
             Level previous = PickleballRunner.LOG_LEVEL;
             PickleballRunner.LOG_LEVEL = Level.DEBUG;
-            try {
+            try (var launch = StoreLaunch.engine(rows.size() == 1 ? rows.getFirst().name() : "Selected store features")) {
                 runtime.run();
                 return parse(RECORD.toString());
             } finally {

@@ -71,6 +71,10 @@ public final class DashboardHtml {
                 label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
                 input[type=search] { border: 1px solid #958a79; border-radius: 8px; padding: 7px 9px; font: inherit; color: var(--ink); background: #fff; width: 10rem; max-width: 100%; }
                 input[type=range] { width: min(220px, 46vw); accent-color: var(--accent); }
+                #launch-lanes { max-height: 144px; }
+                .launch-lane { position: relative; }
+                .launch-lane .title, .launch-lane .meta { position: relative; }
+                .launch-bar { position: absolute; bottom: 2px; height: 3px; min-width: 3px; }
                 #clear { border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; padding: 7px 12px; cursor: pointer; }
                 .grid { display: grid; gap: 16px; }
                 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -134,6 +138,7 @@ public final class DashboardHtml {
                 </header>
                 <main>
                   <form class="bar" id="filters">
+                    <label>Launch <select id="launch"><option value="">All launches</option></select></label>
                     <label>Status <input id="status" type="search" placeholder="FAILED"></label>
                     <label>Feature <input id="feature" type="search" placeholder="pay.feature"></label>
                     <label>Entity or case <input id="entity" type="search" placeholder="Case#12"></label>
@@ -169,6 +174,7 @@ public final class DashboardHtml {
                           <label>Height <input id="chart-height" type="range" min="180" max="620" value="280"></label>
                         </div>
                         <p id="legend" class="legend" aria-label="Run and step statuses"></p>
+                        <div id="launch-lanes" class="viewport" aria-label="Launch timeline"></div>
                         <canvas id="time-axis" tabindex="0" aria-label="Timeline" aria-describedby="axis-help axis-selection"></canvas>
                         <p id="axis-help" class="meta">Drag or use Left and Right to pan. Wheel or +/? zooms. Home and End jump to the edges. Up and Down choose a mark. Shift-drag selects a range.</p>
                         <p id="axis-selection" class="meta" role="status"></p>
@@ -212,13 +218,16 @@ public final class DashboardHtml {
                     : type.toLowerCase() === filter.toLowerCase() || key === filter;
                 }
                 function runsNow() {
+                  const launch = $("launch").value;
                   const status = $("status").value.trim().toLowerCase();
                   const feature = $("feature").value.trim().toLowerCase();
                   const entity = $("entity").value.trim();
                   const text = $("text").value.trim().toLowerCase();
                   return data.runs.filter(run => {
                     const markers = run.events;
-                    if (!inRange(run.start, run.end)) return false;
+                    if (launch && !executionRows(run).some(row => row.launchId === launch && inRange(row.start, row.end))) return false;
+                    if (!launch && !inRange(run.start, run.end)
+                        && !executionRows(run).some(row => inRange(row.start, row.end))) return false;
                     if (status && String(run.status).toLowerCase() !== status) return false;
                     if (feature && !(run.features || []).join("\\n").toLowerCase().includes(feature) && !String(run.featurePath).toLowerCase().includes(feature)) return false;
                     if (text) {
@@ -236,7 +245,7 @@ public final class DashboardHtml {
                 }
                 function markersNow(runs) {
                   const ids = new Set(runs.map(run => run.id));
-                  return events.filter(m => eventVisible(m, ids, enabledTypes, range.bounds));
+                  return events.filter(m => eventVisible(m, ids, enabledTypes, range.bounds) && visibleLaunchEvent(m));
                 }
                 function counts(markers, kind) {
                   const map = new Map();
@@ -329,7 +338,9 @@ public final class DashboardHtml {
                   if (!runs.some(run => run.id === selected)) selected = runs.at(-1)?.id || "";
                   const markers = markersNow(runs);
                   const current = markers.filter(m => m.type !== "run");
-                  updateGraph(runs, markers);
+                  const groups = launchGroups(runs.flatMap(executionRows).filter(row =>
+                    (!$("launch").value || row.launchId === $("launch").value) && inRange(row.start, row.end)));
+                  updateGraph(runs, markers, groups);
                   if (!$("history-list").hidden) {
                   virtualize($("timeline"), current, m => {
                     const button = document.createElement("button");
@@ -354,7 +365,10 @@ public final class DashboardHtml {
                     };
                     return button;
                   });
-                  virtualize($("runs"), enabledTypes.has("run") ? runs : [], run => {
+                  const groupedRows = groups.flatMap(group =>
+                    [{group}, ...[...group.runs].map(id => ({run: runsById.get(id)}))]);
+                  virtualize($("runs"), enabledTypes.has("run") ? groupedRows : [], ({group, run}) => {
+                    if (group) return launchRow(group);
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "row";
@@ -599,9 +613,22 @@ public final class DashboardHtml {
             appendEvidence(out, page.evidence().get(run.id()));
             out.append('}');
         }
+        out.append("],\"executions\":[");
+        for (int i = 0; i < page.executions().size(); i++) {
+            if (i > 0) out.append(',');
+            DashboardSnapshot.ExecutionView row = page.executions().get(i);
+            out.append("{\"id\":\"").append(esc(row.id()))
+                    .append("\",\"runId\":\"").append(esc(row.runId()))
+                    .append("\",\"launchId\":\"").append(esc(row.launchId()))
+                    .append("\",\"launchName\":\"").append(esc(row.launchName()))
+                    .append("\",\"status\":\"").append(esc(row.status()))
+                    .append("\",\"startedAt\":\"").append(esc(row.startedAt()))
+                    .append("\",\"finishedAt\":\"").append(esc(row.finishedAt())).append("\"}");
+        }
+        out.append(']');
         List<DashboardSnapshot.Marker> markers = page.markers().stream().sorted(
                 Comparator.comparing(DashboardSnapshot.Marker::at, DashboardQuery.TIME_ORDER)).toList();
-        out.append("],\"markers\":[");
+        out.append(",\"markers\":[");
         for (int i = 0; i < markers.size(); i++) {
             if (i > 0) out.append(',');
             DashboardSnapshot.Marker marker = markers.get(i);

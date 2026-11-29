@@ -179,6 +179,7 @@ class StoreRunTest {
             assertTrue(countPrefix(warmLines, "step ") >= 1, warmLines.toString());
             assertTrue(warmLines.stream().anyMatch(row -> row.startsWith("step FAILED ") && row.contains("ASSERT:")), warmLines.toString());
             long pid = warmPid();
+            assertLaunches(1);
 
             assertEquals(warmLines, normalEngine(features), warmLines.toString());
 
@@ -207,6 +208,7 @@ class StoreRunTest {
             ), editedLines), editedLines, again.out());
             assertTrue(editedLines.stream().noneMatch(row -> row.contains("Pay Ada") || row.contains("FAILED")), editedLines.toString());
             assertEquals(feature, Files.readString(file));
+            assertLaunches(2);
             assertEquals(editedLines, normalEngine(features), editedLines.toString());
         } finally {
             StoreRun.stop(project);
@@ -219,12 +221,27 @@ class StoreRunTest {
         }
     }
 
+    private void assertLaunches(int expected) throws Exception {
+        try (StoreDatabase store = StoreDatabase.open(project);
+             var statement = store.connection().createStatement();
+             var rows = statement.executeQuery("""
+                     SELECT COUNT(*) FROM (
+                         SELECT launch_id FROM scenario_executions WHERE launch_name = '@store-warm'
+                         GROUP BY launch_id HAVING launch_id IS NOT NULL AND COUNT(*) = 2
+                     )
+                     """)) {
+            assertTrue(rows.next());
+            assertEquals(expected, rows.getInt(1));
+        }
+    }
+
     private List<String> normalEngine(Path features) {
         Properties snapshot = new Properties();
         snapshot.putAll(System.getProperties());
         try {
             System.setProperty("pkb_store", "true");
             System.setProperty("pkb_store_project", project.toString());
+            System.setProperty("pkb_store_track", "false");
             StoreRuntime.reset();
             StoreScenarioHarness.Outcome outcome = StoreScenarioHarness.execute(
                     features,

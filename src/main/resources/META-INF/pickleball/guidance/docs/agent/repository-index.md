@@ -790,6 +790,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/store/StoreHashes.java`
 - `src/main/java/tools/dscode/store/StoreHistory.java`
 - `src/main/java/tools/dscode/store/StoreHydrator.java`
+- `src/main/java/tools/dscode/store/StoreLaunch.java`
 - `src/main/java/tools/dscode/store/StoreLog.java`
 - `src/main/java/tools/dscode/store/StoreMerge.java`
 - `src/main/java/tools/dscode/store/StoreMigrate.java`

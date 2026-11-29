@@ -77,24 +77,28 @@ public final class SqlConnections {
         try (Statement statement = borrowed.connection().createStatement()) {
             for (String ddl : SqlDialect.RUN_DDL) statement.execute(ddl);
             addRunColumns(borrowed.connection());
-            boolean hasLogStatus;
-            try (ResultSet rows = statement.executeQuery(
-                    "SELECT 1 FROM pragma_table_info('run_logs') WHERE name = 'status'")) {
-                hasLogStatus = rows.next();
-            }
-            if (!hasLogStatus) {
-                try {
-                    statement.execute("ALTER TABLE run_logs ADD COLUMN status TEXT NOT NULL DEFAULT ''");
-                } catch (SQLException failure) {
-                    if (!failure.getMessage().contains("duplicate column name: status")) throw failure;
-                }
-            }
+            addOptionalColumn(statement, "scenario_executions", "launch_id", "TEXT");
+            addOptionalColumn(statement, "scenario_executions", "launch_name", "TEXT");
+            addOptionalColumn(statement, "run_logs", "status", "TEXT NOT NULL DEFAULT ''");
             markRunSnapshots(borrowed.connection());
             markExceptionClusters(borrowed.connection());
         } finally {
             giveBack(borrowed.pool(), borrowed.connection());
         }
         RUN_SCHEMA.add(key);
+    }
+
+    private static void addOptionalColumn(Statement statement, String table, String name, String type)
+            throws SQLException {
+        try (ResultSet rows = statement.executeQuery(
+                "SELECT 1 FROM pragma_table_info('" + table + "') WHERE name = '" + name + "'")) {
+            if (rows.next()) return;
+        }
+        try {
+            statement.execute("ALTER TABLE " + table + " ADD COLUMN " + name + " " + type);
+        } catch (SQLException failure) {
+            if (!failure.getMessage().contains("duplicate column name: " + name)) throw failure;
+        }
     }
 
     /** Older run-state files predate git commit, feature path, and the snapshot columns. New files already have them. */

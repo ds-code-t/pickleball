@@ -70,7 +70,7 @@ public final class PickleballEngine {
         Level previousLevel = PickleballRunner.LOG_LEVEL;
         PickleballRunner.LOG_LEVEL = Level.DEBUG;
         tools.dscode.store.StoreExecution.RunLease runLease = null;
-        try {
+        try (var launch = tools.dscode.store.StoreLaunch.engine(settings.scenarioName())) {
             runLease = tools.dscode.store.StoreExecution.RunLease.open(topLevel);
             for (EngineFeature feature : loaded) {
                 EngineFeature expanded = playwright(feature) ? feature : GherkinEngineParser.expand(feature);

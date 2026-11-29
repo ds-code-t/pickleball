@@ -52,6 +52,7 @@ public final class SqliteDashboardSource implements DashboardSource {
             List<DashboardSnapshot.RunView> headers = headers(open, filter, repo);
             List<DashboardSnapshot.RunView> runs = new ArrayList<>();
             List<DashboardSnapshot.Marker> markers = new ArrayList<>();
+            List<DashboardSnapshot.ExecutionView> executions = new ArrayList<>();
             Map<String, Integer> entities = new LinkedHashMap<>();
             Map<String, Integer> cases = new LinkedHashMap<>();
             Map<String, Integer> errors = new LinkedHashMap<>();
@@ -69,6 +70,7 @@ public final class SqliteDashboardSource implements DashboardSource {
                     }
                 }
                 List<String> ids = batch.stream().map(DashboardSnapshot.RunView::id).toList();
+                if (includeEvidence) executions.addAll(executions(open, ids));
                 usages(open, ids, markers, entities, cases, caseTypes, types);
                 errors(open, ids, markers, errors);
             }
@@ -82,9 +84,37 @@ public final class SqliteDashboardSource implements DashboardSource {
                     counts(caseTypes),
                     includeEvidence && !runs.isEmpty()
                             ? evidence(open, runs.stream().map(DashboardSnapshot.RunView::id).toList())
-                            : Map.of()
+                            : Map.of(),
+                    executions
             );
         }
+    }
+
+    private List<DashboardSnapshot.ExecutionView> executions(DashboardAccess.Open open, List<String> ids)
+            throws SQLException {
+        String r = open.runs();
+        if (ids.isEmpty() || !table(open.connection(), r, "scenario_executions")) return List.of();
+        String key = column(open.connection(), r, "scenario_executions", "launch_id");
+        String name = column(open.connection(), r, "scenario_executions", "launch_name");
+        List<DashboardSnapshot.ExecutionView> executions = new ArrayList<>();
+        String status = column(open.connection(), r, "scenario_executions", "status");
+        String finish = column(open.connection(), r, "scenario_executions", "finished_at");
+        String sql = "SELECT exec_id, run_id, " + key + ", " + name + ", " + status + ", started_at, " + finish + " FROM "
+                + r + "scenario_executions WHERE run_id IN (" + marks(ids.size()) + ") ORDER BY started_at, exec_id";
+        try (PreparedStatement statement = open.connection().prepareStatement(sql)) {
+            for (int i = 0; i < ids.size(); i++) statement.setString(i + 1, ids.get(i));
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    String launch = text(rows.getString(3));
+                    boolean ungrouped = launch.isBlank() || launch.equals("ungrouped");
+                    executions.add(new DashboardSnapshot.ExecutionView(text(rows.getString(1)), text(rows.getString(2)),
+                            ungrouped ? "ungrouped" : tools.dscode.store.StoreLaunch.safeId(launch),
+                            ungrouped ? "Ungrouped" : tools.dscode.store.StoreLaunch.safeName(rows.getString(4)),
+                            text(rows.getString(5)), text(rows.getString(6)), text(rows.getString(7))));
+                }
+            }
+        }
+        return executions;
     }
 
     public boolean hasRun(String id) throws SQLException {

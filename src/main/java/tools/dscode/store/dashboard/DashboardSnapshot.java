@@ -15,11 +15,18 @@ public record DashboardSnapshot(
         List<Count> cases,
         List<Count> errors,
         List<Count> caseTypes,
-        Map<String, RunEvidence> evidence
+        Map<String, RunEvidence> evidence,
+        List<ExecutionView> executions
 ) {
     public DashboardSnapshot(String generatedAt, List<RunView> runs, List<Marker> markers,
             List<Count> entities, List<Count> cases, List<Count> errors, List<Count> caseTypes) {
         this(generatedAt, runs, markers, entities, cases, errors, caseTypes, Map.of());
+    }
+
+    public DashboardSnapshot(String generatedAt, List<RunView> runs, List<Marker> markers,
+            List<Count> entities, List<Count> cases, List<Count> errors, List<Count> caseTypes,
+            Map<String, RunEvidence> evidence) {
+        this(generatedAt, runs, markers, entities, cases, errors, caseTypes, evidence, List.of());
     }
 
     public DashboardSnapshot {
@@ -31,6 +38,7 @@ public record DashboardSnapshot(
         caseTypes = caseTypes == null ? List.of() : List.copyOf(caseTypes);
         generatedAt = generatedAt == null ? "" : generatedAt;
         evidence = evidence == null ? Map.of() : Map.copyOf(evidence);
+        executions = executions == null ? List.of() : List.copyOf(executions);
     }
 
     public record RunView(
@@ -57,6 +65,9 @@ public record DashboardSnapshot(
             scenarios = scenarios == null ? List.of() : List.copyOf(scenarios);
         }
     }
+
+    public record ExecutionView(String id, String runId, String launchId, String launchName,
+            String status, String startedAt, String finishedAt) {}
 
     public record Marker(String at, String kind, String id, String label, String runId, String stepId) {
         public Marker(String at, String kind, String id, String label, String runId) {

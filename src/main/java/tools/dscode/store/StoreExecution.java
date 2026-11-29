@@ -63,7 +63,7 @@ public final class StoreExecution {
         String scenarioKey = draft.scenarioKey() == null || draft.scenarioKey().isBlank() ? "scenario|0" : draft.scenarioKey();
         String text = draft.stepText() == null ? "" : draft.stepText();
         String hash = StoreHashes.sha256(text.getBytes(StandardCharsets.UTF_8));
-        String execId = executionId(runId, scenarioKey, draft.examplesRow());
+        String execId = launchExecutionId(runId, scenarioKey, draft.examplesRow());
         String stepId = stepId(execId, draft.stepOrd(), hash);
         String now = Instant.now().toString();
         String started = draft.startedAt() == null || draft.startedAt().isBlank() ? now : draft.startedAt();
@@ -346,6 +346,15 @@ public final class StoreExecution {
         }
     }
 
+    public static void startScenario(Path project, String name, String uri, int line, Integer examplesRow) {
+        if (!shouldTrack()) return;
+        try {
+            active(resolveProject(project), name, uri, line, examplesRow);
+        } catch (RuntimeException ignored) {
+            // A tracking failure must not prevent scenario execution.
+        }
+    }
+
     public static void finishScenario(String status) {
         if (!shouldTrack()) {
             ExceptionCluster.clear();
@@ -356,13 +365,20 @@ public final class StoreExecution {
             if (active == null) return;
             String now = Instant.now().toString();
             try (StoreDatabase database = StoreDatabase.open(active.project)) {
-                recount(database.connection(), active.execId, active.runId, now);
+                Connection connection = database.connection();
+                if (active.nextOrd == 0) {
+                    ensureRun(connection, active.runId, active.started, now, active.recordedScenario);
+                    RunSnapshot.capture(connection, active.project, active.runId, active.started);
+                    RunProvenance.fill(connection, active.project, active.runId, active.scenarioKey);
+                    ensureScenario(connection, active.execId, active.runId, active.scenarioKey, active.scenarioHash(),
+                            active.examplesRow, active.started, "RUNNING");
+                }
+                recount(connection, active.execId, active.runId, now);
                 try (PreparedStatement statement = database.connection().prepareStatement(
-                        "UPDATE scenario_executions SET status = ?, finished_at = ? WHERE exec_id = ? AND (status = 'RUNNING' OR ? = 'FAILED')")) {
+                        "UPDATE scenario_executions SET status = ?, finished_at = ? WHERE exec_id = ?")) {
                     statement.setString(1, status(status));
                     statement.setString(2, now);
                     statement.setString(3, active.execId);
-                    statement.setString(4, status(status));
                     statement.executeUpdate();
                 }
                 if ("FAILED".equals(status(status))) {
@@ -423,6 +439,12 @@ public final class StoreExecution {
 
     public static String executionId(String runId, String scenarioKey, Integer examplesRow) {
         return runId + "|" + scenarioKey + "|" + (examplesRow == null ? "" : examplesRow);
+    }
+
+    private static String launchExecutionId(String runId, String scenarioKey, Integer examplesRow) {
+        String key = executionId(runId, scenarioKey, examplesRow);
+        StoreLaunch launch = StoreLaunch.current();
+        return launch == null ? key : key + "|" + launch.id();
     }
 
     public static String stepId(String executionId, int stepOrd, String stepTextHash) {
@@ -608,8 +630,9 @@ public final class StoreExecution {
     ) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
                 INSERT INTO scenario_executions(
-                    exec_id, run_id, scenario_key, scenario_hash, examples_row, started_at, finished_at, status, passed, failed, sandbox)
-                VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, ?)
+                    exec_id, run_id, scenario_key, scenario_hash, examples_row, started_at, finished_at, status, passed, failed, sandbox,
+                    launch_id, launch_name)
+                VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, 0, ?, ?, ?)
                 ON CONFLICT(exec_id) DO UPDATE SET scenario_hash = excluded.scenario_hash, sandbox = excluded.sandbox
                 """)) {
             statement.setString(1, execId);
@@ -621,6 +644,9 @@ public final class StoreExecution {
             statement.setString(6, started);
             statement.setString(7, status);
             statement.setString(8, StoreScope.current().sandboxColumn());
+            StoreLaunch launch = StoreLaunch.current();
+            statement.setString(9, launch == null ? "ungrouped" : launch.id());
+            statement.setString(10, launch == null ? "Ungrouped" : launch.name());
             statement.executeUpdate();
         }
     }
@@ -916,7 +942,7 @@ public final class StoreExecution {
             this.scenarioKey = scenarioKey;
             this.examplesRow = examplesRow;
             this.recordedScenario = recordedScenario == null ? "" : recordedScenario;
-            this.execId = executionId(runId, scenarioKey, examplesRow);
+            this.execId = launchExecutionId(runId, scenarioKey, examplesRow);
         }
 
         private String scenarioHash() {

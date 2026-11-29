@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -182,6 +183,77 @@ class StoreLinkedTrackingSmokeTest {
             restore("pkb_store_track", track);
             restore("pkb_run_id", run);
             StoreExecution.finishScenario("PASSED");
+        }
+    }
+
+    @Test
+    void filteredEngineInvocationsRecordSeparateLaunchesWithSharedScenarioIdentity() throws Exception {
+        String track = System.getProperty("pkb_store_track");
+        String run = System.getProperty("pkb_run_id");
+        String configured = System.getProperty("pkb_store_project");
+        try {
+            System.setProperty("pkb_store_track", "true");
+            System.setProperty("pkb_store_project", project.toString());
+            System.setProperty("pkb_run_id", "reused-run-" + java.util.UUID.randomUUID());
+            var options = tools.dscode.engine.EngineOptions.of().project(project).scenario("Selected");
+            String feature = """
+                    @batch
+                    Feature: Launch
+                      Scenario: Selected One
+                        Given an undefined launch step
+                      Scenario: Selected Two
+                        Given an undefined launch step
+                    """;
+            tools.dscode.engine.PickleballEngine.run(feature, options);
+            tools.dscode.engine.PickleballEngine.run(feature, options);
+            assertEquals(2, count("SELECT COUNT(DISTINCT launch_id) FROM scenario_executions"));
+            assertEquals(2, count("SELECT COUNT(*) FROM (SELECT launch_id FROM scenario_executions "
+                    + "GROUP BY launch_id HAVING COUNT(*) = 2 AND sum(launch_name = 'Selected') = 2)"));
+        } finally {
+            restore("pkb_store_track", track);
+            restore("pkb_run_id", run);
+            restore("pkb_store_project", configured);
+        }
+    }
+
+    @Test
+    void forkedWorkersRecordTheSameLaunchAcrossDifferentRunIds() throws Exception {
+        try (StoreDatabase initialized = StoreDatabase.open(project)) {
+            assertTrue(initialized.connection().isValid(1));
+        }
+        Path executable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        String classpath = System.getProperty("java.class.path");
+        List<Process> children = new java.util.ArrayList<>();
+        try (var launch = StoreLaunch.engine("@parallel")) {
+            for (String name : List.of("first", "second")) {
+                Path args = project.resolve(name + ".args");
+                Files.writeString(args, String.join(System.lineSeparator(), List.of("-cp",
+                        StoreRun.quoteJavaArg(classpath), ForkedRecorder.class.getName(),
+                        StoreRun.quoteJavaArg(project.toString()), name)));
+                ProcessBuilder worker = new ProcessBuilder(executable.toString(), "@" + args);
+                StoreLaunch.forward(worker);
+                worker.redirectErrorStream(true);
+                worker.redirectOutput(project.resolve(name + ".log").toFile());
+                children.add(worker.start());
+            }
+            for (Process child : children) {
+                assertTrue(child.waitFor(30, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(0, child.exitValue());
+            }
+        } finally {
+            for (Process child : children) if (child.isAlive()) child.destroyForcibly();
+        }
+        assertEquals(2, count("SELECT COUNT(DISTINCT run_id) FROM scenario_executions"));
+        assertEquals(1, count("SELECT COUNT(DISTINCT launch_id) FROM scenario_executions"));
+        assertEquals(2, count("SELECT COUNT(*) FROM scenario_executions WHERE launch_name = '@parallel'"));
+    }
+
+    public static class ForkedRecorder {
+        public static void main(String[] args) throws Exception {
+            Path project = Path.of(args[0]);
+            String run = args[1];
+            StoreExecution.recordStep(project, new StoreExecution.StepDraft(
+                    run, "features/pay.feature|2", run, null, null, 1, "pay", 3, "PASSED", null, null));
         }
     }
 

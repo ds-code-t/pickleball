@@ -108,3 +108,21 @@ test("recorded log classes use the timeline status palette", () => {
   assert.equal(logPresentation("").label, "Recorded");
   assert.equal(logPresentation("").className, "status-other");
 });
+
+test("launch aggregates span different runs and use the shared status palette", () => {
+  const {launchGroups, styleFor} = runInNewContext(model + "\n({launchGroups, styleFor})");
+  const rows = [
+    {launchId:"batch", launchName:"@batch", runId:"one", status:"PASSED", start:10, end:40},
+    {launchId:"batch", launchName:"@batch", runId:"two", status:"FAILED", start:15, end:50},
+    {launchId:"batch", launchName:"@batch", runId:"two", status:"SKIPPED", start:20, end:30},
+    {launchId:"ungrouped", launchName:"Ungrouped", runId:"one", status:"RUNNING", start:70, end:70}
+  ];
+  const [batch] = launchGroups(rows.filter(row => row.launchId === "batch"));
+  assert.deepEqual([...batch.runs], ["one", "two"]);
+  assert.deepEqual([batch.name, batch.count, batch.passed, batch.failed, batch.skipped, batch.duration],
+    ["@batch", 3, 1, 1, 1, 40]);
+  assert.equal(styleFor(batch.status), styleFor("FAILED"));
+  const [legacy] = launchGroups(rows);
+  assert.equal(legacy.id, "ungrouped");
+  assert.equal(styleFor(legacy.status), styleFor("RUNNING"));
+});

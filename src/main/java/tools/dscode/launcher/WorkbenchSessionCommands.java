@@ -234,6 +234,7 @@ public final class WorkbenchSessionCommands {
         builder.redirectErrorStream(true);
         builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
         builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        tools.dscode.store.StoreLaunch.forward(builder);
         Process process = builder.start();
         process.getOutputStream().close();
         Thread pump = new Thread(() -> appendLog(process, logFile), "pkb-session-log");

@@ -288,6 +288,8 @@ public final class SqlDialect {
                 passed INTEGER NOT NULL DEFAULT 0,
                 failed INTEGER NOT NULL DEFAULT 0,
                 sandbox TEXT NOT NULL DEFAULT '',
+                launch_id TEXT,
+                launch_name TEXT,
                 PRIMARY KEY (exec_id),
                 FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
             )

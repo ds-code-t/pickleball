@@ -6,4 +6,4 @@ Use one shared time range for Timeline and List, with a separate viewport for po
 
 Verify the exported controls, interval projection and existing read-only query fixtures with DashboardTest. Exercise the scale math and interaction wiring with headless checks where available.
 
-Commit `b81f5b85d` landed the graphical timeline. The [dashboard findings](../3.0.0-dashboard-polish.md#findings) record the remaining launch, log status, and touch work.
+Commit `b81f5b85d` landed the graphical timeline. The [dashboard findings](../3.0.0-dashboard-polish.md#findings) record the shipped launch grouping and log palette, along with the remaining physical touch check.
