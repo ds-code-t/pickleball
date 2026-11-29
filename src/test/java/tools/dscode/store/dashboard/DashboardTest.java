@@ -173,6 +173,32 @@ class DashboardTest {
     }
 
     @Test
+    void nestedExportsPreserveLocalFilenamesAndShowRunTiming() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE artifacts SET path = 'reports/pay/shot #1%.png'");
+            statement.execute("UPDATE runs SET started_at = '2026-01-01T10:00:00Z', "
+                    + "finished_at = '2026-01-01T10:00:01.250Z' WHERE run_id = 'pay-run'");
+        }
+        Path page = project.resolve("reports/archive/index.html");
+        assertEquals(0, DashboardCli.execute(new String[]{"dashboard", "--project=" + project,
+                "--run=pay-run", "--out=" + page}, System.out, System.err));
+        String html = Files.readString(page);
+        String open = "<script id=\"data\" type=\"application/json\">";
+        int start = html.indexOf(open) + open.length();
+        var data = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(html.substring(start, html.indexOf("</script>", start)));
+        assertEquals("../../", data.path("linkBase").asText());
+        var run = data.path("runs").get(0);
+        assertEquals("pay-run", run.path("id").asText());
+        assertEquals(1250, run.path("durationMs").asLong(-1));
+        String href = data.path("localLinks").path("reports/pay/shot #1%.png").asText();
+        assertEquals(project.resolve("reports/pay/shot #1%.png"),
+                Path.of(page.toUri().resolve(href)).normalize());
+    }
+
+    @Test
     void queryReturnsLeanRowsAndDoesNotChangeTheStore() throws Exception {
         seed();
         try (Connection connection = DriverManager.getConnection(

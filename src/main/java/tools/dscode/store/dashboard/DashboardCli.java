@@ -87,7 +87,7 @@ public final class DashboardCli {
     }
 
     /** The project root as seen from the page's folder, so relative links open from the file. */
-    static String linkBase(Path project, Path destination) {
+    public static String linkBase(Path project, Path destination) {
         Path folder = destination.toAbsolutePath().normalize().getParent();
         Path root = project.toAbsolutePath().normalize();
         try {

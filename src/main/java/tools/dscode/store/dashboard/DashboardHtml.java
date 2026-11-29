@@ -1,8 +1,15 @@
 package tools.dscode.store.dashboard;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One self-contained HTML page. The script is inline. Nothing is loaded from
@@ -47,7 +54,7 @@ public final class DashboardHtml {
                 .bar, .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
                 .bar { position: sticky; top: 0; z-index: 2; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; box-shadow: 0 8px 20px rgba(28,25,21,.06); }
                 label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-                input[type=search], input[type=text] { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; color: inherit; background: #fff; min-width: 9rem; }
+                input[type=search] { border: 1px solid #958a79; border-radius: 8px; padding: 7px 9px; font: inherit; color: var(--ink); background: #fff; width: 10rem; max-width: 100%; }
                 input[type=range] { width: min(220px, 46vw); accent-color: var(--accent); }
                 #clear { border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; padding: 7px 12px; cursor: pointer; }
                 .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
@@ -60,13 +67,15 @@ public final class DashboardHtml {
                 .legend [data-kind=case]::before, .kind[data-kind=case]::before { background: var(--warn); }
                 .legend [data-kind=entity]::before, .kind[data-kind=entity]::before { background: #5c564c; }
                 .legend [data-kind=error]::before, .kind[data-kind=error]::before { background: var(--bad); }
-                .viewport { position: relative; height: min(42vh, 440px); overflow: auto; border-top: 1px solid var(--line); }
+                .viewport { --row-height: 48px; position: relative; height: min(42vh, 440px); overflow: auto; border-top: 1px solid var(--line); }
                 .spacer { position: relative; width: 100%; }
                 .window { position: absolute; left: 0; right: 0; top: 0; }
-                button.row, .row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 8px 4px; font: inherit; color: inherit; min-height: 36px; }
+                .row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 8px 6px; font: inherit; color: inherit; height: var(--row-height); }
                 button.row { cursor: pointer; }
                 button.row[aria-current=true], button.row:hover { background: #f3faf6; }
-                .row > div:first-child, button.row > span.title { min-width: 0; overflow-wrap: anywhere; }
+                .row .title, .row .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .row .meta { flex: 0 1 auto; }
+                .row .kind { flex: none; }
                 .meta { color: var(--muted); font-size: 12px; }
                 .row > .meta, #count { margin-left: auto; }
                 .bad { color: var(--bad); }
@@ -75,14 +84,18 @@ public final class DashboardHtml {
                 .chip[data-status=passed] { color: var(--accent); background: #e7f6f1; }
                 .links a { color: var(--accent); display: inline-block; margin: 0 12px 6px 0; overflow-wrap: anywhere; }
                 .empty { color: var(--muted); padding: 12px 0; }
-                button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+                #detail { overflow-wrap: anywhere; }
+                .timing { font-variant-numeric: tabular-nums; }
+                button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+                button.row:focus-visible { outline-offset: -2px; }
                 @media (max-width: 900px) { .grid, .cards { grid-template-columns: 1fr; } main, header { padding-left: 16px; padding-right: 16px; } .viewport { height: min(50vh, 360px); } }
+                @media (max-width: 520px), (max-height: 480px) { .bar { position: static; } }
                 </style>
                 </head>
                 <body>
                 <header>
                   <h1>Run dashboard</h1>
-                  <p class="sub">View only. Same embedded store. No second database. Generated <span id="when"></span>.</p>
+                  <p class="sub">Generated <span id="when"></span></p>
                 </header>
                 <main>
                   <form class="bar" id="filters">
@@ -92,7 +105,7 @@ public final class DashboardHtml {
                     <label>Text <input id="text" type="search" placeholder="declined"></label>
                     <label>Rewind <input id="rewind" type="range" min="0" max="0" value="0"><span id="rewind-label" class="meta"></span></label>
                     <button type="button" id="clear">Clear</button>
-                    <p id="count" class="meta"></p>
+                    <p id="count" class="meta" role="status">Loading runs…</p>
                   </form>
                   <section class="grid">
                     <article class="card"><h2>Timeline</h2><p class="legend" id="legend"><span data-kind="run">Run</span><span data-kind="scenario">Scenario</span><span data-kind="case">Case</span><span data-kind="entity">Entity</span><span data-kind="error">Error</span></p><div id="timeline" class="viewport"></div></article>
@@ -114,6 +127,12 @@ public final class DashboardHtml {
                 <script>
                 const data = JSON.parse(document.getElementById("data").textContent);
                 const $ = (id) => document.getElementById(id);
+                $("filters").addEventListener("submit", event => event.preventDefault());
+                const markersByRun = new Map();
+                for (const marker of data.markers) {
+                  if (!markersByRun.has(marker.runId)) markersByRun.set(marker.runId, []);
+                  markersByRun.get(marker.runId).push(marker);
+                }
                 $("when").textContent = data.generatedAt || "";
                 const times = [...new Set(data.markers.map(m => m.at).filter(Boolean))].sort();
                 const rewind = $("rewind");
@@ -129,16 +148,17 @@ public final class DashboardHtml {
                   const text = $("text").value.trim().toLowerCase();
                   const end = cursor();
                   return data.runs.filter(run => {
+                    const markers = markersByRun.get(run.id) || [];
                     if (end && run.startedAt && run.startedAt > end) return false;
                     if (status && String(run.status).toLowerCase() !== status) return false;
                     if (feature && !(run.features || []).join("\\n").toLowerCase().includes(feature) && !String(run.featurePath).toLowerCase().includes(feature)) return false;
                     if (text) {
                       const blob = (String(run.note) + " " + String(run.scenario) + " " + (run.scenarios || []).join(" ") + " " + (run.features || []).join(" ")).toLowerCase();
-                      const markerHit = data.markers.some(m => m.runId === run.id && (String(m.id) + " " + String(m.label)).toLowerCase().includes(text));
+                      const markerHit = markers.some(m => visible(m.at) && (m.id + " " + m.label).toLowerCase().includes(text));
                       if (!blob.includes(text) && !markerHit) return false;
                     }
                     if (entity) {
-                      const hit = data.markers.some(m => m.runId === run.id && (m.kind === "entity" || m.kind === "case") && String(m.id).toLowerCase().includes(entity) && visible(m.at));
+                      const hit = markers.some(m => (m.kind === "entity" || m.kind === "case") && (entity.includes("#") ? m.id.toLowerCase() === entity : m.id.toLowerCase().includes(entity)) && visible(m.at));
                       if (!hit) return false;
                     }
                     return true;
@@ -162,7 +182,9 @@ public final class DashboardHtml {
                   return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
                 }
                 function virtualize(host, items, draw) {
-                  const row = 36;
+                  const row = parseInt(getComputedStyle(host).getPropertyValue("--row-height"), 10);
+                  host.onscroll = null;
+                  host.onkeydown = null;
                   host.innerHTML = "";
                   if (!items.length) { host.innerHTML = '<p class="empty">Nothing in this range.</p>'; return; }
                   const spacer = document.createElement("div");
@@ -172,20 +194,45 @@ public final class DashboardHtml {
                   window.className = "window";
                   spacer.appendChild(window);
                   host.appendChild(spacer);
+                  let previousStart = -1, previousEnd = -1;
                   const paint = () => {
                     const start = Math.max(0, Math.floor(host.scrollTop / row) - 4);
                     const end = Math.min(items.length, start + Math.ceil(host.clientHeight / row) + 8);
+                    if (start === previousStart && end === previousEnd) return;
+                    previousStart = start;
+                    previousEnd = end;
                     window.style.transform = "translateY(" + (start * row) + "px)";
+                    const focused = document.activeElement;
+                    const focusIndex = window.contains(focused) ? focused.dataset.index : null;
                     window.replaceChildren();
-                    for (let i = start; i < end; i++) window.appendChild(draw(items[i], i));
+                    for (let i = start; i < end; i++) {
+                      const element = draw(items[i], i);
+                      element.dataset.index = i;
+                      window.appendChild(element);
+                      if (String(i) === focusIndex) element.focus({preventScroll:true});
+                    }
                   };
                   host.onscroll = paint;
+                  host.onkeydown = event => {
+                    if (event.target.tagName !== "BUTTON" || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault();
+                    const current = Number(event.target.dataset.index);
+                    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+                        : Math.max(0, Math.min(items.length - 1, current + (event.key === "ArrowUp" ? -1 : 1)));
+                    if (next * row < host.scrollTop) host.scrollTop = next * row;
+                    if ((next + 1) * row > host.scrollTop + host.clientHeight) {
+                      host.scrollTop = (next + 1) * row - host.clientHeight;
+                    }
+                    paint();
+                    window.querySelector('[data-index="' + next + '"]')?.focus({preventScroll:true});
+                  };
                   paint();
                 }
                 function line(text, meta, bad) {
                   const el = document.createElement("div");
                   el.className = "row";
-                  el.innerHTML = '<div' + (bad ? ' class="bad"' : '') + '></div><div class="meta"></div>';
+                  el.innerHTML = '<div class="title' + (bad ? ' bad' : '') + '"></div><div class="meta"></div>';
+                  el.title = text;
                   el.firstChild.textContent = text;
                   el.lastChild.textContent = meta || "";
                   return el;
@@ -195,10 +242,16 @@ public final class DashboardHtml {
                   el.type = "button";
                   el.className = "row";
                   el.innerHTML = '<span class="title' + (bad ? ' bad' : '') + '"></span><span class="meta"></span>';
+                  el.title = text;
                   el.firstChild.textContent = text;
                   el.lastChild.textContent = meta || "";
                   el.onclick = apply;
                   return el;
+                }
+                function filterBy(id, value) {
+                  $(id).value = value;
+                  render();
+                  $(id).focus();
                 }
                 function render() {
                   const end = cursor();
@@ -218,32 +271,46 @@ public final class DashboardHtml {
                     const title = document.createElement("span");
                     title.className = "title" + (m.kind === "error" ? " bad" : "");
                     title.textContent = m.kind + " " + m.id;
+                    button.title = title.textContent;
                     const meta = document.createElement("span");
                     meta.className = "meta";
                     meta.textContent = m.at || "";
                     button.append(dot, title, meta);
-                    button.onclick = () => { selected = m.runId; render(); };
+                    button.onclick = () => selectRun(runs, m.runId);
                     return button;
                   });
                   virtualize($("runs"), runs, run => {
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "row";
-                    button.setAttribute("aria-current", run.id === selected ? "true" : "false");
-                    button.innerHTML = '<div></div><div class="meta"></div>';
+                    button.setAttribute("aria-current", String(run.id === selected));
+                    button.dataset.runId = run.id;
+                    button.title = run.id + " " + run.startedAt;
+                    button.innerHTML = '<div class="title"></div><div class="meta"></div>';
                     button.firstChild.textContent = run.id + "  " + run.status;
-                    button.lastChild.textContent = run.startedAt + "  failed " + run.failed;
-                    button.onclick = () => { selected = run.id; render(); };
+                    button.lastChild.textContent = run.startedAt + (run.durationMs == null ? "" : " · " + duration(run.durationMs));
+                    button.onclick = () => selectRun(runs, run.id);
                     return button;
                   });
-                  virtualize($("entities"), counts(markers, "entity"), pair => pick(pair[0], String(pair[1]), false, () => { $("entity").value = pair[0]; render(); }));
-                  virtualize($("cases"), counts(markers, "case"), pair => pick(pair[0], String(pair[1]), false, () => { $("entity").value = pair[0]; render(); }));
-                  virtualize($("errors"), counts(markers, "error"), pair => pick(pair[0], String(pair[1]), true, () => { $("text").value = pair[0]; render(); }));
+                  virtualize($("entities"), counts(markers, "entity"), pair => pick(pair[0], String(pair[1]), false, () => filterBy("entity", pair[0])));
+                  virtualize($("cases"), counts(markers, "case"), pair => pick(pair[0], String(pair[1]), false, () => filterBy("entity", pair[0])));
+                  virtualize($("errors"), counts(markers, "error"), pair => pick(pair[0], String(pair[1]), true, () => filterBy("text", pair[0])));
                   virtualize($("case-types"), caseTypes(markers), pair => line(pair[0], String(pair[1])));
-                  const run = runs.find(item => item.id === selected);
+                  renderDetail(runs.find(item => item.id === selected));
+                }
+                function selectRun(runs, id) {
+                  selected = id;
+                  $("runs").querySelectorAll("[data-run-id]").forEach(button =>
+                    button.setAttribute("aria-current", String(button.dataset.runId === selected)));
+                  renderDetail(runs.find(item => item.id === selected));
+                }
+                function duration(ms) {
+                  return ms < 1000 ? ms + " ms" : (ms / 1000).toLocaleString(undefined, {maximumFractionDigits: 3}) + " s";
+                }
+                function renderDetail(run) {
                   const detail = $("detail");
                   detail.replaceChildren();
-                  if (!run) { detail.innerHTML = '<p class="empty">No run.</p>'; return; }
+                  if (!run) { detail.innerHTML = '<p class="empty">No matching run. Clear filters or move the rewind control forward.</p>'; return; }
                   const title = document.createElement("p");
                   title.textContent = run.scenario || run.id;
                   detail.appendChild(title);
@@ -255,8 +322,13 @@ public final class DashboardHtml {
                   chip.textContent = run.status || "";
                   meta.append(chip, document.createTextNode("  passed " + run.passed + "  failed " + run.failed + (run.gitCommit ? "  " + run.gitCommit : "")));
                   detail.appendChild(meta);
+                  const timing = document.createElement("p");
+                  timing.className = "meta timing";
+                  timing.textContent = "Started " + (run.startedAt || "unknown")
+                    + " · " + (run.durationMs == null ? "Duration unavailable" : "Duration " + duration(run.durationMs));
+                  detail.appendChild(timing);
                   let links = null;
-                  const local = (path) => /^([a-z][a-z0-9+.-]*:|\\/|[a-z]:[\\\\/])/i.test(path) ? path : (data.linkBase || "") + path;
+                  const local = path => Object.hasOwn(data.localLinks, path) ? data.localLinks[path] : "";
                   const add = (href, label) => {
                     if (!href || !links) return;
                     const a = document.createElement("a");
@@ -289,6 +361,9 @@ public final class DashboardHtml {
                   render();
                 });
                 render();
+                $("run-timeline").hidden = true;
+                window.addEventListener("resize", () =>
+                  document.querySelectorAll(".viewport").forEach(list => list.dispatchEvent(new Event("scroll"))));
                 </script>
                 </body>
                 </html>
@@ -318,14 +393,17 @@ public final class DashboardHtml {
     private static String json(DashboardSnapshot page, String linkBase) {
         StringBuilder out = new StringBuilder();
         out.append("{\"generatedAt\":\"").append(esc(page.generatedAt()))
-                .append("\",\"linkBase\":\"").append(esc(linkBase)).append("\",\"runs\":[");
+                .append("\",\"linkBase\":\"").append(esc(linkBase)).append("\",\"localLinks\":");
+        appendLocalLinks(out, page, linkBase);
+        out.append(",\"runs\":[");
         for (int i = 0; i < page.runs().size(); i++) {
             if (i > 0) out.append(',');
             DashboardSnapshot.RunView run = page.runs().get(i);
             out.append("{\"id\":\"").append(esc(run.id()))
                     .append("\",\"startedAt\":\"").append(esc(run.startedAt()))
                     .append("\",\"finishedAt\":\"").append(esc(run.finishedAt()))
-                    .append("\",\"status\":\"").append(esc(run.status()))
+                    .append("\",\"durationMs\":").append(durationMs(run))
+                    .append(",\"status\":\"").append(esc(run.status()))
                     .append("\",\"scenario\":\"").append(esc(run.scenario()))
                     .append("\",\"passed\":").append(run.passed())
                     .append(",\"failed\":").append(run.failed())
@@ -352,6 +430,57 @@ public final class DashboardHtml {
         }
         out.append("]}");
         return out.toString();
+    }
+
+    private static Long durationMs(DashboardSnapshot.RunView run) {
+        if (run.startedAt() == null || run.finishedAt() == null) return null;
+        try {
+            Duration duration = Duration.between(OffsetDateTime.parse(run.startedAt()), OffsetDateTime.parse(run.finishedAt()));
+            return duration.isNegative() ? null : duration.toMillis();
+        } catch (DateTimeParseException | ArithmeticException ignored) {
+            return null;
+        }
+    }
+
+    private static void appendLocalLinks(StringBuilder out, DashboardSnapshot page, String base) {
+        Map<String, String> links = new LinkedHashMap<>();
+        for (DashboardSnapshot.RunView run : page.runs()) {
+            for (List<String> paths : List.of(run.features(), run.dataFiles(), run.artifacts())) {
+                for (String path : paths) {
+                    if (!path.isBlank() && path.equals(shown(path))) {
+                        links.computeIfAbsent(path, key -> localHref(base, key));
+                    }
+                }
+            }
+        }
+        out.append('{');
+        boolean first = true;
+        for (var link : links.entrySet()) {
+            if (!first) out.append(',');
+            first = false;
+            out.append('"').append(esc(link.getKey())).append("\":\"").append(esc(link.getValue())).append('"');
+        }
+        out.append('}');
+    }
+
+    private static String localHref(String base, String raw) {
+        String path = raw.replace('\\', '/');
+        try {
+            if (path.matches("(?i)^[a-z]:/.*")) return new URI("file", "", "/" + path, null).toASCIIString();
+            if (path.startsWith("//")) return null;
+            if (path.regionMatches(true, 0, "file:", 0, 5)) {
+                URI file = new URI(path);
+                return file.getAuthority() == null && !file.isOpaque() && file.getRawQuery() == null
+                        && file.getRawFragment() == null ? file.toASCIIString() : null;
+            }
+            if (path.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) return null;
+            if (path.startsWith("/")) return new URI("file", "", path, null).toASCIIString();
+            String relative = new URI(null, null, "./" + path, null).toASCIIString().substring(2);
+            if (base.startsWith("file:")) return URI.create(base).resolve("./" + relative).toASCIIString();
+            return new URI(null, null, "./" + base + path, null).toASCIIString().substring(2);
+        } catch (IllegalArgumentException | URISyntaxException ignored) {
+            return null;
+        }
     }
 
     private static String array(List<String> values) {

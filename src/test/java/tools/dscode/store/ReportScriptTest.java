@@ -146,11 +146,12 @@ class ReportScriptTest {
         assertEquals("password=fixture-secret-r7", noteOf("run-a"));
         assertTrue(headIds().contains("other"), headIds().toString());
 
-        Capture html = cli("store", "report", "export", "--run=run-a", "--html=page.html", "--project=" + project);
+        Capture html = cli("store", "report", "export", "--run=run-a", "--html=reports/export/page.html", "--project=" + project);
         assertEquals(0, html.code, html.out + html.err);
-        String page = Files.readString(project.resolve("page.html"));
+        String page = Files.readString(project.resolve("reports/export/page.html"));
         assertTrue(page.contains("run-a"), page);
         assertTrue(page.contains("id=\"run-timeline\""), page);
+        assertTrue(page.contains("\"reports/a.png\":\"../../reports/a.png\""), page);
         assertTrue(page.contains("the card was declined"), page);
         assertFalse(page.contains("fixture-secret-r7"), page);
 

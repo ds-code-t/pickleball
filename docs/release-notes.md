@@ -272,6 +272,8 @@ The working copy now opens as embedded SQLite (`org.xerial:sqlite-jdbc:3.47.2.0`
 
 `dashboard` writes `.pickleball/dashboard/index.html` from that same store and does not change it. A commit is stored when the run is written. An older blank commit stays blank. The page is static: rewind, filters, entity and case panels, error and case-type counts, and links to the feature, data files, commit, and artifacts. The script is inline. `help` lists `dashboard`. The Tracking tab button forwards the command and leaves the existing Tracking actions in place.
 
+Dashboard polish adds elapsed run time, keyboard navigation in scrolling lists, exact entity and case selection, and correct local file links in nested dashboard and report exports.
+
 The same page is easier to read on a desktop. The filter bar stays pinned, markers are colored, and a count says how many runs are showing. Clear resets the filters. Clicking an entity or a case fills the entity filter. Clicking an error fills the text filter. Run links are grouped under Features, Data, Artifacts, and Commit. Long lists still scroll inside the page. Nothing is downloaded, and the store is still unchanged.
 
 `dashboard query` prints one JSON object for the same history. Filters are a time range, status, feature, entity, text, and an element hint. Each row has a name, a ref, scenario paths, artifact paths, data paths, and a short summary. MCP `workbench_dashboard_query` forwards that command. The store is not written.

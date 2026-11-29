@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import tools.dscode.common.agentfast.AgentEnvelope;
+import tools.dscode.store.dashboard.DashboardCli;
 import tools.dscode.store.dashboard.DashboardHtml;
 import tools.dscode.store.dashboard.DashboardQuery;
 import tools.dscode.store.dashboard.DashboardSnapshot;
@@ -76,7 +77,8 @@ public final class ReportScript {
         Path file = Path.of(html);
         if (!file.isAbsolute()) file = project.resolve(html);
         if (file.getParent() != null) Files.createDirectories(file.getParent());
-        Files.writeString(file, DashboardHtml.render(snapshot), StandardCharsets.UTF_8);
+        Files.writeString(file, DashboardHtml.render(snapshot, DashboardCli.linkBase(project, file)),
+                StandardCharsets.UTF_8);
         out.println("html " + file.toAbsolutePath().normalize());
         return 0;
     }
