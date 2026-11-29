@@ -24,6 +24,8 @@ PKB-HCR-62 (2026-11-29 consumer retest). Direct `pw` and `cdp` CLI attachments l
 
 PKB-HCR-13/38/39 (2026-11-29 consumer retest). Recorder pop and capture stay within the recording session, stop turns the bar off, and the shared event journal rotates. Use `gc-runs --recordings --events` to clear recorder and event history.
 
+PKB-HCR-48/49/53/65 (2026-11-29 consumer retest). Page-event reads leave shared run attribution intact. Scoped follow, errors and performance reports use the caller's capture, network capture records requests for its caller, and browser-event status identifies the capture run. Use `--shared` for the combined view.
+
 PKB-HCR dashboard. Timeline and List share a launch filter and group scenario executions across run IDs, with pass/fail/skip totals, elapsed time, and the shared status colors.
 
 PKB-HCR reply noise follow-up. An explicit positive `browser-events --limit` keeps the newest matching events in sequence order. Field projection preserves the output format and reports unknown names. Store hydration skips redundant file flag and step definition writes.

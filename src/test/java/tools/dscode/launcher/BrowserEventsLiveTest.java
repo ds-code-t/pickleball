@@ -104,6 +104,46 @@ class BrowserEventsLiveTest {
     }
 
     @Test
+    void passiveReadsDoNotOwnPageEventsAndAgentCaptureHasScopedRows() throws Exception {
+        Path project = project("run-attribution");
+        String target = "--target=browser:cdp=" + endpoint;
+        ok(project, "browser-events", "--run-id=helper", target);
+        long cursor = ok(project, "browser-events", "--start", "--run-id=agent").path("cursor").asLong();
+        ok(project, "browser-events", "--run-id=other");
+        visit(project, "/");
+        ok(project, "dialogs", "--policy=dismiss", target);
+        ok(project, "cdp", "--method=Runtime.evaluate", target,
+                "--params={\"expression\":\"setTimeout(()=>{throw new Error('scoped-boom')},0);setTimeout(()=>alert('scoped-dialog'),0)\"}");
+
+        var follow = PwCommandLiveTest.agentIn(project, "browser-events", "--run-id=agent", "--follow",
+                "--since=" + cursor, "--kinds=console", "--match=hello from page", "--limit=1", "--wait-ms=4000");
+        assertEquals(0, follow.code(), follow.err());
+        assertEquals("agent", JSON.readTree(follow.out().lines().findFirst().orElseThrow()).path("run").asText(), follow.out());
+        JsonNode errors = ok(project, "errors", "--run-id=agent", "--match=scoped-boom", "--wait-ms=4000").path("rows");
+        assertEquals(1, errors.size(), errors.toString());
+        assertEquals("agent", errors.get(0).path("run").asText());
+        for (String kind : List.of("console", "error", "net", "dialog")) {
+            JsonNode shared = ok(project, "browser-events", "--shared", "--since=" + cursor, "--kinds=" + kind,
+                    "--wait-ms=4000").path("rows");
+            assertFalse(shared.isEmpty(), kind);
+            for (JsonNode row : shared) assertEquals("agent", row.path("run").asText(), row.toString());
+            for (String run : List.of("helper", "agent")) {
+                JsonNode scoped = ok(project, "browser-events", "--run-id=" + run, "--since=" + cursor,
+                        "--kinds=" + kind).path("rows");
+                assertFalse(scoped.isEmpty(), run + " " + kind);
+                for (JsonNode row : scoped) assertEquals(run, row.path("run").asText(), row.toString());
+            }
+        }
+        JsonNode status = ok(project, "browser-events", "--status");
+        assertEquals("agent", status.path("run").asText());
+        assertEquals("helper", status.path("hostRun").asText());
+        assertEquals("agent", ok(project, "browser-events", "--status", "--run-id", "agent").path("run").asText());
+        JsonNode defaultRows = ok(project, "browser-events", "--since=" + cursor, "--kinds=console").path("rows");
+        assertFalse(defaultRows.isEmpty());
+        for (JsonNode row : defaultRows) assertEquals("helper", row.path("run").asText());
+    }
+
+    @Test
     void limitedReadKeepsNewestMatchesAndProjectsWithoutLosingItsCursor() throws Exception {
         Path project = project("limited");
         JsonNode startedReply = ok(project, "browser-events", "--start", "--target=browser:cdp=" + endpoint);

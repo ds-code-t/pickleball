@@ -154,11 +154,12 @@ final class NetCommands {
     /** {@code net --capture-bodies=none|api|all [--max-kb=256]}. */
     static ObjectNode net(ProtoHost host, Map<String, String> f) {
         Bodies b = bodies(host);
-        if (!host.stateMap().containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
         String mode = f.getOrDefault("capture-bodies", b.mode).toLowerCase(Locale.ROOT);
         if (!List.of("none", "api", "all").contains(mode)) {
             throw new IllegalArgumentException("error: --capture-bodies is none, api or all\nfix: net --capture-bodies=api --max-kb=256");
         }
+        host.hub().includeKind(ContextCommands.callerRun(f, host.run()), "net");
+        if (!host.stateMap().containsKey("events.source")) EventCommands.ensureStarted(host, Map.of());
         b.mode = mode;
         b.maxKb = EventCommands.parseInt(f.get("max-kb"), b.maxKb);
         String via = String.valueOf(host.stateMap().get("events.source"));

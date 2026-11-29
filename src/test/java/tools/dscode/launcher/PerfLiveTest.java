@@ -84,6 +84,20 @@ class PerfLiveTest {
     }
 
     @Test
+    void networkCaptureArmsTheCallingRunsReportOnAnExistingHost() throws Exception {
+        Path p = project("scoped-network-report");
+        ok(p, "browser-events", "--start", "--run-id=helper");
+        ok(p, "net", "--capture-bodies=all", "--run-id", "agent");
+        go(p);
+        JsonNode events = ok(p, "browser-events", "--shared", "--kinds=net", "--match=finished",
+                "--wait-ms=4000").path("rows");
+        assertFalse(events.isEmpty(), events.toString());
+        JsonNode report = ok(p, "perf", "--report", "--run-id=agent");
+        assertTrue(report.path("slowestRequests").toString().contains(base + "/"), report.toString());
+        assertFalse(report.has("spillRun"), report.toString());
+    }
+
+    @Test
     void twoRunsReadAndReportTheirOwnRowsOnOneHost() throws Exception {
         Path p = project("per-run-streams");
         go(p);

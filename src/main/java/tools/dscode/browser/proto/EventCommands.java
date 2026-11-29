@@ -28,12 +28,14 @@ final class EventCommands {
 
     static void register() {
         ProtoHost.register("host.status", (host, f) -> {
-            ObjectNode out = ProtoJson.obj().put("op", "host").put("session", host.session()).put("run", host.run());
+            String run = ContextCommands.callerRun(f, host.hub().captureRun());
+            ObjectNode out = ProtoJson.obj().put("op", "host").put("session", host.session())
+                    .put("run", run).put("hostRun", host.run());
             out.put("protocols", host.protocols().summary()).put("cursor", host.hub().cursor());
             Object source = host.stateMap().get("events.source");
             out.put("events", source == null ? "off" : String.valueOf(source));
             out.put("spill", (f.containsKey("shared") ? host.hub().sharedSpillFile()
-                    : host.hub().spillFile(ContextCommands.callerRun(f, host.run()))).toString());
+                    : host.hub().spillFile(run)).toString());
             Object dom = host.stateMap().get("dom.via");
             out.put("dom", dom == null ? "off" : String.valueOf(dom));
             out.put("routes", RouteCommands.state(host).rules.size());
@@ -81,7 +83,7 @@ final class EventCommands {
         String owner = ContextCommands.callerRun(f, host.run());
         Set<String> asked = kinds(f);
         host.hub().subscribe(owner, asked, true);
-        ObjectNode out = ensureStarted(host, f);
+        ObjectNode out = ensureStarted(host, f).put("run", owner);
         if (host.hub().enabled()) {
             out.put("spill", host.hub().spillFile(owner).toString());
             Set<String> configured = host.hub().kinds();
@@ -189,11 +191,10 @@ final class EventCommands {
 
     static ObjectNode read(ProtoHost host, Map<String, String> f) throws Exception {
         Set<String> requested = kinds(f);
-        String caller = ContextCommands.callerRun(f, null);
-        String owner = f.containsKey("shared") ? null : caller;
-        if (owner != null || !host.stateMap().containsKey("events.source") && caller == null) {
+        String owner = f.containsKey("shared") ? null : ContextCommands.callerRun(f, host.run());
+        if (owner != null) {
             // Read filters are independent of the run's capture settings.
-            host.hub().subscribe(owner == null ? host.run() : owner, null, false);
+            host.hub().subscribe(owner, null, false);
         }
         String via = ensureStarted(host, f).path("via").asText();
         int limit = parseInt(f.get("limit"), 200);

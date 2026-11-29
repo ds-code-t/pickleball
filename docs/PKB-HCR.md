@@ -5,3 +5,5 @@
 After a successful `export-guidance`, load `.pickleball/AGENT-GUIDE.md` first, then the full catalog at `.pickleball/PKB-HCR.md`. The results template is `.pickleball/PKB-HCR-scoreboard.md`. Inside the published jar those files are `META-INF/pickleball/guidance/PKB-HCR.md` and `META-INF/pickleball/guidance/PKB-HCR-scoreboard.md`.
 
 Invoke with `Run PKB-HCR` (the whole catalog), `Run PKB-HCR HCR-12` (one test), or `Run PKB-HCR paired only`. The whole catalog runs only when the project owner explicitly asks.
+
+For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.

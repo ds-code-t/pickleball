@@ -35,8 +35,13 @@ final class ProtoVerbs {
     }
 
     static int run(String[] args, Path project, PrintStream out, PrintStream err) {
+        return run(args, project, null, out, err);
+    }
+
+    static int run(String[] args, Path project, String callerRun, PrintStream out, PrintStream err) {
         String command = args.length == 0 ? "" : args[0];
         Map<String, String> flags = PwCommand.flags(args);
+        if (callerRun != null) flags.put("run-id", callerRun);
         List<String> positional = PwCommand.positional(args, project);
         if (!positional.isEmpty()) flags.put("_args", String.join(" ", positional));
         try {
@@ -58,7 +63,10 @@ final class ProtoVerbs {
             if ("perf".equals(command) && flags.containsKey("report")) {
                 // E9: the Browser report section, read from the run's NDJSON spill; no browser needed.
                 String run = flags.getOrDefault("run-id", flags.getOrDefault("run", System.getenv("PKB_RUN_ID")));
-                if (run == null || run.isBlank()) run = "live";
+                if (run == null || run.isBlank()) {
+                    JsonNode host = ProtoClient.running(project);
+                    run = host == null ? "live" : host.path("run").asText("live");
+                }
                 run = run.trim();
                 if (!ProtoHost.validRunId(run)) {
                     return fail(err, "error: invalid run id\nfix: pass --run-id=<run>");

@@ -356,10 +356,12 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-48 (M-LS-05 Event streams (A))** — Covers: `observe`, `events`, `browser-events --follow`, `chat --follow`, `record --follow`.
 - Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` only on a Workbench worker session: on a `start` session `events --follow --type=...` fails `No healthy Workbench session`. On a `start` session use `pkb browser-events --follow --kinds=<kind>` for page events and `pkb chat --follow` for chat.
 - Assert: each stream returns those rows and ends on its timeout. A stream leaves no process behind (`doctor`).
+- Scope: the first browser-event follow observes future page activity for A's run. Use `--shared` when inspecting the combined view or activity captured earlier by another run.
 
 **HCR-49 (M-LS-06 Page errors and logpoints (H→A))** — Covers: `errors`, `logpoint`, source location.
-- Steps: A runs `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5`, then `pkb logpoint --list` and `pkb logpoint --clear`.
+- Steps: A runs `pkb browser-events --start` and `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5` under the same run, then `pkb logpoint --list` and `pkb logpoint --clear`.
 - Assert: the error row has `manual-boom`, `manual.js`, line 2. The console has a `[logpoint <id>]` row with `1`. After `--clear`, `--list` is empty.
+- Scope: the reads return A's captured errors and console rows by default. Use `--shared` to inspect the combined view, including events captured earlier by another run.
 
 ### DT — DevTools and protocol verbs
 
@@ -380,6 +382,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 **HCR-53 (M-DT-04 Network capture (H→A))** — Covers: `net --capture-bodies`, net rows, `net-body`, `har`.
 - Steps: A runs `pkb net --capture-bodies=all`, then `pkb har --start`. H clicks `Load data`. A runs `pkb browser-events --kinds=net --match=data.json --limit=3`, then `pkb net-body --request-id=<id>`, then `pkb har --stop --out=C:\pkb-manual\s.har`.
 - Assert: a net row with timing and bytes. The body is `{"v":"real"}`. The HAR file contains `data.json`.
+- Scope: `net --capture-bodies` starts observing network rows for A's run. Read with the same run ID. Use `--shared` for the combined view or earlier requests captured by another run.
 
 **HCR-54 (M-DT-05 Network control (A→H))** — Covers: `net-route`, `net-unroute`, `net-block`, `net-headers`, `net-cache`.
 - Steps: A runs `pkb net-route --match=*data.json --action=fulfill --status=200 --body=routed`, and H clicks `Load data`. A runs `pkb net-unroute --all`, then `pkb net-block --match=*data.json`, and H clicks again. A runs `pkb net-unroute --all`, then `pkb net-headers --set=@C:\pkb-manual\headers.json` (`{"X-Manual":"1"}`), and H clicks again. Then A runs `pkb browser-events --kinds=net --match=data.json --limit=1`, `pkb net-headers --clear`, `pkb net-cache --disable`, and `pkb net-cache --enable`.
@@ -428,7 +431,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 **HCR-65 (M-DT-16 Performance, memory, screencast (A))** — Covers: `perf`, `memory`, `screencast`.
 - Steps (A): `pkb perf --metrics`, then `pkb perf --vitals`, `pkb perf --trace-start`, then H clicks Go, then `pkb perf --trace-stop --out=C:\pkb-manual\trace.json` and `pkb perf --report --slowest=3`. Then `pkb memory --gc`, `pkb memory --snapshot --out=C:\pkb-manual\h.heapsnapshot --max-mb=200`, `pkb screencast --start --frames-dir=C:\pkb-manual\frames --fps=2`, then H clicks Go, then `pkb screencast --stop`.
 - Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0.
-- Per-run check for report row 14. Run `perf --vitals --run-id=agent` on the browser started by helper. `perf --report --run-id=agent` shows the vitals using the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample.
+- Per-run check. On the browser started by helper, run `browser-events --start --run-id=agent`, then `perf --vitals --run-id=agent` and have H click Load data. `browser-events --status --run-id=agent` reports `run=agent`. `perf --report --run-id=agent` shows the vitals and completed request from the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample and request.
 
 **HCR-66 (M-DT-17 Audits, service workers, security, CSP, auth (A))** — Covers: `audits`, `sw`, `security`, `csp`, `net-auth`.
 - Steps (A): `pkb audits --check-forms`, then `pkb audits --list`. The page labels its fields, so expect few form issues. Then `pkb sw --list --wait-ms=3000`, `pkb sw --bypass`, `pkb sw --bypass=false`, and `pkb sw --unregister=http://127.0.0.1:8765/`. Then `pkb security --ignore-cert-errors`, `pkb security --ignore-cert-errors=false`, `pkb csp --bypass`, `pkb csp --bypass=false`, `$env:PKB_MANUAL_AUTH='u:p'`, `pkb net-auth --credential=env:PKB_MANUAL_AUTH`, and `pkb net-auth --clear`.

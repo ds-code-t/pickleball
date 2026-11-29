@@ -11,7 +11,7 @@ Schema `urn:pickleball:browser-event:1`. One JSON object per row; fields are omi
 | `seq` | Monotonic per session; the cursor for `--since`. |
 | `at` | ISO-8601 time with offset, when the row was recorded. |
 | `session` | The protocol host session id. |
-| `run` | The run receiving the row. A shared browser observation can appear in several runs with the same `seq`. The combined view shows it once, with the first receiving run or the host run if no run subscribed to that kind. `browser-events --step= --scenario=` sets context for its caller. |
+| `run` | The run receiving the scoped row. Several runs can observe the same page event with the same `seq`. In the combined view, a page event appears once under the first explicit capture for that kind, or under the host run if there is none. A command-produced measurement such as a vitals sample belongs to its caller. `browser-events --step= --scenario=` sets context for its caller. |
 | `context` | Tab or target id (CDP target id, BiDi browsing context). |
 | `frame` | Frame id for navigation rows. |
 | `source` | `playwright`, `bidi`, `cdp`, `classic`, or `runtime`. |
@@ -35,7 +35,9 @@ Reads return rows in ascending sequence order. Omit `--limit` to get up to 200 r
 
 `--fields=seq,text` projects the named row keys. Names are case-sensitive, comma-separated, and trimmed. Unknown keys are rejected with an error listing known keys. A known optional field is omitted from a row when absent. The reply stays JSON for reads and NDJSON for follow. The cursor still uses the last delivered event's sequence when you omit `seq` from the projection.
 
-Use `--run-id=<id>` or `PKB_RUN_ID` to select the run for start, read, follow, or status. Run IDs name directories and follow the platform's path matching rules. `--start --kinds=...` sets that run's capture kinds for future events without restarting the backend. A scoped read or follow starts capture for a new run with all configured kinds. Its own `--kinds` only filters the reply. `--dom` adds DOM batches to the calling run's capture and uses the host's shared observer. Without a run ID, reads use the combined view. Pass `--shared` to request it explicitly, including when `PKB_RUN_ID` is set. Use the same view and filters when resuming a follow. There is no historical backfill when a run starts capturing.
+Reads, follow and `errors` use the calling run (`--run-id=<id>`, then `PKB_RUN_ID`, then the protocol host run). Run IDs name directories and follow the platform's path matching rules. For a run without capture settings, a first scoped read or follow starts observing future events on the attached page with all configured kinds. Use `--shared` for the combined view, including earlier activity outside your run's capture. Use the same view and filters when resuming a follow.
+
+`--start --kinds=...` sets the run's capture kinds for future events without restarting the backend and returns a start cursor. On a read, `--kinds` filters the reply. `net --capture-bodies`, `logpoint`, `dialogs` and `--dom` add their page event kinds to the caller's capture. `--status` reports the requested run or the first explicit capture, with the original host run in `hostRun`.
 
 ## Toggles and retention
 
@@ -116,7 +118,7 @@ WebSocket rows (`kind=ws`): `created`, `handshake`, `frame-sent`, `frame-receive
 
 `perf --metrics` returns CDP `Performance.getMetrics`, or navigation timing and `performance.memory` from the page on other backends. `perf --trace-start [--categories=]` and `perf --trace-stop --out=trace.json` record CDP `Tracing` as Chrome trace-event JSON (open it in DevTools or Perfetto); `--format=playwright` records a Playwright trace zip instead, and `--aria-snapshots`/`--screen-snapshots` pass through (also on `pw trace start`). `memory --gc` collects garbage (Playwright `requestGC`, CDP `HeapProfiler.collectGarbage`); `memory --snapshot --out= --max-mb=` streams a heap snapshot to a file and stops at the cap (`truncated:true`).
 
-The run summary (`workbench/summary.json`) gains a `browser` section and `workbench/browser.html` when the run has a browser-events spill: vitals per navigation, the 10 slowest requests, failed requests and JS errors (URLs, timings and first lines only; no bodies or headers). `perf --report [--run-id=<id>]` builds the same section on demand from the selected run. It also honors `PKB_RUN_ID` and defaults to `live`. `perf --report --shared` reads the combined spill and writes `.pickleball/proto/workbench/browser.html`. With an older host record, the legacy fallback still names the spill it read in `spillRun`.
+The run summary (`workbench/summary.json`) gains a `browser` section and `workbench/browser.html` when the run has a browser-events spill: vitals per navigation, the 10 slowest requests, failed requests and JS errors (URLs, timings and first lines only; no bodies or headers). `perf --report [--run-id=<id>]` reads the calling run's spill. Without an explicit run or `PKB_RUN_ID`, it reads the running protocol host's run, or `live` when the host is stopped. `perf --report --shared` reads the combined spill and writes `.pickleball/proto/workbench/browser.html`. With an older host record, the legacy fallback still names the spill it read in `spillRun`.
 
 ## Security, audits, workers, service workers, storage and lifecycle
 
