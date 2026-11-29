@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * One self-contained HTML page. The script is inline. Nothing is loaded from
@@ -139,22 +140,30 @@ public final class DashboardHtml {
                   markersByRun.get(marker.runId).push(marker);
                 }
                 $("when").textContent = data.generatedAt || "";
-                const times = [...new Set(data.markers.map(m => m.at).filter(Boolean))].sort();
+                const times = data.times;
                 const rewind = $("rewind");
                 rewind.max = String(Math.max(0, times.length - 1));
                 rewind.value = rewind.max;
                 let selected = data.runs.length ? data.runs[0].id : "";
                 function cursor() { return times.length ? times[Number(rewind.value)] : ""; }
-                function visible(at) { const end = cursor(); return !end || !at || at <= end; }
+                function visible(at) { return !at || !times.length || data.timeIndex[at] <= Number(rewind.value); }
+                function matchesEntity(id, filter) {
+                  const split = id.indexOf("#");
+                  const type = id.slice(0, split);
+                  const key = id.slice(split + 1);
+                  const hash = filter.indexOf("#");
+                  return hash > 0
+                    ? type.toLowerCase() === filter.slice(0, hash).toLowerCase() && key === filter.slice(hash + 1)
+                    : type.toLowerCase() === filter.toLowerCase() || key === filter;
+                }
                 function runsNow() {
                   const status = $("status").value.trim().toLowerCase();
                   const feature = $("feature").value.trim().toLowerCase();
-                  const entity = $("entity").value.trim().toLowerCase();
+                  const entity = $("entity").value.trim();
                   const text = $("text").value.trim().toLowerCase();
-                  const end = cursor();
                   return data.runs.filter(run => {
                     const markers = markersByRun.get(run.id) || [];
-                    if (end && run.startedAt && run.startedAt > end) return false;
+                    if (!visible(run.startedAt)) return false;
                     if (status && String(run.status).toLowerCase() !== status) return false;
                     if (feature && !(run.features || []).join("\\n").toLowerCase().includes(feature) && !String(run.featurePath).toLowerCase().includes(feature)) return false;
                     if (text) {
@@ -163,7 +172,8 @@ public final class DashboardHtml {
                       if (!blob.includes(text) && !markerHit) return false;
                     }
                     if (entity) {
-                      const hit = markers.some(m => (m.kind === "entity" || m.kind === "case") && (entity.includes("#") ? m.id.toLowerCase() === entity : m.id.toLowerCase().includes(entity)) && visible(m.at));
+                      const hit = markers.some(m => (m.kind === "entity" || m.kind === "case")
+                        && matchesEntity(m.id, entity) && visible(m.at));
                       if (!hit) return false;
                     }
                     return true;
@@ -481,7 +491,7 @@ public final class DashboardHtml {
     /** Static run list ordered by start time. The JSON array above keeps insertion order. */
     private static String staticTimeline(DashboardSnapshot page) {
         List<DashboardSnapshot.RunView> ordered = new ArrayList<>(page.runs());
-        ordered.sort(Comparator.comparing(run -> run.startedAt() == null ? "" : run.startedAt()));
+        ordered.sort(SqliteDashboardSource.RUN_ORDER);
         StringBuilder section = new StringBuilder();
         section.append("<section id=\"run-timeline\"><h2>Runs by start</h2><ol>");
         for (DashboardSnapshot.RunView run : ordered) {
@@ -522,10 +532,12 @@ public final class DashboardHtml {
             appendEvidence(out, page.evidence().get(run.id()));
             out.append('}');
         }
+        List<DashboardSnapshot.Marker> markers = page.markers().stream().sorted(
+                Comparator.comparing(DashboardSnapshot.Marker::at, DashboardQuery.TIME_ORDER)).toList();
         out.append("],\"markers\":[");
-        for (int i = 0; i < page.markers().size(); i++) {
+        for (int i = 0; i < markers.size(); i++) {
             if (i > 0) out.append(',');
-            DashboardSnapshot.Marker marker = page.markers().get(i);
+            DashboardSnapshot.Marker marker = markers.get(i);
             out.append("{\"at\":\"").append(esc(marker.at()))
                     .append("\",\"kind\":\"").append(esc(marker.kind()))
                     .append("\",\"id\":\"").append(esc(marker.id()))
@@ -534,8 +546,28 @@ public final class DashboardHtml {
                     .append("\",\"stepId\":\"").append(esc(marker.stepId()))
                     .append("\"}");
         }
-        out.append("]}");
+        out.append(']');
+        appendTimeIndex(out, page);
+        out.append('}');
         return out.toString();
+    }
+
+    private static void appendTimeIndex(StringBuilder out, DashboardSnapshot page) {
+        List<String> ordered = Stream.concat(page.runs().stream().map(DashboardSnapshot.RunView::startedAt),
+                        page.markers().stream().map(DashboardSnapshot.Marker::at))
+                .filter(at -> at != null && !at.isBlank())
+                .distinct().sorted(DashboardQuery.TIME_ORDER).toList();
+        List<String> positions = new ArrayList<>();
+        out.append(",\"timeIndex\":{");
+        for (int i = 0; i < ordered.size(); i++) {
+            String at = ordered.get(i);
+            if (positions.isEmpty() || DashboardQuery.TIME_ORDER.compare(at, positions.getLast()) != 0) {
+                positions.add(at);
+            }
+            if (i > 0) out.append(',');
+            out.append('"').append(esc(at)).append("\":").append(positions.size() - 1);
+        }
+        out.append("},\"times\":").append(array(positions));
     }
 
     private static void appendEvidence(StringBuilder out, DashboardSnapshot.RunEvidence evidence) {

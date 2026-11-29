@@ -367,7 +367,7 @@ public final class DashboardHistory {
         for (DashboardSnapshot.RunView run : group) {
             Set<String> seen = new HashSet<>();
             for (String value : failures.getOrDefault(run.id(), List.of())) {
-                String text = excerpt(value);
+                String text = value.strip();
                 if (text.isEmpty() || !seen.add(text)) continue;
                 counts.merge(text, 1, Integer::sum);
             }
@@ -377,7 +377,7 @@ public final class DashboardHistory {
             if (entry.getValue() >= 2) shared.add(entry.getKey());
         }
         shared.sort(String::compareTo);
-        return shared.size() <= 20 ? shared : shared.subList(0, 20);
+        return shared.stream().map(DashboardHistory::excerpt).distinct().limit(20).toList();
     }
 
     private static String summary(

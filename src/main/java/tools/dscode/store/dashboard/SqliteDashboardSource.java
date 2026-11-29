@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads the embedded store files for one project. A later backend implements
@@ -338,28 +339,53 @@ public final class SqliteDashboardSource implements DashboardSource {
                 + " UNION ALL SELECT se.run_id, st.step_text FROM " + r + "step_executions st JOIN "
                 + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
                 + " UNION ALL SELECT run_id, path FROM " + r + "artifacts"
-                + " UNION ALL SELECT se.run_id, u.entity_type || '#' || u.entity_id FROM " + r + "entity_usages u JOIN "
-                + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
-                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
-                + " UNION ALL SELECT rl.run_id, lk.entity_type || '#' || lk.entity_id FROM " + r
-                + "log_entity_links lk JOIN " + r + "run_logs rl ON rl.id = lk.log_id");
+                + " UNION ALL SELECT run_id, entity_type || '#' || entity_id FROM (" + entityRows(r) + ")");
         if (tableHas(open.connection(), r, "run_logs", "message")) {
             sql.append(" UNION ALL SELECT run_id, message FROM ").append(r).append("run_logs");
         }
         if (open.entities() && table(open.connection(), "", "entities")) {
-            sql.append(" UNION ALL SELECT se.run_id, e.source_file").append(usageDataJoin(r));
+            sql.append(" UNION ALL ").append(dataFileRows(r));
         }
         String needle = element.toLowerCase(Locale.ROOT);
-        var hits = new HashSet<String>();
+        Set<String> hits = new HashSet<>();
         try (PreparedStatement statement = open.connection().prepareStatement(
-                "SELECT DISTINCT run_id FROM (" + sql + ") WHERE instr(lower(hint), lower(?)) > 0")) {
+                "SELECT run_id, hint FROM (" + sql + ") WHERE instr(lower(hint), lower(?)) > 0"
+                        + " OR length(CAST(hint AS BLOB)) > length(hint)")) {
             statement.setString(1, element);
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) hits.add(rows.getString(1));
+                // SQLite lower() only folds ASCII. Check Unicode evidence with the same rule as run headers.
+                while (rows.next()) {
+                    if (rows.getString(2).toLowerCase(Locale.ROOT).contains(needle)) hits.add(rows.getString(1));
+                }
             }
         }
+        addCaseTypeMatches(open, hits, needle);
         headers.removeIf(run -> !hits.contains(run.id()) && !List.of(run.id(), run.scenario(), run.note(), run.featurePath())
                 .stream().anyMatch(value -> value.toLowerCase(Locale.ROOT).contains(needle)));
+    }
+
+    private static void addCaseTypeMatches(DashboardAccess.Open open, Set<String> hits, String needle) throws SQLException {
+        Map<String, String> types = caseTypes(open);
+        if (!"unspecified".contains(needle)
+                && types.values().stream().noneMatch(type -> type.toLowerCase(Locale.ROOT).contains(needle))) return;
+        try (PreparedStatement query = open.connection().prepareStatement(
+                "SELECT DISTINCT run_id, entity_type, entity_id FROM (" + entityRows(open.runs())
+                        + ") WHERE lower(trim(entity_type)) = 'case'");
+             ResultSet rows = query.executeQuery()) {
+            while (rows.next()) {
+                String key = (rows.getString(2) + "#" + rows.getString(3)).toLowerCase(Locale.ROOT);
+                String type = types.getOrDefault(key, "unspecified");
+                if (type.toLowerCase(Locale.ROOT).contains(needle)) hits.add(rows.getString(1));
+            }
+        }
+    }
+
+    private static String entityRows(String r) {
+        return "SELECT u.logged_at, u.entity_type, u.entity_id, se.run_id FROM " + r
+                + "entity_usages u JOIN " + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
+                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
+                + " UNION ALL SELECT rl.logged_at, lk.entity_type, lk.entity_id, rl.run_id FROM " + r
+                + "log_entity_links lk JOIN " + r + "run_logs rl ON rl.id = lk.log_id";
     }
 
     private static void usages(
@@ -371,17 +397,10 @@ public final class SqliteDashboardSource implements DashboardSource {
             Map<String, Integer> caseTypes,
             Map<String, String> types
     ) throws SQLException {
-        String r = open.runs();
-        String marks = marks(runIds.size());
-        String sql = "SELECT u.logged_at, u.entity_type, u.entity_id, se.run_id FROM " + r
-                + "entity_usages u JOIN " + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
-                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id WHERE se.run_id IN (" + marks + ") "
-                + "UNION ALL SELECT rl.logged_at, lk.entity_type, lk.entity_id, rl.run_id FROM " + r
-                + "log_entity_links lk JOIN " + r + "run_logs rl ON rl.id = lk.log_id WHERE rl.run_id IN (" + marks + ")";
-        List<String> args = new ArrayList<>(runIds);
-        args.addAll(runIds);
+        String sql = "SELECT logged_at, entity_type, entity_id, run_id FROM (" + entityRows(open.runs())
+                + ") WHERE run_id IN (" + marks(runIds.size()) + ")";
         try (PreparedStatement statement = open.connection().prepareStatement(sql)) {
-            bind(statement, args);
+            bind(statement, runIds);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     String type = text(rows.getString(2));
@@ -435,10 +454,9 @@ public final class SqliteDashboardSource implements DashboardSource {
         Map<String, String> types = new LinkedHashMap<>();
         if (!open.entities() || !table(open.connection(), "", "entities")) return types;
         try (PreparedStatement statement = open.connection().prepareStatement(
-                "SELECT entity_type, entity_id, payload_json, source_file FROM entities");
+                "SELECT entity_type, entity_id, payload_json FROM entities WHERE lower(trim(entity_type)) = 'case'");
              ResultSet rows = statement.executeQuery()) {
             while (rows.next()) {
-                if (!isCase(rows.getString(1))) continue;
                 String key = (text(rows.getString(1)) + "#" + text(rows.getString(2))).toLowerCase(Locale.ROOT);
                 types.put(key, caseType(rows.getString(3)));
             }
@@ -464,15 +482,18 @@ public final class SqliteDashboardSource implements DashboardSource {
     private static Map<String, List<String>> dataFiles(DashboardAccess.Open open, List<String> ids) throws SQLException {
         if (!open.entities() || !table(open.connection(), "", "entities")) return Map.of();
         String r = open.runs();
-        return columnLists(open, "SELECT DISTINCT se.run_id, e.source_file" + usageDataJoin(r)
-                + "WHERE se.run_id IN (" + marks(ids.size()) + ") ORDER BY e.source_file", ids);
+        return columnLists(open, "SELECT DISTINCT run_id, source_file FROM (" + dataFileRows(r) + ")"
+                + " WHERE run_id IN (" + marks(ids.size()) + ") ORDER BY source_file", ids);
     }
 
-    private static String usageDataJoin(String r) {
-        return " FROM entities e JOIN "
-                + r + "entity_usages u ON u.entity_type = e.entity_type AND u.entity_id = e.entity_id JOIN "
+    private static String dataFileRows(String r) {
+        return "SELECT se.run_id, e.source_file FROM entities e JOIN "
+                + r + "entity_usages u ON lower(u.entity_type) = lower(e.entity_type) AND u.entity_id = e.entity_id JOIN "
                 + r + "step_executions st ON st.step_exec_id = u.step_exec_id JOIN "
-                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id ";
+                + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
+                + " UNION ALL SELECT rl.run_id, e.source_file FROM entities e JOIN " + r
+                + "log_entity_links lk ON lower(lk.entity_type) = lower(e.entity_type) AND lk.entity_id = e.entity_id JOIN "
+                + r + "run_logs rl ON rl.id = lk.log_id";
     }
 
     private static List<String> features(String stored, List<String> scenarios) {

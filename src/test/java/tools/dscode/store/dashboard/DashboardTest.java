@@ -311,6 +311,66 @@ class DashboardTest {
     }
 
     @Test
+    void elementHintsKeepUnicodeAndCaseTypeMatches() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE step_executions SET step_text = 'Choisir RÉGLAGE'");
+        }
+        assertEquals(1, history("query", "--element=réglage").path("count").asInt());
+        assertEquals(1, history("query", "--element=billing").path("count").asInt());
+    }
+
+    @Test
+    void logOnlyEntityLinksSelectTheirRunAndDataFile() throws Exception {
+        seed();
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("INSERT INTO run_logs VALUES (1, 'other-run', '2020-01-01T00:00:01Z')");
+            statement.execute("INSERT INTO log_entity_links VALUES (1, 'account', 'ada')");
+        }
+        var runs = history("query", "--run=other-run", "--entity=Account#ada").path("runs");
+        assertEquals(1, runs.size());
+        assertEquals("data/accounts/ada.yaml", runs.get(0).path("data").path(0).asText());
+        assertEquals(1, history("query", "--run=other-run", "--element=accounts/ada.yaml").path("count").asInt());
+    }
+
+    @Test
+    void overlapDoesNotTreatDistinctFailuresWithTheSameExcerptAsShared() throws Exception {
+        seed();
+        String prefix = "a".repeat(170);
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));
+             Statement statement = connection.createStatement()) {
+            statement.execute("UPDATE runs SET started_at = '2020-02-01T00:00:00Z', status = 'FAILED'");
+            statement.execute("ALTER TABLE run_logs ADD COLUMN message TEXT");
+            statement.execute("INSERT INTO run_logs VALUES (1, 'pay-run', '2020-02-01T00:00:01Z', '" + prefix + " x')");
+            statement.execute("INSERT INTO run_logs VALUES (2, 'other-run', '2020-02-01T00:00:01Z', '" + prefix + " y')");
+        }
+        var group = history("overlap").path("groups").get(0);
+        assertEquals(2, group.path("runs").size());
+        assertTrue(group.path("shared").isEmpty(), group.toString());
+    }
+
+    @Test
+    void htmlTimelineOrdersByInstantAndSharesRewindPositionsForEqualTimestamps() throws Exception {
+        var markers = List.of(
+                new DashboardSnapshot.Marker("2020-02-01T00:00:00.500000001Z", "error", "after", "", "run"),
+                new DashboardSnapshot.Marker("2020-02-01T01:00:00.5+01:00", "scenario", "offset", "", "run"),
+                new DashboardSnapshot.Marker("2020-02-01T00:00:00.500Z", "run", "same", "", "run"));
+        String html = DashboardHtml.render(new DashboardSnapshot("", List.of(), markers,
+                List.of(), List.of(), List.of(), List.of()));
+        String open = "<script id=\"data\" type=\"application/json\">";
+        int start = html.indexOf(open) + open.length();
+        var data = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(html.substring(start, html.indexOf("</script>", start)));
+        assertEquals("after", data.path("markers").get(2).path("id").asText());
+        assertEquals(2, data.path("times").size());
+        assertEquals(0, data.path("timeIndex").path(markers.get(1).at()).asInt(-1));
+        assertEquals(0, data.path("timeIndex").path(markers.get(2).at()).asInt(-1));
+        assertEquals(1, data.path("timeIndex").path(markers.get(0).at()).asInt(-1));
+    }
+
+    @Test
     void overlapComparesInstantsAtInclusiveBoundaries() throws Exception {
         seed();
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + StorePaths.runState(project));

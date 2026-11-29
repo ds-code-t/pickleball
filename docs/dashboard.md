@@ -26,6 +26,8 @@ Run details group tracked steps by scenario execution. A failure marker or an ar
 
 Feature links include root-level `.spec.ts` and `.spec.js` test scripts. Report HTML export reads legacy Store files without initializing or upgrading them.
 
+Timeline markers are ordered by instant. Equivalent timestamp spellings share a rewind position. The Data group includes source files for entities linked by step usage or through a run log. The entity filter compares types without case and matches IDs exactly.
+
 `dashboard query` prints one JSON object and does not write the HTML file or the store. Filters are `--from`, `--to`, `--status`, `--feature`, `--run`, `--entity`, `--text`, and `--element`. `--element` is a hint matched against step text, scenario keys, artifact paths, entity ids, and log lines. `--limit` defaults to 20 and stops at 100. The object has `op` `query`, `count`, `total`, and `runs`. Each run has `name`, `ref`, `status`, `startedAt`, `finishedAt`, `feature`, `scenarios`, `artifacts`, `data`, and a short `summary`. MCP `workbench_dashboard_query` forwards the same command. It is not `history-query` and it is not `store query`.
 
 Query replies put the newest matches first and use descending run ID to break ties. `total` counts all matches, and `--limit=0` returns only that count. Text also matches stored scenario keys and feature paths. The HTML export keeps up to 2,000 of the newest matching runs. HTML and query time filters include runs whose start falls within the bounds. A date alone means midnight UTC.
@@ -45,6 +47,8 @@ dashboard xref [--project=<dir>] [--id=<id>] [--selector=<selector>] [--role=<ro
 Overlap and xref compare the instants recorded in ISO timestamps. Equivalent offsets and fractional spellings match at inclusive boundaries. Overlap considers all retained runs and returns groups in start order.
 
 Xref searches all retained runs and returns the newest matches first. Screenshot paths are preserved exactly in JSON and linked from the optional HTML window.
+
+Overlap compares complete failure lines before shortening the displayed excerpts.
 
 ```text
 dashboard overlap [--project=<dir>] [--from=<iso>] [--to=<iso>] [--limit=<n>]
