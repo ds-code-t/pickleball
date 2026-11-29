@@ -1,5 +1,18 @@
 # Pickleball Tech Debt
 
+## Short term: dashboard follow-ups (3.0.0, added 2026-11-28)
+
+Open items left after the Codex dashboard polish merged at `0b4979d6` on `3.0.0-spine`. Notes are in `docs/maintainer/3.0.0-hcr-fixes/dashboard-timeline.md` and `dashboard-launch.md`.
+
+| # | Item | What is left |
+|---|------|--------------|
+| D1 | Physical pinch zoom | Two-finger pinch passes synthetic touch tests. Trackpad pinch that arrives as wheel events works. Not yet checked on a real touchscreen in Windows Chrome. |
+| D2 | Headed Tracking button | The Tracking tab export button has not been checked in a headed desktop launch. |
+| D3 | Query profiling | The cross-reference and overlap dashboard queries have not been profiled on a large store. |
+| D4 | Unkeyed evidence attribution | Logs with no step key, imported screenshots, and exceptions are not yet tied to the step that produced them. |
+| D5 | Exception drill-down | No exception-cluster drill-down view yet. |
+| D6 | Historical source view | The dashboard cannot yet show scenario or glue source as it was at a run's recorded Git commit. |
+
 ## CI hosts
 
 Push and pull-request CI (`.github/workflows/agent-contract.yml`) runs jobs `windows`, `macos`, `dom-engine-live` (Linux, live Chrome), and `gate`, plus `.github/workflows/sqlite-index.yml`. The repository is public, so the `macos` job costs no Actions minutes. `macos` runs only targeted tests: Store server start (also under a path with spaces), the Store sandbox, run-state, and isolation suites, `CucumberBoundaryTest`, the agent-surface routing tests, the live agent-surface popup, `MacAccessibilityScriptTest` (osacompile), and the desktop live snapshot. It is not a full macOS regression. sqlite-jdbc parity tests still do not run on a macOS runner; that part stays tech debt. Do not treat a green Windows job as a macOS result.
