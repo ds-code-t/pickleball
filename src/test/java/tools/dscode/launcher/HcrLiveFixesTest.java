@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import tools.dscode.browser.proto.ProtoClient;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -37,7 +38,11 @@ class HcrLiveFixesTest {
 
     @AfterEach
     void stop() {
-        ConsumerReadyCommands.stopQuiet(temp);
+        try {
+            ProtoClient.stop(temp);
+        } finally {
+            ConsumerReadyCommands.stopQuiet(temp);
+        }
     }
 
     /** HCR-10: a --block=true overlay refused clicks but a typed act went through with applied=true. */
@@ -113,6 +118,50 @@ class HcrLiveFixesTest {
         }
         assertTrue(state.toString().contains("\"x\":300"), "panel moved by navigate: " + state);
         assertTrue(state.toString().contains("\"collapsed\":true"), "dock reset by navigate: " + state);
+    }
+
+    /** HCR-22: page-history must replay the collaboration layer after replacing the document. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void pageHistoryReloadRestoresTheLayer() throws Exception {
+        assertReloadRestoresLayer("--reload");
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void pageHistoryHardReloadRestoresTheLayer() throws Exception {
+        assertReloadRestoresLayer("--reload=hard");
+    }
+
+    private void assertReloadRestoresLayer(String reload) throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=guide"));
+        reply(agent("pin", "--text=Reload pin"));
+        Path steps = Files.writeString(temp.resolve("reload-guide.json"),
+                """
+                [{"t":"#go","say":"Click Go","do":"click"},
+                 {"t":"#note","say":"Enter a note","do":"input"}]
+                """);
+        reply(agent("guide", "--steps=@" + steps, "--id=reload-guide"));
+        reply(agent("guide-next", "--id=reload-guide"));
+        String layer = "!!document.querySelector('pkb-layer')?.shadowRoot.querySelector('[data-pkb-dock]')"
+                + " && document.querySelector('[data-pkb-card=pin]')?.textContent === 'Reload pin'"
+                + " && document.querySelector('#note').getAttribute('data-pkb-guide-step') === 'reload-guide step 2/2 current'";
+        assertTrue(reply(agent("eval", "--world=main", "--expr=window.reloadProbe = true; " + layer))
+                .path("value").asBoolean(), "panel toolbar, pin and guide before reload");
+        JsonNode before = reply(agent("panel-state"));
+        assertTrue(before.path("dock").isObject() && before.path("panel").isObject(), before.toString());
+
+        assertEquals(reload.substring(2), reply(agent("page-history", reload)).path("action").asText());
+        JsonNode state = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            state = reply(agent("panel-state"));
+            if (before.path("dock").equals(state.path("dock")) && before.path("panel").equals(state.path("panel"))
+                    && reply(agent("eval", "--world=main", "--expr=!window.reloadProbe && (" + layer + ")"))
+                    .path("value").asBoolean()) return;
+            Thread.sleep(250);
+        }
+        throw new AssertionError(reload + " did not restore the toolbar, panel, pin and guide in the new document: " + state);
     }
 
     /** HCR-18: the upload-request event names the input #files, and upload --ref=#files failed unknown target. */

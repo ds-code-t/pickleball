@@ -799,6 +799,25 @@ class OverlayRuntimeLiveTest {
         OverlayFixtures.shot(browser, "p5-after-reload");
     }
 
+    /** The host's navigation callback can restore state when the protocol preload is unavailable. */
+    @Test
+    void navigationReplayRestoresTheLayerWithoutTheStatePreload() throws Exception {
+        load("basic.html");
+        openPanel(Map.of("x", "40", "y", "300"));
+        String id = overlay("save", "Replay without preload", null);
+        String preload = UiState.read(AgentStore.root(project, "overlay-live").resolve(UiState.FILE))
+                .path("preload").asText();
+        assertFalse(preload.isBlank());
+        PageSurfaces.removeStatePreload(preload);
+
+        browser.navigate().refresh();
+        assertFalse(shown(id), "the state preload was removed");
+        AgentControl.replayAfterNavigation();
+        awaitShown(id, true);
+        Map<String, Object> panel = panelRect();
+        assertEquals(40, num(panel, "l"), 1.01, panel.toString());
+    }
+
     /** Leaving the page shows nothing there; coming back restores the placement. */
     @Test
     void navigateAwayAndBack() {

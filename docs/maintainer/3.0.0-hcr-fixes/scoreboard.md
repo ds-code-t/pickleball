@@ -105,3 +105,11 @@ Windows targeted tests reported by Codex for launch grouping: `DashboardTest` 26
 ```
 
 Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pinch on a physical touch device in Windows Chrome; headed Tracking-button desktop launch. Other open findings (query profiling, unkeyed log attribution, exception-cluster drill-down, historical source views) stay in the polish notes.
+
+## Consumer retest 2026-11-29 (branch `3.0.0-hcr-1129`, build `a5ea386`)
+
+| Bug | Status | Commit | Tests | Headed check |
+|---|---|---|---|---|
+| 1 (hcr-a1), HCR-22 | Fixed | Recorded after commit | `HcrLiveFixesTest`, `ContextLiveTest`, `OverlayRuntimeLiveTest` | Dan to rerun HCR-22 in headed Chrome. Verify that the panel, toolbar, pin and current guide step return after both reload flags. |
+
+Design and regression details are in [hcr-1129-reload-layer.md](hcr-1129-reload-layer.md).

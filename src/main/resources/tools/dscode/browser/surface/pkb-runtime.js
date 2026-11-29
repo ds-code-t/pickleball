@@ -2778,6 +2778,11 @@
       out.items.push({id: item.id, kind: item.kind, at: item.at, theme: item.host.getAttribute('data-pkb-theme') || '',
         html: copy.outerHTML, locator: item.locator, origin: item.origin});
     });
+    parkedCards.forEach(function (host) {
+      if (host.isConnected && host.querySelector('[data-pkb-card="pin"]')) {
+        out.items.push({id: host.getAttribute('data-pkb-id'), kind: 'pin', html: host.outerHTML, locator: null});
+      }
+    });
     guides.forEach(function (g) {
       var cur = g.steps[g.current];
       out.guides.push({spec: g.spec, at: cur ? cur.n : (g.steps.length ? g.steps[g.steps.length - 1].n + 1 : 1)});
@@ -2802,14 +2807,16 @@
 
   function placeItem(rec) {
     if (document.querySelector('[data-pkb-id="' + CSS.escape(rec.id) + '"]')) return true;
-    var anchor = relocate(rec.locator || {});
-    if (!anchor) return false;
+    var pin = rec.kind === 'pin' && rec.locator === null;
+    var anchor = pin ? null : relocate(rec.locator || {});
+    if (!pin && !anchor) return false;
     var box = document.createElement('div');
     box.innerHTML = rec.html;
     var host = box.firstElementChild;
     if (!host) return true;
     (document.body || document.documentElement).appendChild(host);
-    track(host, anchor, {id: rec.id, kind: rec.kind, at: rec.at, theme: rec.theme, origin: rec.origin});
+    if (pin) parkCards();
+    else track(host, anchor, {id: rec.id, kind: rec.kind, at: rec.at, theme: rec.theme, origin: rec.origin});
     return true;
   }
 
@@ -2832,6 +2839,9 @@
 
   function withdraw() {
     items.forEach(function (item) { if (item.host && item.host.isConnected) item.host.remove(); });
+    parkedCards.forEach(function (host) {
+      if (host.querySelector('[data-pkb-card="pin"]')) host.remove();
+    });
     clear();
     panelClose();
     pendingItems = [];
@@ -3810,6 +3820,7 @@
     },
     snapshot: snapshot,
     restoreWhenReady: restoreWhenReady,
+    restoreIfMissing: function (st) { return restoreState ? true : restoreWhenReady(st); },
     forget: forget,
     resolve: resolve,
     watchUntil: watchUntil,

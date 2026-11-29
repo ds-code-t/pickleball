@@ -79,6 +79,8 @@ This file maps consumer-visible capabilities to implementation anchors, executab
 | Test-site server/fixtures | `maven-consumer-project/src/test/java/com/example/pickleball/support/LocalTestSite.java`; `maven-consumer-project/src/test/resources/site` | browser/service consumer scenarios; `site/text-match.html` | `docs/consumer-project.md`; relevant feature guides |
 | Registered-object cleanup | `ObjectRegistrationSteps.cleanup`; `CurrentScenarioState.scenarioRunCleanUp`. The `cleanup` property runs at scenario end after a pass, a soft failure, or a hard-failed step, and is skipped when `debugBrowser` is true. A hard failure still fails the Cucumber scenario after cleanup. | `release-2-1-16.feature` (pass); `ExpectedFailureRunnerTest.java` (`@expected-failure`, not `@all`) | `docs/object-registration.md`; `docs/nested-steps.md`; `docs/log-and-assert-steps.md` |
 
+For live `page-history` reload behavior, see `ContextCommands.history` for protocol dispatch and `UiState`, `PageSurfaces.replayAfterNavigation`, and `pkb-runtime.js` for layer restoration. `HcrLiveFixesTest` verifies both reload flags with an open panel, toolbar, pin and active guide. `ContextLiveTest` covers the protocol commands.
+
 ## Workbench architecture contract
 
 `pickleball-workbench` is an external controller, not a test runtime. Core/worker and Workbench both use the JDK-only `pickleball-control-protocol`; Workbench has no root Pickleball, Maven Pickleball, published-equivalent, or behavioral `pickleball-control-api` dependency. Never resolve a Workbench compilation problem by restoring one of those dependencies or shading core. Pickleball may contain Workbench; Workbench must not contain Pickleball.

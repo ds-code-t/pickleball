@@ -235,8 +235,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: events say `by=agent`. H sees the Guide tab `badge=` count while the Chat tab is showing, sees the step row move, and then sees no `guide=` rows. A second `guide-done` returns closed and pushes no second event.
 
 **HCR-22 (M-GD-03 Guide survives reload (A, H check))** — Covers: `UiState` re-inject, `pkb-surface` preload.
-- Steps (A): start `g3`, then `pkb page-history --reload`.
-- Assert (H): `snap --include=guide` shows the same current step after the reload.
+- Steps (A): open the Guide tab using `pkb panel-open --tab=guide`, start `g3`, and run `pkb pin --text="Reload marker"`. Run `pkb page-history --reload`, verify the layer, then repeat with `pkb page-history --reload=hard`.
+- Assert (H): after each reload the panel, toolbar and pin return automatically. `panel-state` shows the panel and dock, and `snap --include=guide` shows the same current step.
 
 **HCR-23 (M-GD-04 Missing steps file (A))** — Covers: guide file errors (NEW-2).
 - Steps: `pkb guide --steps=@nope.json`.

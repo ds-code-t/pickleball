@@ -448,6 +448,7 @@ public final class PageSurfaces {
     /** A quit browser must not keep owning handles the host page still uses. */
     private static void forgetDriver(WebDriver webDriver) {
         if (webDriver == null) return;
+        UiState.forgetDriver(webDriver);
         FRAME_LIST.removeIf(owner -> owner.driver == webDriver);
         HIGHLIGHT_SITES.removeIf(site -> site.driver == webDriver);
         OUTLINES.values().removeIf(outline -> outline.driver == webDriver);
@@ -1933,15 +1934,16 @@ public final class PageSurfaces {
     }
 
     /**
-     * Re-reads the session after a navigation in this JVM and draws the stored layers again.
-     * The preload installs the runtime, so a missing-runtime replay does not run on its own.
+     * Replays the saved tab state and any injected session layers after document replacement.
      */
     static void replayAfterNavigation() {
-        if (injectProject == null) return;
         for (Managed page : managed()) {
             try {
+                JsonNode saved = UiState.savedPage(page.driver);
+                if (saved == null && injectProject == null) continue;
                 driver = page.driver;
-                runtimeCall("state", Map.of(), true);
+                if (saved != null) runtimeCall("restoreIfMissing", saved, true);
+                else runtimeCall("state", Map.of(), true);
                 replayStored(page.driver);
             } catch (RuntimeException failure) {
                 BrowserLog.warnOnce("inject-replay", "replay skipped: " + failure.getMessage());
