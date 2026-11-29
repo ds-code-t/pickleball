@@ -125,6 +125,26 @@ class HcrLiveFixesTest {
         assertTextQuestionAnswered();
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void enterInPageFieldRunsKeydownAndSubmitsWithoutVisibleChange() throws Exception {
+        start("""
+                <form onsubmit="event.preventDefault(); window.submissions++">
+                    <input id="note" aria-label="Note" onkeydown="if (event.key === 'Enter' && event.isTrusted) window.enters++">
+                </form>
+                <script>window.enters = 0; window.submissions = 0;</script>
+                """);
+        reply(helper("act", "--kind=type", "--query=Note", "--value=sample"));
+        Capture pressed = helper("act", "--kind=press", "--query=Note", "--value=Enter");
+        assertTrue(mainValue("window.enters === 1"), pressed.out + pressed.err);
+        assertTrue(reply(pressed).path("applied").asBoolean(), pressed.out);
+        assertTrue(mainValue("window.submissions === 1"));
+
+        reply(helper("input", "--via=cdp", "--actions=[{\"type\":\"key\",\"id\":\"k\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"},{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}]"));
+        assertTrue(mainValue("window.enters === 2 && window.submissions === 2"));
+    }
+
     private void openTextQuestion() throws Exception {
         start();
         reply(agent("panel-open", "--tab=chat", "--minimized=false"));

@@ -386,6 +386,11 @@ public final class PageActions {
     private static final int META = 4;
     private static final int SHIFT = 8;
 
+    /** Sends native Enter to the browser's currently focused control. */
+    public static void pressEnter(CdpConnection cdp) {
+        key(cdp, "Enter");
+    }
+
     private static ObjectNode key(CdpConnection cdp, String key) {
         if (key == null || key.isBlank()) throw new CdpException("invalid key");
         if (key.contains(" ") && key.contains("+")) throw new CdpException("invalid key");
@@ -440,7 +445,7 @@ public final class PageActions {
         String raw = token == null ? "" : token;
         String name = raw.toUpperCase(Locale.ROOT);
         return switch (name) {
-            case "ENTER" -> new Stroke("Enter", "Enter", 13, null);
+            case "ENTER" -> new Stroke("Enter", "Enter", 13, "\r");
             case "TAB" -> new Stroke("Tab", "Tab", 9, null);
             case "ESCAPE" -> new Stroke("Escape", "Escape", 27, null);
             case "ARROWUP" -> new Stroke("ArrowUp", "ArrowUp", 38, null);

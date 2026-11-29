@@ -1474,7 +1474,7 @@ public final class TargetVerb {
     /** Focuses the node and reports whether it is the active element. */
     private static boolean focusConfirmed(CdpConnection cdp, DomNode node) {
         String read = callOnNode(cdp, cdpSessionOf(node), node,
-                "function(){ this.focus(); return document.activeElement===this; }");
+                "function(){ this.focus(); return this.getRootNode().activeElement===this; }");
         return "true".equals(read);
     }
 
@@ -2555,6 +2555,16 @@ public final class TargetVerb {
             if (!blockedBy.isBlank()) return Effect.covered(inputOff ? "js" : "cdp", blockedBy);
         }
         if ("type".equals(kind)) return typeInto(session.connection(), node, value, inputOff);
+        if ("press".equals(kind) && "Enter".equalsIgnoreCase(value)) {
+            if (inputOff) {
+                return Effect.refused("js", "Enter needs real input; CDP input is off");
+            }
+            CdpConnection cdp = session.connection();
+            markActing(cdp, AGENT_ACTING_TAIL_MS, runId, !humanRun(project, runId));
+            if (!focusConfirmed(cdp, node)) return Effect.refused("cdp", "target cannot take focus");
+            PageActions.pressEnter(cdp);
+            return Effect.changed("cdp");
+        }
         if (!framed.isBlank()) return actInFrame(session.connection(), framed, kind, value, node);
         if ("click".equals(kind) && insideFrame(node) && !closedShadow(acted)) {
             return clickInPlace(session.connection(), node);

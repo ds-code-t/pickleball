@@ -228,6 +228,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-20 (M-GD-01 Person follows the guide (A→H→A))** — scenario 6. Covers: `guide`, Guide pane, `data-pkb-guide-step`, step events `by=human`.
 - Steps: A runs `pkb panel-open --tab=chat`, then `pkb guide --steps=@C:\pkb-manual\guide-steps.json --id=g1`. H runs `pkb snap --include=guide`, types `abc` into Email, presses Enter, and clicks Go. A runs `pkb ui-poll --wait=30` until both steps are reported.
+- Repeat the input step with `pkb act --kind=press --query=Email --value=Enter` after typing. Check that the command reports `applied:true` and advances the guide.
 - Assert: H sees `guide=g1 step 1/2 ...` on Email, then on Go. Pausing between keystrokes does not end the step. A gets `step` events with `how=input` and `how=click` and `by=human`. The Guide pane shows `Guide done: 2 of 2 steps completed.` Field badges are gone (H `snap`).
 
 **HCR-21 (M-GD-02 Agent moves the guide (A, H check))** — Covers: `guide-next`, `guide-back`, `guide-done`, Guide tab badge.
