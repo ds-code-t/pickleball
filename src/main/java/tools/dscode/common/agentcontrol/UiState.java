@@ -105,8 +105,8 @@ final class UiState {
     }
 
     /** Snapshots the focused page and re-registers the preload. Best effort: a failure is logged, never thrown. */
-    static void sync(Path project, String runId, Map<String, String> args) {
-        if (!PageSurfaces.hasLivePage()) return;
+    static JsonNode sync(Path project, String runId, Map<String, String> args) {
+        if (!PageSurfaces.hasLivePage()) return null;
         Path file = AgentStore.root(project, runId).resolve(FILE);
         try {
             JsonNode previous = read(file);
@@ -115,14 +115,14 @@ final class UiState {
             long expires = args != null && args.get("ttl") != null && !args.get("ttl").isBlank()
                     ? expires(args.get("ttl"), System.currentTimeMillis()) : previous.path("expires").asLong(0L);
             String raw = PageSurfaces.runtimeCall("snapshot", null, false);
-            if (raw == null) return;
+            if (raw == null) return null;
             WebDriver driver = PageSurfaces.liveDriver();
             Page page = new Page(driver, PageSurfaces.focusedTabOf(driver));
             JsonNode snap = AgentStore.JSON.readTree(raw);
             JsonNode kept = previous.path("snap");
             if (empty(snap) && !empty(kept) && !inScope(scope, kept.path("url").asText(""), snap.path("url").asText(""), 0L, 0L)) {
                 // Nothing is shown here because this page is out of the saved scope; keep the saved state.
-                return;
+                return null;
             }
             ObjectNode state = state(snap, scope, expires, pageStateOptIn());
             if (empty(snap)) SAVED_PAGES.remove(page);
@@ -132,7 +132,7 @@ final class UiState {
             PageSurfaces.removeStatePreload(old);
             if (empty(snap)) {
                 Files.deleteIfExists(file);
-                return;
+                return null;
             }
             String id = PageSurfaces.addStatePreload(preloadScript(state));
             // The open document watches its own route changes with the same state the preload replays.
@@ -141,8 +141,10 @@ final class UiState {
             stored.put("preload", id == null ? "" : id);
             if (id != null && !id.isBlank()) PRELOADS.put(file, id);
             write(file, stored);
+            return state;
         } catch (Exception failure) {
             CompositeLog.info("ui", "state sync skipped " + failure.getMessage());
+            return null;
         }
     }
 

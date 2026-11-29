@@ -332,8 +332,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### NV — navigation and re-injection
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
-- Steps (A): place a label on Go. Then `pkb navigate --url-key=URL.components`, `pkb navigate --url=fixture:form`, and `pkb navigate --url=http://127.0.0.1:8765/manual.html`. Then `pkb navigate --url=nope:thing`.
-- Assert: each reply has `url`, `title`, `applied: true`, and `panel: kept`, and the last one exits 1 with `url did not resolve`. H's `snap` shows each page with the panel and chat history.
+- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
 
 ### LS — listeners and push
 

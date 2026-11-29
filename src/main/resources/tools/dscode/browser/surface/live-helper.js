@@ -139,7 +139,11 @@ if (op === 'remove' || op === 'cleanup') {
   });
   if (op === 'cleanup') document.querySelectorAll('[data-pkb-style]').forEach(restoreStyle);
   if (typeof window !== 'undefined' && window.__pkbUi) {
-    if (op === 'cleanup') window.__pkbUi.clear(); else window.__pkbUi.prune();
+    if (op === 'cleanup') window.__pkbUi.clear();
+    else {
+      removed += window.__pkbUi.removePending(spec.id);
+      window.__pkbUi.prune();
+    }
   }
   if (op === 'remove' && removed === 0) return {ok:false, error:'unknown id'};
   return {ok:true, removed:removed};
@@ -294,10 +298,14 @@ if (!tracked && spec.anchor) {
   tracked = document.getElementById(spec.anchor)
     || document.querySelector('[data-pkb-handle="' + CSS.escape(String(spec.anchor)) + '"]');
 }
-if (tracked && op === 'append' && spec.kind && spec.kind !== 'html' && host.isConnected) {
+if (op === 'append' && spec.kind && spec.kind !== 'html' && host.isConnected
+    && (tracked || spec.kind === 'label')) {
   if (typeof window === 'undefined' || !window.__pkbUi || !window.__pkbUi.track) {
     return {ok:false, error:'runtime-missing'};
   }
-  try { window.__pkbUi.track(host, tracked, spec); } catch (ignored) { /* placement stays static */ }
+  if (!tracked) window.__pkbUi.rememberFixedLabel(host);
+  else {
+    try { window.__pkbUi.track(host, tracked, spec); } catch (ignored) { /* placement stays static */ }
+  }
 }
 return {ok:true, id:spec.id, x:left, y:top};

@@ -140,6 +140,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-dialog-policy.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-event-run-tagging.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-human-lock-order.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-navigate-labels.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-recorder-events.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-reload-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`

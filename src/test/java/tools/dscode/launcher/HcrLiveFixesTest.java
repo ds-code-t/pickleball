@@ -2,6 +2,7 @@ package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import dev.domengine.session.BrowserSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -11,11 +12,13 @@ import tools.dscode.browser.proto.ProtoClient;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -118,6 +121,59 @@ class HcrLiveFixesTest {
         }
         assertTrue(state.toString().contains("\"x\":300"), "panel moved by navigate: " + state);
         assertTrue(state.toString().contains("\"collapsed\":true"), "dock reset by navigate: " + state);
+    }
+
+    /** HCR-43: explicit navigation keeps a label and a pin across same-origin documents. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void navigateKeepsLabelsPinsAndCollaborationUi() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/", exchange -> {
+                byte[] html = PAGE.replace("<title>HCR</title>", "<title>" + exchange.getRequestURI().getPath() + "</title>")
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                exchange.sendResponseHeaders(200, html.length);
+                try (var body = exchange.getResponseBody()) {
+                    body.write(html);
+                }
+            });
+            server.start();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            startAt(base + "/before");
+            reply(agent("panel-open", "--tab=chat"));
+            reply(agent("chat-send", "--text=Navigation chat"));
+            reply(agent("ui-apply", "--ops=[{\"c\":\"label\",\"t\":\"#go\",\"text\":\"Navigation label\"}]"));
+            reply(agent("label", "--x=50", "--y=75", "--text=Coordinate label"));
+            reply(agent("pin", "--text=Navigation pin"));
+
+            String label = "!![...document.querySelectorAll('[data-pkb-id]')].find(e => e.textContent.trim() === 'Navigation label')";
+            String pin = "document.querySelector('[data-pkb-card=pin]')?.textContent === 'Navigation pin'";
+            String coordinate = "[...document.querySelectorAll('[data-pkb-kind=label]')].some(e => "
+                    + "e.textContent.trim() === 'Coordinate label' && e.style.left === '50px' && e.style.top === '75px')";
+            assertTrue(mainValue(label), "label before navigate");
+            assertTrue(mainValue(coordinate), "coordinate label before navigate");
+            assertTrue(mainValue(pin), "pin before navigate");
+
+            JsonNode moved = reply(agent("navigate", "--url=" + base + "/after"));
+            assertTrue(moved.path("applied").asBoolean(), moved.toString());
+            assertEquals("/after", moved.path("title").asText());
+            assertEquals("kept", moved.path("panel").asText());
+            JsonNode state = reply(agent("panel-state"));
+            assertTrue(state.path("panel").isObject() && state.path("dock").isObject(), state.toString());
+            assertTrue(mainValue("document.querySelector('pkb-layer')?.shadowRoot.textContent.includes('Navigation chat')"),
+                    "chat after navigate");
+            assertAll(
+                    () -> assertTrue(mainValue(label), "label after navigate"),
+                    () -> assertTrue(mainValue(coordinate), "coordinate label after navigate"),
+                    () -> assertTrue(mainValue(pin), "pin after navigate"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private boolean mainValue(String expression) throws Exception {
+        return reply(agent("eval", "--world=main", "--expr=" + expression)).path("value").asBoolean();
     }
 
     /** HCR-22: page-history must replay the collaboration layer after replacing the document. */
@@ -311,13 +367,17 @@ class HcrLiveFixesTest {
     }
 
     private Path start(String html) throws Exception {
-        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Path page = temp.resolve("hcr.html");
         Files.writeString(page, html);
-        Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
+        startAt(page.toUri().toString());
+        return page;
+    }
+
+    private void startAt(String url) {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        Capture started = agent("start", "--url=" + url, "--browser=chrome-headless");
         assertEquals(0, started.code, started.err + started.out);
         assertEquals(0, helper("session-mode", "--human=on").code);
-        return page;
     }
 
     /** The first line that is a JSON object. */

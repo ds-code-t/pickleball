@@ -715,9 +715,10 @@ public final class TargetVerb {
         try {
             CdpConnection cdp = page.session.connection();
             String before = href(cdp, "");
+            JsonNode uiState = null;
             try {
                 // A person may have dragged the panel or dock since the last ui command; the restore uses this.
-                tools.dscode.common.agentcontrol.AgentControl.syncUiState(project, runId);
+                uiState = tools.dscode.common.agentcontrol.AgentControl.snapshotBeforeNavigate(project, runId);
             } catch (RuntimeException ignored) {
                 // Best effort: navigate still runs.
             }
@@ -738,7 +739,9 @@ public final class TargetVerb {
                 sleep(50);
             }
             Map<String, Object> body = base("navigate", "cdp", "browser", target);
-            body.put("applied", state.startsWith("complete|"));
+            boolean applied = state.startsWith("complete|");
+            if (applied) tools.dscode.common.agentcontrol.AgentControl.replayNavigationPlacements(uiState);
+            body.put("applied", applied);
             String now = href(cdp, "");
             body.put("url", now.length() > 200 ? now.substring(0, 200) : now);
             body.put("title", title(cdp));

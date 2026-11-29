@@ -1824,8 +1824,8 @@ public final class PageSurfaces {
                 "page-surface-script",
                 "PageSurfaces used Selenium executeScript; no CDP or BiDi session");
         int key = System.identityHashCode(web);
-        if (tracksTarget(spec) && RuntimeInstall.consume(key)) {
-            // Main-world fallback (D4): the runtime installs lazily, only for a placement that follows a target.
+        if (needsPlacementRuntime(spec) && RuntimeInstall.consume(key)) {
+            // Main-world fallback (D4): the runtime installs lazily, when a placement needs it.
             try {
                 executor.executeScript(RUNTIME);
             } catch (RuntimeException failure) {
@@ -2333,10 +2333,10 @@ public final class PageSurfaces {
         }
     }
 
-    private static boolean tracksTarget(Map<String, Object> spec) {
+    private static boolean needsPlacementRuntime(Map<String, Object> spec) {
         Object kind = spec.get("kind");
         boolean anchored = present(spec.get("handle")) || present(spec.get("anchor")) || present(spec.get("bridge"));
-        return "append".equals(spec.get("op")) && kind != null && !"html".equals(kind) && anchored;
+        return "append".equals(spec.get("op")) && kind != null && !"html".equals(kind) && (anchored || "label".equals(kind));
     }
 
     private static boolean present(Object value) {

@@ -1,5 +1,6 @@
 package tools.dscode.common.agentcontrol;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.TakesScreenshot;
@@ -58,6 +59,20 @@ public final class AgentControl {
     /** Snapshots what is shown on the live page (panel position, dock, placements) so a navigate restores it. */
     public static void syncUiState(Path project, String runId) {
         UiState.sync(project, runId, null);
+    }
+
+    public static JsonNode snapshotBeforeNavigate(Path project, String runId) {
+        return UiState.sync(project, runId, null);
+    }
+
+    /** Carries labels and pins after an explicit navigate; the runtime checks the destination scope. */
+    public static void replayNavigationPlacements(JsonNode state) {
+        if (state == null || state.path("snap").path("items").isEmpty()) return;
+        try {
+            PageSurfaces.runtimeCall("restoreNavigationPlacements", state, true);
+        } catch (RuntimeException failure) {
+            CompositeLog.info("ui", "navigate placement replay skipped " + failure.getMessage());
+        }
     }
 
     /** Puts the live Selenium document back on the top frame. A missing driver is a no-op. */
