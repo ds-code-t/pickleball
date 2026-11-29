@@ -244,6 +244,25 @@ final class ProtoVerbs {
         }
     }
 
+    /** Uses the context inventory when there is a Chromium endpoint. Legacy driver commands stay local. */
+    static ObjectNode listTabs(Path project, Map<String, String> args, String run) {
+        if (args.containsKey("session")) return null;
+        String target = args.getOrDefault("target", "");
+        if (!target.isBlank() && !"browser:auto".equals(target) && !target.startsWith("browser:cdp=")) return null;
+        Map<String, String> flags = new LinkedHashMap<>();
+        if (target.startsWith("browser:cdp=")) {
+            flags.put("target", target);
+        } else {
+            JsonNode host = ProtoClient.running(project);
+            if (host != null && !host.hasNonNull("cdp")) return null;
+            if (host == null && BrowserProtocols.setting("pkb_cdp_endpoint") == null && PwCommand.liveEndpoint(project) == null) {
+                return null;
+            }
+        }
+        if (run != null) flags.put("run-id", run);
+        return call(project, flags, "tabs", Map.of());
+    }
+
     static ObjectNode call(Path project, Map<String, String> flags, String verb, Map<String, String> payload) {
         String cdp = null;
         if (flags.containsKey("target") || flags.containsKey("cdp-endpoint")) cdp = PwCommand.endpoint(project, flags);

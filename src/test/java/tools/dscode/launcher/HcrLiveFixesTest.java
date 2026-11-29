@@ -81,6 +81,58 @@ class HcrLiveFixesTest {
         assertEquals(0, reset.code, reset.err + reset.out);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void listedFrameIdWorksForEntryEvalAndHumanSnap() throws Exception {
+        start();
+        JsonNode frames = reply(agent("frame", "--list")).path("frames");
+        String id = "";
+        for (JsonNode row : frames) {
+            if ("inner".equals(row.path("name").asText())) id = row.path("id").asText();
+        }
+        assertFalse(id.isBlank(), frames.toString());
+        String frameId = id;
+        assertAll(
+                () -> assertEquals(frameId, reply(agent("frame", "--enter=" + frameId)).path("frame").asText()),
+                () -> {
+                    JsonNode evaluated = reply(agent("eval", "--frame=" + frameId, "--expr=document.body.innerText"));
+                    assertEquals("Inner", evaluated.path("value").asText(), evaluated.toString());
+                });
+        JsonNode snap = reply(helper("snap", "--frame=" + id));
+        assertTrue(snap.path("items").toString().contains("Inner"), snap.toString());
+        assertTrue(snap.path("items").toString().contains("frame=" + id), snap.toString());
+        assertFalse(snap.path("items").toString().contains("Go"), snap.toString());
+        JsonNode enteredSnap = reply(agent("snap"));
+        assertTrue(enteredSnap.path("items").toString().contains("Inner"), enteredSnap.toString());
+        assertFalse(enteredSnap.path("items").toString().contains("Go"), enteredSnap.toString());
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void humanSnapShowsPanelTabSelection() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=guide"));
+        JsonNode before = reply(helper("snap")).path("items");
+        reply(helper("act", "--kind=click", "--query=Chat", "--purpose=chat-tab"));
+        JsonNode after = reply(helper("snap")).path("items");
+        JsonNode json = reply(helper("snap", "--format=json")).path("items");
+        JsonNode chat = java.util.stream.StreamSupport.stream(json.spliterator(), false)
+                .filter(row -> "Chat".equals(row.path("name").asText())).findFirst().orElseThrow();
+        assertEquals(com.fasterxml.jackson.databind.node.BooleanNode.TRUE, chat.path("selected"), chat.toString());
+        assertAll(
+                () -> assertTabSelection(before, "Guide", true),
+                () -> assertTabSelection(after, "Chat", true),
+                () -> assertTabSelection(after, "Guide", false));
+    }
+
+    private static void assertTabSelection(JsonNode rows, String name, boolean selected) {
+        for (JsonNode row : rows) {
+            String line = row.asText();
+            if (line.startsWith("- tab \"" + name + "\"") && line.contains("selected=" + selected)) return;
+        }
+        throw new AssertionError("Missing selection for " + name + " in " + rows);
+    }
+
     /** HCR-20: Enter in the panel composer sent the message but act replied "not applied". */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)

@@ -2,6 +2,7 @@ package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import tools.dscode.common.agentcontrol.AgentControl;
 import tools.dscode.common.agentfast.CompactReply;
 import tools.dscode.common.coordination.AgentCoordination;
@@ -2857,6 +2858,20 @@ public final class WorkbenchAgentCommands {
             }
             if (!params.isEmpty()) args.put("param", params.toString());
         }
+        if ("tabs".equals(command) && !args.containsKey("switch") && !args.containsKey("close")) {
+            Path project = parsed.project();
+            String runId = boundRunId(parsed);
+            ObjectNode reply = ProtoVerbs.listTabs(project, args, runId);
+            if (reply != null) {
+                String printed = tools.dscode.common.agentfast.AgentEnvelope.ensure(
+                        reply.toString(), command, 0, project, runId);
+                printAgentReply(out, printed, args.get("format"), compact);
+                if (!reply.path("ok").asBoolean() && !compact) {
+                    err.print(failureLine(reply.path("error").asText("tab enumeration failed"), command));
+                }
+                return reply.path("ok").asBoolean() ? 0 : 1;
+            }
+        }
         List<String> extra = new ArrayList<>();
         // extra is filled below; the live-worker post uses the same maps.
         java.util.Optional<tools.dscode.control.protocol.LiveBridgeFile.Bridge> liveBridge =
@@ -3022,8 +3037,8 @@ public final class WorkbenchAgentCommands {
     }
 
     /**
-     * {@code frame} with no {@code --enter} and no {@code --reset} is the start host's frame list.
-     * Every other page verb still prefers a live isolate worker.
+     * The implicit frame list and operations on its CDP ids use the start host.
+     * An explicit session selects its own browser.
      */
     static java.util.Optional<tools.dscode.control.protocol.LiveBridgeFile.Bridge> pageTargetFor(
             java.nio.file.Path project,
@@ -3033,12 +3048,20 @@ public final class WorkbenchAgentCommands {
     ) {
         String enter = args == null ? null : args.get("enter");
         boolean reset = args != null && "true".equals(args.get("reset"));
-        if ("frame".equals(command) && (enter == null || enter.isBlank()) && !reset) {
+        String frame = args == null ? null : args.get("frame");
+        boolean frameList = "frame".equals(command) && (enter == null || enter.isBlank()) && !reset;
+        boolean listedId = ("frame".equals(command) && cdpFrameId(enter))
+                || (("snap".equals(command) || "eval".equals(command)) && cdpFrameId(frame));
+        if ((sessionId == null || sessionId.isBlank()) && (frameList || listedId)) {
             java.util.Optional<tools.dscode.control.protocol.LiveSessionAttach.Attached> start =
                     tools.dscode.control.protocol.LiveSessionAttach.start(project);
             if (start.isPresent()) return java.util.Optional.of(start.get().bridge());
         }
         return livePageTarget(project, sessionId);
+    }
+
+    private static boolean cdpFrameId(String token) {
+        return token != null && token.matches("[0-9A-Fa-f]{32}");
     }
 
     private static boolean alivePid(long pid) {

@@ -1716,12 +1716,19 @@ public final class TargetVerb {
             if (depth == Integer.MIN_VALUE) return fail("snap", "depth is a number");
             DomNode root = tree(page.session);
             DomNode shownRoot = root;
-            Map<String, String> scopeFlags = scopedFrame(runId, target);
-            if (!scopeFlags.isEmpty()) {
-                try {
-                    shownRoot = Frames.scope(root, scopeFlags);
-                } catch (CdpException ignored) {
-                    shownRoot = root;
+            String frame = blank(args.get("frame"));
+            if (!frame.isBlank()) {
+                CdpConnection cdp = page.session.connection();
+                String id = "top".equals(frame) ? mainFrameId(cdp) : resolveFrameId(cdp, frame);
+                if (!id.equals(mainFrameId(cdp))) shownRoot = Frames.scope(root, Map.of("frame", id));
+            } else {
+                Map<String, String> scopeFlags = scopedFrame(runId, target);
+                if (!scopeFlags.isEmpty()) {
+                    try {
+                        shownRoot = Frames.scope(root, scopeFlags);
+                    } catch (CdpException ignored) {
+                        shownRoot = root;
+                    }
                 }
             }
             String within = blank(args.get("within"));
@@ -2454,23 +2461,21 @@ public final class TargetVerb {
             params.put("expression", expr);
             params.put("returnByValue", true);
             if (awaitRequested(args.get("await"))) params.put("awaitPromise", true);
+            CdpConnection cdp = page.session.connection();
             String frameArg = blank(args.get("frame"));
-            String session = frameArg.isBlank()
-                    ? enteredSession(page.session.connection(), runId)
-                    : FrameCoverage.sessionId(page.session.connection(), frameArg);
-            if (session == null || session.isBlank()) session = enteredSession(page.session.connection(), runId);
+            if (frameArg.isBlank()) frameArg = scopedFrame(runId, target).getOrDefault("frame", "");
+            String top = mainFrameId(cdp);
+            String frame = frameArg.isBlank() || "top".equals(frameArg) ? top : resolveFrameId(cdp, frameArg);
+            String session = FrameCoverage.sessionId(cdp, frame);
+            int context = 0;
             if ("pkb".equals(world)) {
-                int context = session.isBlank()
-                        ? pkbContext(page.session.connection())
-                        : pkbContext(page.session.connection(), session, runId);
-                if (context <= 0) {
-                    Outcome failed = fail("eval", "eval failed: pkb execution context is unavailable");
-                    stamp(failed.body(), page.session.connection(), null);
-                    if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
-                    return failed;
-                }
-                params.put("contextId", context);
+                context = pkbContext(cdp, session, frame);
+                if (context <= 0) return fail("eval", "eval failed: pkb execution context is unavailable");
+            } else if (session.isBlank() && !frame.equals(top)) {
+                context = page.session.events().defaultContext(frame);
+                if (context <= 0) return fail("eval", "eval failed: frame execution context is unavailable");
             }
+            if (context > 0) params.put("contextId", context);
             JsonNode value = session.isBlank()
                     ? page.session.connection().call("Runtime.evaluate", params, Duration.ofSeconds(10))
                     : page.session.connection().call("Runtime.evaluate", params, session, Duration.ofSeconds(10));
@@ -2482,14 +2487,16 @@ public final class TargetVerb {
                 if (message.isBlank()) message = details.path("text").asText("JavaScript exception");
                 Outcome failed = fail("eval", "eval failed: " + message);
                 stamp(failed.body(), page.session.connection(), null);
-                if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
+                failed.body().put("frame", frame);
+                failed.body().put("frameTop", frame.equals(top));
                 return failed;
             }
             Map<String, Object> body = base("eval", "cdp", "browser", target);
             body.put("world", world);
             body.put("value", jsonText(value.path("result").path("value")));
             stamp(body, page.session.connection(), null);
-            if (!session.isBlank()) putEntered(body, runId, page.session.connection());
+            body.put("frame", frame);
+            body.put("frameTop", frame.equals(top));
             return ok(body);
         } finally {
             page.release();
@@ -3792,18 +3799,11 @@ public final class TargetVerb {
 
     /** Reuse the surface world on the main frame. {@code Page.createIsolatedWorld} returns the existing name. */
     private static int pkbContext(CdpConnection cdp) {
-        return pkbContext(cdp, "", null);
+        return pkbContext(cdp, "", mainFrameId(cdp));
     }
 
-    /** Surface world of the entered frame when {@code sessionId} is that frame's CDP session. */
-    private static int pkbContext(CdpConnection cdp, String sessionId, String runId) {
-        String frame;
-        if (sessionId == null || sessionId.isBlank()) {
-            frame = mainFrameId(cdp);
-        } else {
-            String token = ENTERED.get(runId == null ? "" : runId);
-            frame = token == null ? "" : resolveFrameId(cdp, token);
-        }
+    /** Opens or reuses the surface world in the requested frame. */
+    private static int pkbContext(CdpConnection cdp, String sessionId, String frame) {
         if (frame.isBlank()) return 0;
         ObjectNode created = Jsons.object();
         created.put("frameId", frame);
@@ -4911,6 +4911,8 @@ public final class TargetVerb {
             if (collapsed) row.put("collapsed", true);
             row.put("enabled", enabled);
             row.put("interactive", interactive);
+            String selected = attr(node, "aria-selected");
+            if ("true".equals(selected) || "false".equals(selected)) row.put("selected", Boolean.parseBoolean(selected));
             row.put("frame", frame);
             String via = graftViaOf(node);
             if (!via.isBlank()) row.put("via", via);
@@ -5094,6 +5096,7 @@ public final class TargetVerb {
         if (row.get("coveredBy") != null) line.append(" coveredBy=").append(jsString(row.get("coveredBy").toString()));
         if (row.get("enabled") != null) line.append(" enabled=").append(row.get("enabled"));
         if (row.get("interactive") != null) line.append(" interactive=").append(row.get("interactive"));
+        if (row.get("selected") != null) line.append(" selected=").append(row.get("selected"));
         Object frame = row.get("frame");
         line.append(" frame=").append(frame == null || String.valueOf(frame).isBlank() ? "top" : LineView.token(String.valueOf(frame)));
         for (String key : CollabRows.KEYS) {

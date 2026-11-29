@@ -439,6 +439,43 @@ class ContextLiveTest {
     }
 
     @Test
+    void tabsListIncludesBackgroundAndActivatedPages() throws Exception {
+        Path p = project("tabs-list");
+        go(p, "/page-first");
+        String first = ok(p, "context-list").path("contexts").path(0).path("tabs").path(0).path("id").asText();
+        String context = ok(p, "context-new").path("id").asText();
+        String second = ok(p, "tab-new", "--context=" + context, "--url=" + base + "/page-second").path("id").asText();
+        // Target creation returns before the background document publishes its title.
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        JsonNode contexts = ok(p, "context-list").path("contexts");
+        while (!contexts.toString().contains("\"title\":\"/page-second\"") && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            contexts = ok(p, "context-list").path("contexts");
+        }
+        assertTrue(contexts.toString().contains("\"title\":\"/page-second\""), contexts.toString());
+        assertTabRows(p, first, second, first);
+        ok(p, "tab-activate", "--id=" + second);
+        assertTabRows(p, first, second, second);
+    }
+
+    private static void assertTabRows(Path p, String first, String second, String active) throws Exception {
+        JsonNode listed = ok(p, "tabs");
+        JsonNode rows = listed.path("handles");
+        assertEquals(2, rows.size(), listed.toString());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (JsonNode row : rows) {
+            String id = row.path("handle").asText();
+            assertTrue(seen.add(id), listed.toString());
+            assertTrue(first.equals(id) || second.equals(id), row.toString());
+            String path = first.equals(id) ? "/page-first" : "/page-second";
+            assertEquals(base + path, row.path("url").asText(), row.toString());
+            assertEquals(path, row.path("title").asText(), row.toString());
+            assertTrue(row.path("selected").isBoolean(), row.toString());
+            assertEquals(active.equals(id), row.path("selected").asBoolean(), row.toString());
+        }
+    }
+
+    @Test
     void frameListOnALivePageReportsSameOrigin() throws Exception {
         Path p = project("frames");
         go(p, "/frames");

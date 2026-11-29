@@ -289,7 +289,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-33 (M-PT-01 Panel tabs, collapse, reopen (A→H→A))** — Covers: `panel-open`, `panel-close`, `panel-state`, toolbar dock, `pkb-dock`.
 - Steps: A runs `pkb panel-open --tab=guide`, then `pkb panel-open --collapsed=true`. H clicks `Open agent panel` (purpose `reopen`), then clicks the `Chat` tab, then folds the toolbar with the `Tools` handle (purpose `toolbar-handle`). A runs `pkb panel-state` after each step. A runs `pkb navigate --url=http://127.0.0.1:8765/manual.html`, then `pkb panel-state`.
-- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. The clicked tab is `aria-selected=true` in H's `snap`.
+- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
 
 **HCR-34 (M-PT-02 Close asks first (H→A))** — Covers: `confirm-close`, `cancel-close`, `panel` and `close-cancel` events.
 - Steps: H types unsent text in the composer and clicks the panel close button (purpose `close`). H clicks `Keep open`, then repeats and clicks `Discard and close`. A runs `pkb ui-poll --wait=5` after each click.
@@ -408,7 +408,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-59 (M-DT-10 Contexts, tabs, history, print (A, H check))** — Covers: `context-new`, `context-list`, `context-close`, `tab-new`, `tab-activate`, `tabs`, `windows`, `page-history`, `print`.
 - Steps (A): `pkb context-new`, then `pkb tab-new --url=http://127.0.0.1:8765/index.html --context=<id> --activate=true`, `pkb context-list`, `pkb tabs`, `pkb tab-activate --page=manual.html`, `pkb page-history --back`, `pkb page-history --forward`, `pkb page-history --reload=hard`, `pkb print --out=C:\pkb-manual\page.pdf`, and `pkb context-close --id=<id>`.
-- Assert: the new tab is listed with its context. H's `snap` follows the protocol target after `tab-activate`, and `warning` is set when it differs from the visible tab. The PDF exists. After `context-close`, the tab is gone.
+- Assert: the new tab appears in `context-list` and `tabs` with its title and URL. The protocol target has `selected=true` in `tabs`. H's `snap` follows the protocol target after `tab-activate`, and `warning` is set when it differs from the visible tab. The PDF exists. After `context-close`, the tab is gone.
 
 **HCR-60 (M-DT-11 Storage (H→A→H))** — Covers: `storage`, `storage-state`, cookie redaction.
 - Steps: H types `n1@example.com` and clicks `Save note`. A runs `pkb storage --get --kind=local`, then `pkb storage --set=@C:\pkb-manual\storage.json` (the file holds `{"local":{"note":"from-agent"},"cookies":[{"name":"c1","value":"v1","url":"http://127.0.0.1:8765"}]}`), `pkb page-history --reload`, `pkb storage --get --kind=cookies`, `pkb storage --get --kind=cookies --reveal`, `pkb storage-state --save=C:\pkb-manual\state.json`, `pkb storage --clear --kind=local`, and `pkb storage-state --load=C:\pkb-manual\state.json`.
@@ -448,8 +448,8 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: the live Chrome's debug port is listed. `attachRoutes=` is printed. The share prints a local endpoint and stops. Do not run `relaunch-with-debug` or attach to Dan's own browser channels: that restarts or joins his personal browser.
 
 **HCR-69 (M-DT-20 Frames and shadow roots (A→H))** — Covers: `frame --list/--enter/--reset`, OOPIF, `eval --frame`, human rows with `frame=`.
-- Steps (A): `pkb navigate --url-key=URL.loading`, then `pkb frame --list`, `pkb frame --enter=mid`, `pkb find --query=<a control inside mid>`, `pkb eval --frame=<id> --expr=document.title`, and `pkb frame --reset`.
-- Assert: the frame rows have `id`, `name`, `url`, and `sameOrigin`. H's `snap` lists the iframe controls with their own `frame=`, and lists open shadow-root controls. Then navigate back to `manual.html`.
+- Steps (A): Navigate with `pkb navigate --url=http://127.0.0.1:8765/loading.html#frames`. Run `pkb frame --list`, copy the ID of `mid`, then run `pkb frame --enter=<id>` and `pkb eval --frame=<id> --expr=document.body.innerText`. H runs `pkb snap --frame=<id>`. A runs `pkb frame --reset`, then navigates to `http://127.0.0.1:8765/loading.html#shadow`.
+- Assert: the frame rows have `id`, `name`, `url`, and `sameOrigin`. Eval and the frame-scoped human snap show `Mid Only`. The snap row has the listed `frame=`. On `#shadow`, H's unscoped snap lists the open shadow-root control. Then navigate back to `manual.html`.
 
 ### PP — popup, native highlight, desktop
 

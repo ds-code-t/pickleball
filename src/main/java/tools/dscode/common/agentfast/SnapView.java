@@ -19,7 +19,7 @@ public final class SnapView {
     /** Names a snap, find, chat, or event row may project. A name in neither this set nor a row is an error. */
     static final java.util.Set<String> KNOWN_FIELDS = java.util.Set.of(
             "ref", "id", "role", "type", "name", "handle", "visible", "coveredBy", "enabled", "interactive", "frame",
-            "via", "shadow", "shadow_path", "collapsed", "source", "value", "checked", "purpose", "badge",
+            "via", "shadow", "shadow_path", "collapsed", "source", "value", "checked", "selected", "purpose", "badge",
             "placement", "highlight", "guide", "card", "msg", "at", "agent", "channel", "text", "pageId", "read",
             "event", "sessionId", "priority", "identity", "tag", "bounds", "backendNodeId"
     );
