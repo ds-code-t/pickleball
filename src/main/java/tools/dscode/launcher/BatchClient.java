@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import tools.dscode.common.agentfast.AgentEnvelope;
+import tools.dscode.control.protocol.SecretRedactor;
+import tools.dscode.control.protocol.VerbArgs;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -17,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Frames existing controller calls as one UTF-8 envelope per input row. */
@@ -83,15 +84,25 @@ final class BatchClient {
 
     private static int execute(String[] args, PrintStream out, PrintStream err) throws IOException {
         String verb = args[0];
-        if (!"controller-ping".equals(verb) && (!AgentHop.shouldHop(verb, args)
-                || "bidi".equals(verb) || List.of(args).contains("--follow"))) {
+        boolean help = WorkbenchCliHelp.isHelpToken(verb);
+        boolean local = BatchVerbs.local(verb);
+        ArgsFiles.Expansion expansion;
+        try {
+            // Controller rows keep their original argv contract. Local dispatch accepts args files.
+            expansion = local && !help ? ArgsFiles.expand(args) : new ArgsFiles.Expansion(args, false);
+        } catch (IllegalArgumentException failure) {
+            return invalidArguments(out, verb, failure);
+        }
+        args = expansion.argv();
+        String refusal = BatchVerbs.refusal(args);
+        if (refusal != null) {
             emit(out, AgentEnvelope.apply(Map.of("error", "verb is unavailable in batch",
-                    "fix", "use a standalone invocation"), 2, verb, null, null));
+                    "fix", "use a standalone invocation", "reason", refusal), 2, verb, null, null));
             return 2;
         }
         Path project;
         try {
-            project = PkbMain.projectOf(args);
+            project = help ? null : local ? VerbDispatch.resolveProject(Map.of(), args) : PkbMain.projectOf(args);
         } catch (InvalidPathException failure) {
             emit(out, AgentEnvelope.apply(Map.of("error", "invalid path argument",
                     "fix", "check the project directory argument"), 2, verb, null, null));
@@ -99,8 +110,25 @@ final class BatchClient {
         }
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-        int exit = PkbMain.runClient(project, args, new PrintStream(stdout, true, StandardCharsets.UTF_8),
-                new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        PrintStream replyOut = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+        PrintStream replyErr = new PrintStream(stderr, true, StandardCharsets.UTF_8);
+        int exit;
+        if (help) {
+            exit = WorkbenchCliHelp.answer(args, replyOut, replyErr);
+            CrossStore.journal(args, exit, replyErr);
+        } else if (local) {
+            Map<String, String> flags = new LinkedHashMap<>(VerbArgs.capture(args));
+            if (expansion.fromFile()) flags.put("file", "yes");
+            try {
+                exit = VerbDispatch.run(verb, flags, replyOut, replyErr);
+            } catch (RuntimeException failure) {
+                replyErr.println("error: " + SecretRedactor.scrub(failure.getMessage() == null
+                        ? failure.getClass().getSimpleName() : failure.getMessage()));
+                exit = 1;
+            }
+        } else {
+            exit = PkbMain.runClient(project, args, replyOut, replyErr);
+        }
         String body = stdout.toString(StandardCharsets.UTF_8).strip();
         String diagnostics = stderr.toString(StandardCharsets.UTF_8);
         PkbMain.writeUtf8(err, diagnostics);
@@ -111,7 +139,11 @@ final class BatchClient {
             return exit;
         }
         Map<String, Object> fields = new LinkedHashMap<>();
-        if (!body.isEmpty()) fields.put("lines", body.lines().toList());
+        if (local && !help && reply != null && reply.isObject()) {
+            reply.fields().forEachRemaining(field -> fields.put(field.getKey(), JSON.convertValue(field.getValue(), Object.class)));
+        } else if (!body.isEmpty()) {
+            fields.put("lines", body.lines().toList());
+        }
         if (exit == PkbMain.HOP_MISS) {
             fields.put("error", "controller is not running or unreachable");
             fields.put("fix", "check controller-status and start the controller when needed");
@@ -124,6 +156,15 @@ final class BatchClient {
         }
         emit(out, AgentEnvelope.apply(fields, exit, verb, project, null));
         return exit;
+    }
+
+    private static int invalidArguments(PrintStream out, String verb, IllegalArgumentException failure) throws IOException {
+        String message = failure.getMessage();
+        String error = message.lines().findFirst().orElse("invalid arguments").replaceFirst("^error: ", "");
+        String fix = message.lines().filter(line -> line.startsWith("fix: ")).findFirst()
+                .map(line -> line.substring("fix: ".length())).orElse("check the row arguments");
+        emit(out, AgentEnvelope.apply(Map.of("error", error, "fix", fix), 2, verb, null, null));
+        return 2;
     }
 
     private static JsonNode parse(String text) {

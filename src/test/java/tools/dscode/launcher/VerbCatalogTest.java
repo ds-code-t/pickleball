@@ -108,7 +108,17 @@ class VerbCatalogTest {
         assertEquals("engine inventory", envelope.path("op").asText());
         assertTrue(envelope.path("ok").asBoolean());
         Set<String> items = new TreeSet<>();
-        envelope.path("items").forEach(item -> items.add(item.path("name").asText()));
+        envelope.path("items").forEach(item -> {
+            String name = item.path("name").asText();
+            items.add(name);
+            assertFalse(item.path("batch").asText().isBlank(), name);
+            if (List.of("help", "aria-snap", "page-history", "emulate", "drop").contains(name)) {
+                assertEquals("available", item.path("batch").asText(), name);
+            }
+            if ("controller-stop".equals(name)) {
+                assertTrue(item.path("batch").asText().startsWith("unavailable (controller lifecycle"));
+            }
+        });
         assertTrue(items.contains("store"));
         assertTrue(items.contains("engine run"));
         assertTrue(items.contains("desktop"));

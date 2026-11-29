@@ -137,6 +137,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/covered-visibility.md`
 - `docs/maintainer/3.0.0-hcr-fixes/dashboard-launch.md`
 - `docs/maintainer/3.0.0-hcr-fixes/dashboard-timeline.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-batch-verbs.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-checklist-storage-find.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-desktop-notepad.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-dialog-policy.md`
@@ -879,6 +880,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/AgentHop.java`
 - `src/main/java/tools/dscode/launcher/ArgsFiles.java`
 - `src/main/java/tools/dscode/launcher/BatchClient.java`
+- `src/main/java/tools/dscode/launcher/BatchVerbs.java`
 - `src/main/java/tools/dscode/launcher/BidiSessionForward.java`
 - `src/main/java/tools/dscode/launcher/BrowserAttach.java`
 - `src/main/java/tools/dscode/launcher/CompositeCommands.java`

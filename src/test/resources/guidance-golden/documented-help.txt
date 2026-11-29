@@ -45,7 +45,336 @@ Tier: control.
 
 # help batch
 Usage: batch [--file=<path>]
-Read UTF-8 JSON argument arrays from stdin or a file and return one NDJSON envelope per request. Start the project controller first. Use controller-routed agent verbs or controller-ping.
+Read UTF-8 JSON argument arrays from stdin or a file and return one NDJSON envelope per request. Start the project controller for controller-routed verbs. Use standalone calls for --follow. See the batch column in engine inventory for the complete list.
+Available in batch:
+  act
+  answer-wait
+  aria-snap
+  arrow
+  ask
+  ask-and-wait
+  ask-answer
+  attach
+  audit
+  audits
+  bidi
+  bidi grid-attach
+  bidi intercept
+  bidi intercept off
+  bidi script
+  border
+  bridge
+  browser-events - available except --follow (streaming output needs a standalone invocation)
+  call
+  capture
+  capture-scenario
+  capture-steps
+  cdp
+  chat-history
+  chat-poll
+  chat-read
+  chat-send
+  chat-turn
+  chat_wait
+  checklist
+  clock
+  context-close
+  context-list
+  context-new
+  controller-ping
+  controller-status
+  csp
+  dialogs
+  doctor
+  downloads
+  drop
+  emulate
+  errors - available except --follow (streaming output needs a standalone invocation)
+  eval
+  execute-steps
+  explain
+  extension
+  find
+  form-fill
+  frame
+  guide
+  guide-back
+  guide-done
+  guide-next
+  har
+  help
+  highlight
+  html-cleanup
+  html-insert
+  html-remove
+  html-replace
+  html-write
+  inject
+  input
+  input block
+  label
+  launch
+  lease
+  lease release
+  lease take
+  live-start - available except --stop (controller lifecycle needs a standalone invocation)
+  logpoint
+  magnifier
+  memory
+  navigate
+  net
+  net-auth
+  net-block
+  net-body
+  net-cache
+  net-headers
+  net-route
+  net-unroute
+  observe - available except --follow (streaming output needs a standalone invocation)
+  optional-install
+  optional-list
+  optional-uninstall
+  overlay
+  overlay-poll
+  overlay-remove
+  page-history
+  panel-close
+  panel-open
+  panel-state
+  perf
+  permissions
+  pin
+  popup-close
+  popup-open
+  popup-status
+  print
+  pw
+  record - available except --follow (streaming output needs a standalone invocation)
+  ref
+  screencast
+  screenshot
+  security
+  selftest
+  session-mode
+  share-browser
+  snap
+  spotlight
+  start - available except --stop (controller lifecycle needs a standalone invocation)
+  step-badge
+  storage
+  storage-state
+  sw
+  tab-activate
+  tab-new
+  tabs
+  toast
+  ui - available with --ops
+  ui-apply
+  ui-catalog
+  ui-poll
+  ui-verify
+  unarrow
+  unborder
+  unhighlight
+  unlabel
+  unmagnifier
+  unspotlight
+  unstep-badge
+  upload
+  wait
+  wait-any
+  wait-for
+  watch
+  webauthn
+  webmcp
+  windows
+  ws-route
+Unavailable in batch:
+  batch - unavailable (nested batches need their own input and output)
+  bridge-health - unavailable (uses a standalone CLI route)
+  browser - unavailable (uses a standalone CLI route)
+  browser ports - unavailable (uses a standalone CLI route)
+  chat - unavailable (uses a standalone CLI route)
+  chat list - unavailable (uses a standalone CLI route)
+  chat send - unavailable (uses a standalone CLI route)
+  close-window - unavailable (uses a standalone CLI route)
+  confirm - unavailable (uses a standalone CLI route)
+  controller-start - unavailable (controller lifecycle needs a standalone invocation)
+  controller-stop - unavailable (controller lifecycle needs a standalone invocation)
+  cross - unavailable (uses a standalone CLI route)
+  cross journal - unavailable (uses a standalone CLI route)
+  cross link - unavailable (uses a standalone CLI route)
+  cross note - unavailable (uses a standalone CLI route)
+  dashboard - unavailable (uses a standalone CLI route)
+  dashboard overlap - unavailable (uses a standalone CLI route)
+  dashboard query - unavailable (uses a standalone CLI route)
+  dashboard xref - unavailable (uses a standalone CLI route)
+  desktop - unavailable (uses a standalone CLI route)
+  desktop attach - unavailable (uses a standalone CLI route)
+  desktop click - unavailable (uses a standalone CLI route)
+  desktop close - unavailable (uses a standalone CLI route)
+  desktop launch - unavailable (uses a standalone CLI route)
+  desktop list - unavailable (uses a standalone CLI route)
+  desktop query - unavailable (uses a standalone CLI route)
+  desktop resolve - unavailable (uses a standalone CLI route)
+  desktop screenshot - unavailable (uses a standalone CLI route)
+  desktop snapshot - unavailable (uses a standalone CLI route)
+  desktop type - unavailable (uses a standalone CLI route)
+  desktop walk - unavailable (uses a standalone CLI route)
+  diagnostic-run - unavailable (uses a standalone CLI route)
+  discover - unavailable (uses a standalone CLI route)
+  discover-hint - unavailable (uses a standalone CLI route)
+  domengine - unavailable (uses a standalone CLI route)
+  domengine attach - unavailable (uses a standalone CLI route)
+  domengine capabilities - unavailable (uses a standalone CLI route)
+  domengine capture - unavailable (uses a standalone CLI route)
+  domengine click - unavailable (uses a standalone CLI route)
+  domengine conform - unavailable (uses a standalone CLI route)
+  domengine contextclick - unavailable (uses a standalone CLI route)
+  domengine dblclick - unavailable (uses a standalone CLI route)
+  domengine drag - unavailable (uses a standalone CLI route)
+  domengine eval - unavailable (uses a standalone CLI route)
+  domengine hover - unavailable (uses a standalone CLI route)
+  domengine info - unavailable (uses a standalone CLI route)
+  domengine key - unavailable (uses a standalone CLI route)
+  domengine log - unavailable (uses a standalone CLI route)
+  domengine mcp - unavailable (uses a standalone CLI route)
+  domengine observe - unavailable (uses a standalone CLI route)
+  domengine premap - unavailable (uses a standalone CLI route)
+  domengine query - unavailable (uses a standalone CLI route)
+  domengine recommend - unavailable (uses a standalone CLI route)
+  domengine resolve - unavailable (uses a standalone CLI route)
+  domengine screenshot - unavailable (uses a standalone CLI route)
+  domengine scroll - unavailable (uses a standalone CLI route)
+  domengine serve - unavailable (uses a standalone CLI route)
+  domengine session - unavailable (uses a standalone CLI route)
+  domengine session attach - unavailable (uses a standalone CLI route)
+  domengine session close - unavailable (uses a standalone CLI route)
+  domengine session create - unavailable (uses a standalone CLI route)
+  domengine session join - unavailable (uses a standalone CLI route)
+  domengine session list - unavailable (uses a standalone CLI route)
+  domengine session log - unavailable (uses a standalone CLI route)
+  domengine snapshot - unavailable (uses a standalone CLI route)
+  domengine submit - unavailable (uses a standalone CLI route)
+  domengine type - unavailable (uses a standalone CLI route)
+  domengine validate - unavailable (uses a standalone CLI route)
+  domengine version - unavailable (uses a standalone CLI route)
+  domengine wait - unavailable (uses a standalone CLI route)
+  engine - unavailable (uses a standalone CLI route)
+  engine help - unavailable (uses a standalone CLI route)
+  engine inventory - unavailable (uses a standalone CLI route)
+  engine map - unavailable (uses a standalone CLI route)
+  engine run - unavailable (uses a standalone CLI route)
+  engine step - unavailable (uses a standalone CLI route)
+  entity-lookup - unavailable (uses a standalone CLI route)
+  events - unavailable (uses a standalone CLI route)
+  example - unavailable (uses a standalone CLI route)
+  execute-step - unavailable (uses a standalone CLI route)
+  export-guidance - unavailable (uses a standalone CLI route)
+  find-element - unavailable (uses a standalone CLI route)
+  finish - unavailable (uses a standalone CLI route)
+  from-here - unavailable (uses a standalone CLI route)
+  gc-runs - unavailable (uses a standalone CLI route)
+  gc-versions - unavailable (uses a standalone CLI route)
+  hint - unavailable (uses a standalone CLI route)
+  history - unavailable (uses a standalone CLI route)
+  history-query - unavailable (uses a standalone CLI route)
+  history-summary - unavailable (uses a standalone CLI route)
+  inbox - unavailable (uses a standalone CLI route)
+  insert-step - unavailable (uses a standalone CLI route)
+  inspect-page - unavailable (uses a standalone CLI route)
+  isolate - unavailable (uses a standalone CLI route)
+  kill - unavailable (uses a standalone CLI route)
+  live-check - unavailable (uses a standalone CLI route)
+  live-stop - unavailable (controller lifecycle needs a standalone invocation)
+  log - unavailable (uses a standalone CLI route)
+  log tail - unavailable (uses a standalone CLI route)
+  log-tail - unavailable (uses a standalone CLI route)
+  mcp - unavailable (uses a standalone CLI route)
+  note - unavailable (uses a standalone CLI route)
+  open-run - unavailable (uses a standalone CLI route)
+  open-scenario - unavailable (uses a standalone CLI route)
+  open-window - unavailable (uses a standalone CLI route)
+  pause - unavailable (uses a standalone CLI route)
+  plan - unavailable (uses a standalone CLI route)
+  play - unavailable (uses a standalone CLI route)
+  point - unavailable (uses a standalone CLI route)
+  post - unavailable (uses a standalone CLI route)
+  presence - unavailable (uses a standalone CLI route)
+  progress - unavailable (uses a standalone CLI route)
+  query - unavailable (uses a standalone CLI route)
+  refresh - unavailable (uses a standalone CLI route)
+  relaunch-with-debug - unavailable (uses a standalone CLI route)
+  resolve-runvars - unavailable (uses a standalone CLI route)
+  save - unavailable (uses a standalone CLI route)
+  session - unavailable (uses a standalone CLI route)
+  session-hold - unavailable (uses a standalone CLI route)
+  session-info - unavailable (uses a standalone CLI route)
+  session-list - unavailable (uses a standalone CLI route)
+  session-release - unavailable (uses a standalone CLI route)
+  session-start - unavailable (uses a standalone CLI route)
+  session-sync - unavailable (uses a standalone CLI route)
+  setup - unavailable (uses a standalone CLI route)
+  short-log - unavailable (uses a standalone CLI route)
+  show-run - unavailable (uses a standalone CLI route)
+  spine - unavailable (uses a standalone CLI route)
+  spine sample - unavailable (uses a standalone CLI route)
+  spine session - unavailable (uses a standalone CLI route)
+  spine start - unavailable (uses a standalone CLI route)
+  spine stop - unavailable (uses a standalone CLI route)
+  spine warm - unavailable (uses a standalone CLI route)
+  spine warm status - unavailable (uses a standalone CLI route)
+  status - unavailable (uses a standalone CLI route)
+  stop - unavailable (uses a standalone CLI route)
+  store - unavailable (uses a standalone CLI route)
+  store branch - unavailable (uses a standalone CLI route)
+  store category - unavailable (uses a standalone CLI route)
+  store changes - unavailable (uses a standalone CLI route)
+  store conflicts - unavailable (uses a standalone CLI route)
+  store delta - unavailable (uses a standalone CLI route)
+  store diff - unavailable (uses a standalone CLI route)
+  store enable - unavailable (uses a standalone CLI route)
+  store entity - unavailable (uses a standalone CLI route)
+  store extract - unavailable (uses a standalone CLI route)
+  store feature - unavailable (uses a standalone CLI route)
+  store features - unavailable (uses a standalone CLI route)
+  store file - unavailable (uses a standalone CLI route)
+  store files - unavailable (uses a standalone CLI route)
+  store glue - unavailable (uses a standalone CLI route)
+  store head - unavailable (uses a standalone CLI route)
+  store help - unavailable (uses a standalone CLI route)
+  store history - unavailable (uses a standalone CLI route)
+  store hydrate - unavailable (uses a standalone CLI route)
+  store hydrate-out - unavailable (uses a standalone CLI route)
+  store migrate - unavailable (uses a standalone CLI route)
+  store pin - unavailable (uses a standalone CLI route)
+  store query - unavailable (uses a standalone CLI route)
+  store report - unavailable (uses a standalone CLI route)
+  store retain - unavailable (uses a standalone CLI route)
+  store run - unavailable (uses a standalone CLI route)
+  store run-classpath - unavailable (uses a standalone CLI route)
+  store sandbox - unavailable (uses a standalone CLI route)
+  store scenario - unavailable (uses a standalone CLI route)
+  store scenarios - unavailable (uses a standalone CLI route)
+  store sql - unavailable (uses a standalone CLI route)
+  store status - unavailable (uses a standalone CLI route)
+  store step - unavailable (uses a standalone CLI route)
+  store steps - unavailable (uses a standalone CLI route)
+  store tag - unavailable (uses a standalone CLI route)
+  store timeline - unavailable (uses a standalone CLI route)
+  store var - unavailable (uses a standalone CLI route)
+  sync - unavailable (uses a standalone CLI route)
+  ui page - unavailable (only ui --ops is available in batch)
+  update-step - unavailable (uses a standalone CLI route)
+  use-version - unavailable (uses a standalone CLI route)
+  validate - unavailable (uses a standalone CLI route)
+  worker-check - unavailable (uses a standalone CLI route)
+  worker-restart - unavailable (uses a standalone CLI route)
+  worker-start - unavailable (uses a standalone CLI route)
+  worker-stop - unavailable (uses a standalone CLI route)
+  workspace-edit - unavailable (uses a standalone CLI route)
+  workspace-seed - unavailable (uses a standalone CLI route)
+  workspace-show - unavailable (uses a standalone CLI route)
 
 # help border
 Usage: border [--text=<html>] [--handle=<id>] [--x=<px>] [--y=<px>] [--width=<px>] [--height=<px>] [--color=<color>] [--style=<css>] [--target=auto|page|popup|native] [--block=true] [--html=<page>]

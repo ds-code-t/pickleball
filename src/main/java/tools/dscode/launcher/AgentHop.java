@@ -34,6 +34,10 @@ final class AgentHop {
         if (command == null || command.isBlank()) return false;
         if (Boolean.getBoolean(INSIDE)) return false;
         if ("1".equals(System.getenv("PKB_NO_AGENT_HOP"))) return false;
+        return routes(command);
+    }
+
+    static boolean routes(String command) {
         return HOP.contains(command);
     }
 

@@ -1,6 +1,7 @@
 package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -8,10 +9,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import tools.dscode.browser.PlaywrightCdpLiveTest;
 import tools.dscode.browser.PlaywrightConnection;
 import tools.dscode.browser.proto.CdpSession;
+import tools.dscode.common.agentcontrol.SpineSession;
+import tools.dscode.store.StoreTestProcesses;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -200,6 +204,51 @@ class ContextLiveTest {
         PwCommandLiveTest.Capture missing = run(p, "tab-activate");
         assertEquals(1, missing.code());
         assertTrue(Files.isDirectory(p.resolve(".pickleball/proto")));
+    }
+
+    @Test
+    @Timeout(90)
+    void batchRunsFiniteBrowserProtocolCommands() throws Exception {
+        Path p = project("batch-protocol");
+        SpineSession.create(p, "batch-test");
+        go(p, "/");
+        go(p, "/page-b");
+        var json = new ObjectMapper();
+        List<List<String>> commands = List.of(
+                List.of("page-history", "--back"),
+                List.of("aria-snap"),
+                List.of("emulate", "--viewport=640x480"),
+                List.of("drop", "--selector=#zone", "--data=text/plain:batch drop"),
+                List.of("emulate", "--show"));
+        StringBuilder rows = new StringBuilder();
+        for (List<String> command : commands) {
+            var argv = new ArrayList<>(command);
+            argv.add("--project=" + p);
+            argv.add("--target=browser:cdp=" + endpoint);
+            rows.append(json.writeValueAsString(argv)).append('\n');
+        }
+        Path input = Files.writeString(p.resolve("batch.ndjson"), rows);
+        Path diagnostics = p.resolve("batch.stderr");
+        Process batch = new ProcessBuilder(StoreTestProcesses.java(List.of("-cp",
+                System.getProperty("java.class.path"), PickleballWorkbenchLauncher.class.getName(),
+                "batch", "--file=" + input)))
+                .directory(p.toFile()).redirectError(diagnostics.toFile()).start();
+        try (var stdout = batch.inputReader(StandardCharsets.UTF_8)) {
+            List<String> replies = stdout.lines().toList();
+            String errors = Files.readString(diagnostics, StandardCharsets.UTF_8);
+            assertEquals(commands.size(), replies.size(), errors);
+            for (int i = 0; i < replies.size(); i++) {
+                JsonNode reply = json.readTree(replies.get(i));
+                assertEquals(commands.get(i).getFirst(), reply.path("op").asText());
+                assertTrue(reply.path("ok").asBoolean(), replies.get(i) + " " + errors);
+            }
+            assertEquals(0, batch.waitFor(), errors);
+            assertTrue(replies.get(1).contains("download"), replies.get(1));
+            assertTrue(replies.get(4).contains("640"), replies.get(4));
+        } finally {
+            batch.destroyForcibly();
+        }
+        assertEquals("|batch drop", eval(p, "window.dropped"));
     }
 
     @Test

@@ -210,7 +210,7 @@ public final class VerbDispatch {
     }
 
     /** {@code --project} wins. A workbench positional path is the project when that flag is absent. */
-    private static Path resolveProject(Map<String, String> flags, String[] argv) {
+    static Path resolveProject(Map<String, String> flags, String[] argv) {
         if (namedProject(flags, argv)) return projectOf(flags, argv);
         Path positional = WorkbenchCommandLine.positionalProject(argv);
         if (positional != null) return positional;
