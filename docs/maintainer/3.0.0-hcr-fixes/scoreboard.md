@@ -113,9 +113,12 @@ Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pi
 | 1 (hcr-a1), HCR-22 | Fixed | `fb9e8c556` | Windows Chrome 157 `:testLive`: `HcrLiveFixesTest` 13 passed, `ContextLiveTest` 17 passed, `OverlayRuntimeLiveTest` 37 passed | Dan to rerun HCR-22 in headed Chrome. Verify that the panel, toolbar, pin and current guide step return after both reload flags. |
 | 2 (hcr-a2), HCR-03 | Fixed | `7e7e12095` | Windows Chrome `:testLive`: `InputLiveTest` 13 passed (new test reproduced the original exit 1 before the fix), `TwoActorRecipeLiveTest` 2 passed. `:test`: `HumanLockOverrideLogTest` 2 passed, `ActScrollTest` 2 passed, `RetestFixesLiveTest` 9 passed, `HumanTierTest` 5 passed and 1 existing tier-registry failure for `live-start` and `live-stop`. | Dan to rerun HCR-03 in headed Chrome. The locked `input --actions=@element.json` should exit 2 with `not human input`. |
 | 3 (hcr-a3), HCR-62 | Fixed | `92ea99809` | Windows Chrome `:testLive`: `ContextLiveTest` 18 passed (new default-transport regression reproduced null before the fix), `PwCommandLiveTest` 17 passed. `:test`: `DialogBlocksBindingTest` 1 passed, `JavaScriptDialogTest` 6 passed, `DocGapsTest` 6 passed. | Dan to rerun HCR-62 in headed Chrome. Keep the Playwright clients attached and verify `Dialog: Ann` and that the alert stays open under `ask`. |
+| 4 (hcr-a4), HCR-13, 38, 39 | Fixed | `16b16f401` | Windows `:test`: `CollaborativeRecordingTest` 1, `RecordedFrameStepsTest` 2, `GcRunsDryRunTest` 1, `AgentExpansionTest` 51, `PushAndViewTest` 6, `GuidanceCommandGoldenTest` 1, `WorkbenchCliCoverageGateTest` 3 passed. Windows Chrome `:testLive`: `RefinementTest` 7, `StepEditorTest` 3, `CollabFixesLiveTest` 10 and `ChatCursorTest` 5 passed. `BrowserLostRunIdTest` had 1 failure on the pre-existing host-ID assertion before exercising the journal. Four new regressions failed before the fix. | Dan to rerun HCR-13, HCR-38 and HCR-39 in headed Chrome. Verify Chat pop preserves read marks, the editor shows the current draft, stop reports recording off, and post-cleanup capture is empty. |
 
 Design and regression details are in [hcr-1129-reload-layer.md](hcr-1129-reload-layer.md).
 
 Human lock design and regression details are in [hcr-1129-human-lock-order.md](hcr-1129-human-lock-order.md).
 
 Dialog policy design and regression details are in [hcr-1129-dialog-policy.md](hcr-1129-dialog-policy.md).
+
+Recorder scope, event rotation and cleanup details are in [hcr-1129-recorder-events.md](hcr-1129-recorder-events.md).
