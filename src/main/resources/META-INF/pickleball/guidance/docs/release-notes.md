@@ -274,6 +274,8 @@ The working copy now opens as embedded SQLite (`org.xerial:sqlite-jdbc:3.47.2.0`
 
 Dashboard polish adds elapsed run time, keyboard navigation in scrolling lists, exact entity and case selection, and correct local file links in nested dashboard and report exports.
 
+Dashboard timeline opens Live with an adaptive recent-run window. The chart adds drag, zoom, range brushing, duration tails, keyboard navigation, and event filters shared with List.
+
 Run details link failed steps and screenshots to recorded scenario executions and show step duration, entity links, recent run logs, and stored exception metadata.
 
 The Workbench Tracking button reports export progress, opens the HTML dashboard off the event thread, and displays the file path if browser opening fails.

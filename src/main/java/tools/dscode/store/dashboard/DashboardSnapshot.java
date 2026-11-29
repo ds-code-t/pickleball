@@ -64,8 +64,14 @@ public record DashboardSnapshot(
         }
     }
 
-    public record RunEvidence(List<StepView> steps, List<LogView> logs, Map<String, String> exception) {
+    public record RunEvidence(List<StepView> steps, List<LogView> logs, Map<String, String> exception,
+            List<ArtifactView> artifacts) {
+        public RunEvidence(List<StepView> steps, List<LogView> logs, Map<String, String> exception) {
+            this(steps, logs, exception, List.of());
+        }
     }
+
+    public record ArtifactView(String path, String at, String stepId) {}
 
     public record StepView(String id, String scenarioId, String scenario, String text, String status, String startedAt,
             String finishedAt, List<String> entities, List<String> artifacts) {

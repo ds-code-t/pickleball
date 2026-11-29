@@ -864,6 +864,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/resources/tools/dscode/common/agentsurface/agent-surface-popup.css`
 - `src/main/resources/tools/dscode/common/agentsurface/agent-surface-popup.html`
 - `src/main/resources/tools/dscode/common/agentsurface/agent-surface-popup.js`
+- `src/main/resources/tools/dscode/store/dashboard/timeline.js`
 
 ## Framework tests
 

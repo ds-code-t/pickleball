@@ -136,12 +136,40 @@ public final class SqliteDashboardSource implements DashboardSource {
         }
         Map<String, List<DashboardSnapshot.LogView>> logs = logEvidence(open, ids);
         Map<String, Map<String, String>> exceptions = exceptionEvidence(open, ids);
+        Map<String, List<DashboardSnapshot.ArtifactView>> artifacts = artifactEvidence(open, ids);
         Map<String, DashboardSnapshot.RunEvidence> found = new LinkedHashMap<>();
         for (String id : ids) {
             found.put(id, new DashboardSnapshot.RunEvidence(steps.getOrDefault(id, List.of()),
-                    logs.getOrDefault(id, List.of()), exceptions.getOrDefault(id, Map.of())));
+                    logs.getOrDefault(id, List.of()), exceptions.getOrDefault(id, Map.of()),
+                    artifacts.getOrDefault(id, List.of())));
         }
         return found;
+    }
+
+    private Map<String, List<DashboardSnapshot.ArtifactView>> artifactEvidence(DashboardAccess.Open open,
+            List<String> ids) throws SQLException {
+        String r = open.runs();
+        if (!tableHas(open.connection(), r, "artifacts", "retained_at")) return Map.of();
+        String step = tableHas(open.connection(), r, "artifacts", "step_exec_id")
+                ? "se.run_id, a.step_exec_id FROM " + r + "artifacts a "
+                        + "LEFT JOIN " + r + "step_executions st ON st.step_exec_id = a.step_exec_id "
+                        + "LEFT JOIN " + r + "scenario_executions se ON se.exec_id = st.scenario_exec_id"
+                : "NULL, NULL FROM " + r + "artifacts a";
+        Map<String, List<DashboardSnapshot.ArtifactView>> artifacts = new LinkedHashMap<>();
+        try (PreparedStatement query = open.connection().prepareStatement(
+                "SELECT a.run_id, a.path, a.retained_at, " + step + " WHERE a.run_id IN (" + marks(ids.size())
+                        + ") ORDER BY a.retained_at, a.path")) {
+            bind(query, ids);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    String runId = rows.getString(1);
+                    String stepId = runId.equals(rows.getString(4)) ? text(rows.getString(5)) : "";
+                    artifacts.computeIfAbsent(runId, ignored -> new ArrayList<>()).add(
+                            new DashboardSnapshot.ArtifactView(masked(rows.getString(2)), text(rows.getString(3)), stepId));
+                }
+            }
+        }
+        return artifacts;
     }
 
     private Map<String, List<DashboardSnapshot.LogView>> logEvidence(DashboardAccess.Open open, List<String> ids)

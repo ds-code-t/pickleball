@@ -87,6 +87,21 @@ class DashboardTest {
     }
 
     @Test
+    void dashboardExportsSharedTimeControlsAndGraphicalTimeline() throws Exception {
+        seed();
+        String html = DashboardHtml.render(new SqliteDashboardSource(project).read(DashboardQuery.all()));
+        assertTrue(html.contains("<canvas id=\"time-axis\""));
+        assertTrue(html.contains("id=\"list-view\""));
+        assertTrue(html.contains("id=\"timeline-view\""));
+        assertTrue(html.contains("id=\"live\""));
+        assertTrue(html.contains("id=\"range-from\" type=\"datetime-local\""));
+        assertTrue(html.contains("id=\"range-to\" type=\"datetime-local\""));
+        assertTrue(html.contains("id=\"time-scale\""));
+        assertTrue(html.contains("id=\"recent-runs\""));
+        assertTrue(html.contains("id=\"event-types\""));
+    }
+
+    @Test
     void pageIsSelfContainedAndVirtualized() throws Exception {
         seed();
         String html = DashboardHtml.render(new SqliteDashboardSource(project).read(DashboardQuery.all()));
@@ -207,6 +222,8 @@ class DashboardTest {
             statement.execute("UPDATE artifacts SET step_exec_id = 'st1'");
             statement.execute("INSERT INTO artifacts VALUES ('reports/pay/run-only.png', 'pay-run', NULL)");
             statement.execute("INSERT INTO artifacts VALUES ('reports/wrong-run.png', 'other-run', 'st1')");
+            statement.execute("ALTER TABLE artifacts ADD COLUMN retained_at TEXT");
+            statement.execute("UPDATE artifacts SET retained_at = '2020-02-01T00:00:04Z'");
             statement.execute("ALTER TABLE step_executions ADD COLUMN finished_at TEXT");
             statement.execute("UPDATE step_executions SET finished_at = '2020-02-01T00:00:02.125Z'");
             statement.execute("ALTER TABLE run_logs ADD COLUMN message TEXT");
@@ -232,6 +249,10 @@ class DashboardTest {
                 .convertValue(step.path("artifacts"), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}));
         assertTrue(step.path("entities").toString().contains("Account#ada"));
         assertTrue(run.path("artifacts").toString().contains("run-only.png"));
+        assertEquals("2020-02-01T00:00:02Z", step.path("at").asText());
+        assertEquals("2020-02-01T00:00:04Z", run.path("artifactEvents").get(0).path("at").asText());
+        assertEquals("", run.path("artifactEvents").get(0).path("stepId").asText());
+        assertEquals("st1", run.path("artifactEvents").get(1).path("stepId").asText());
         assertEquals("~MASK;", run.path("logs").get(0).path("message").asText());
         assertEquals("Case#12", run.path("logs").get(0).path("entities").get(0).asText());
         assertEquals("sig-pay", run.path("exception").path("signature").asText());

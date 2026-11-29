@@ -1,6 +1,9 @@
 package tools.dscode.store.dashboard;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -17,6 +20,17 @@ import java.util.stream.Stream;
  * a network, a CDN, or a local server.
  */
 public final class DashboardHtml {
+    private static final String TIMELINE_SCRIPT = timelineScript();
+
+    private static String timelineScript() {
+        try (var resource = DashboardHtml.class.getResourceAsStream("/tools/dscode/store/dashboard/timeline.js")) {
+            if (resource == null) throw new IllegalStateException("Missing dashboard timeline script");
+            return new String(resource.readAllBytes(), StandardCharsets.UTF_8) + "\n";
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private DashboardHtml() {
     }
 
@@ -58,7 +72,7 @@ public final class DashboardHtml {
                 input[type=search] { border: 1px solid #958a79; border-radius: 8px; padding: 7px 9px; font: inherit; color: var(--ink); background: #fff; width: 10rem; max-width: 100%; }
                 input[type=range] { width: min(220px, 46vw); accent-color: var(--accent); }
                 #clear { border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; padding: 7px 12px; cursor: pointer; }
-                .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+                .grid { display: grid; gap: 16px; }
                 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
                 .card { padding: 14px 16px; min-width: 0; }
                 .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 8px; color: var(--muted); font-size: 12px; }
@@ -81,8 +95,6 @@ public final class DashboardHtml {
                 .row > .meta, #count { margin-left: auto; }
                 .bad { color: var(--bad); }
                 .chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 650; background: #f3efe8; }
-                .chip[data-status=failed], .chip[data-status=failure] { color: var(--bad); background: #fdecec; }
-                .chip[data-status=passed] { color: var(--accent); background: #e7f6f1; }
                 .links a { color: var(--accent); display: inline-block; margin: 0 12px 6px 0; overflow-wrap: anywhere; }
                 .empty { color: var(--muted); padding: 12px 0; }
                 #detail { overflow-wrap: anywhere; }
@@ -95,7 +107,24 @@ public final class DashboardHtml {
                 button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
                 button.row:focus-visible { outline-offset: -2px; }
                 @media (max-width: 900px) { .grid, .cards { grid-template-columns: 1fr; } main, header { padding-left: 16px; padding-right: 16px; } .viewport { height: min(50vh, 360px); } }
-                @media (max-width: 520px), (max-height: 480px) { .bar { position: static; } }
+                @media (max-width: 900px), (max-height: 640px) { .bar { position: static; } }
+                .view-tools, #event-types { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin: 0 0 12px; }
+                .view-tools button, .view-tools select, .view-tools input, .bar input[type=datetime-local] {
+                  font:inherit; color:inherit; border:1px solid #958a79; border-radius:7px; background:#fff; padding:4px 8px;
+                }
+                .view-tools button { cursor:pointer; }
+                .view-tools button[aria-pressed=true] { background:#154e47; border-color:#154e47; color:white; }
+                .view-tools input[type=number] { width:5rem; }
+                .view-tools input[type=range] { width:7rem; padding:0; }
+                #event-types { border:0; padding:0; min-width:0; }
+                #event-types label { display:flex; align-items:center; }
+                #time-axis { display:block; width:100%; height:280px; border-radius:10px; background:#18243a;
+                  cursor:grab; touch-action:none; }
+                #time-axis[data-brush=true] { cursor:crosshair; }
+                #time-axis[data-dragging=true] { cursor:grabbing; }
+                #time-axis:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+                #axis-help { margin:8px 0 0; }
+                [hidden] { display:none !important; }
                 </style>
                 </head>
                 <body>
@@ -109,12 +138,46 @@ public final class DashboardHtml {
                     <label>Feature <input id="feature" type="search" placeholder="pay.feature"></label>
                     <label>Entity or case <input id="entity" type="search" placeholder="Case#12"></label>
                     <label>Text <input id="text" type="search" placeholder="declined"></label>
+                    <label>From (local) <input id="range-from" type="datetime-local" step=".001"></label>
+                    <label>To (local) <input id="range-to" type="datetime-local" step=".001"></label>
                     <label>Rewind <input id="rewind" type="range" min="0" max="0" value="0"><span id="rewind-label" class="meta"></span></label>
                     <button type="button" id="clear">Clear</button>
                     <p id="count" class="meta" role="status">Loading runs…</p>
                   </form>
                   <section class="grid">
-                    <article class="card"><h2>Timeline</h2><p class="legend" id="legend"><span data-kind="run">Run</span><span data-kind="scenario">Scenario</span><span data-kind="case">Case</span><span data-kind="entity">Entity</span><span data-kind="error">Error</span></p><div id="timeline" class="viewport"></div></article>
+                    <article class="card">
+                      <h2>History</h2>
+                      <div class="view-tools" aria-label="History view">
+                        <button type="button" id="timeline-view" aria-pressed="true">Timeline</button>
+                        <button type="button" id="list-view" aria-pressed="false">List</button>
+                      </div>
+                      <fieldset id="event-types"><legend class="meta">Event types</legend>
+                        <label><input type="checkbox" value="run" checked> Runs</label>
+                        <label><input type="checkbox" value="step" checked> Steps</label>
+                        <label><input type="checkbox" value="error" checked> Errors and exceptions</label>
+                        <label><input type="checkbox" value="log" checked> Logs and artifacts</label>
+                        <label><input type="checkbox" value="entity" checked> Entities and cases</label>
+                      </fieldset>
+                      <div id="graph">
+                        <div class="view-tools">
+                          <button type="button" id="live" aria-pressed="true">Live</button>
+                          <button type="button" id="brush-mode" aria-pressed="false">Select range</button>
+                          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                          <button type="button" id="zoom-out" aria-label="Zoom out">?</button>
+                          <label>Scale <select id="time-scale"><option value="adaptive" selected>Recent runs</option><option value="linear">Linear</option></select></label>
+                          <label>Recent runs <input id="recent-runs" type="number" min="1" max="2000" value="20"></label>
+                          <label>Height <input id="chart-height" type="range" min="180" max="620" value="280"></label>
+                        </div>
+                        <p id="legend" class="legend" aria-label="Run and step statuses"></p>
+                        <canvas id="time-axis" tabindex="0" aria-label="Timeline" aria-describedby="axis-help axis-selection"></canvas>
+                        <p id="axis-help" class="meta">Drag or use Left and Right to pan. Wheel or +/? zooms. Home and End jump to the edges. Up and Down choose a mark. Shift-drag selects a range.</p>
+                        <p id="axis-selection" class="meta" role="status"></p>
+                      </div>
+                      <div id="history-list" hidden>
+                        <h3>Runs</h3><div id="runs" class="viewport"></div>
+                        <h3>Events</h3><div id="timeline" class="viewport"></div>
+                      </div>
+                    </article>
                     <article class="card"><h2>Run</h2><div id="detail"></div></article>
                   </section>
                   <section class="cards">
@@ -123,7 +186,6 @@ public final class DashboardHtml {
                     <article class="card"><h2>Common errors</h2><div id="errors" class="viewport"></div></article>
                     <article class="card"><h2>Case types</h2><div id="case-types" class="viewport"></div></article>
                   </section>
-                  <article class="card"><h2>Runs</h2><div id="runs" class="viewport"></div></article>
                 </main>
                 <script id="data" type="application/json">
                 """);
@@ -134,19 +196,12 @@ public final class DashboardHtml {
                 const data = JSON.parse(document.getElementById("data").textContent);
                 const $ = (id) => document.getElementById(id);
                 $("filters").addEventListener("submit", event => event.preventDefault());
-                const markersByRun = new Map();
-                for (const marker of data.markers) {
-                  if (!markersByRun.has(marker.runId)) markersByRun.set(marker.runId, []);
-                  markersByRun.get(marker.runId).push(marker);
-                }
                 $("when").textContent = data.generatedAt || "";
                 const times = data.times;
                 const rewind = $("rewind");
                 rewind.max = String(Math.max(0, times.length - 1));
                 rewind.value = rewind.max;
-                let selected = data.runs.length ? data.runs[0].id : "";
-                function cursor() { return times.length ? times[Number(rewind.value)] : ""; }
-                function visible(at) { return !at || !times.length || data.timeIndex[at] <= Number(rewind.value); }
+                let selected = data.runs.at(-1)?.id || "";
                 function matchesEntity(id, filter) {
                   const split = id.indexOf("#");
                   const type = id.slice(0, split);
@@ -162,18 +217,18 @@ public final class DashboardHtml {
                   const entity = $("entity").value.trim();
                   const text = $("text").value.trim().toLowerCase();
                   return data.runs.filter(run => {
-                    const markers = markersByRun.get(run.id) || [];
-                    if (!visible(run.startedAt)) return false;
+                    const markers = run.events;
+                    if (!inRange(run.start, run.end)) return false;
                     if (status && String(run.status).toLowerCase() !== status) return false;
                     if (feature && !(run.features || []).join("\\n").toLowerCase().includes(feature) && !String(run.featurePath).toLowerCase().includes(feature)) return false;
                     if (text) {
                       const blob = (String(run.note) + " " + String(run.scenario) + " " + (run.scenarios || []).join(" ") + " " + (run.features || []).join(" ")).toLowerCase();
-                      const markerHit = markers.some(m => visible(m.at) && (m.id + " " + m.label).toLowerCase().includes(text));
+                      const markerHit = markers.some(m => inRange(m.start, m.end) && (m.id + " " + m.label).toLowerCase().includes(text));
                       if (!blob.includes(text) && !markerHit) return false;
                     }
                     if (entity) {
                       const hit = markers.some(m => (m.kind === "entity" || m.kind === "case")
-                        && matchesEntity(m.id, entity) && visible(m.at));
+                        && matchesEntity(m.id, entity) && inRange(m.start, m.end));
                       if (!hit) return false;
                     }
                     return true;
@@ -181,7 +236,7 @@ public final class DashboardHtml {
                 }
                 function markersNow(runs) {
                   const ids = new Set(runs.map(run => run.id));
-                  return data.markers.filter(m => ids.has(m.runId) && visible(m.at));
+                  return events.filter(m => eventVisible(m, ids, enabledTypes, range.bounds));
                 }
                 function counts(markers, kind) {
                   const map = new Map();
@@ -269,13 +324,14 @@ public final class DashboardHtml {
                   $(id).focus();
                 }
                 function render() {
-                  const end = cursor();
-                  $("rewind-label").textContent = end ? "Through " + end : "all";
                   const runs = runsNow();
                   $("count").textContent = "Showing " + runs.length + (runs.length === 1 ? " run" : " runs");
-                  if (!runs.some(run => run.id === selected)) selected = runs.length ? runs[0].id : "";
+                  if (!runs.some(run => run.id === selected)) selected = runs.at(-1)?.id || "";
                   const markers = markersNow(runs);
-                  virtualize($("timeline"), markers, m => {
+                  const current = markers.filter(m => m.type !== "run");
+                  updateGraph(runs, markers);
+                  if (!$("history-list").hidden) {
+                  virtualize($("timeline"), current, m => {
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "row";
@@ -285,7 +341,8 @@ public final class DashboardHtml {
                     dot.setAttribute("data-kind", m.kind);
                     const title = document.createElement("span");
                     title.className = "title" + (m.kind === "error" ? " bad" : "");
-                    title.textContent = m.kind + " " + m.id;
+                    title.textContent = styleFor(m.status).icon + " " + m.kind + " " + m.id;
+                    title.style.color = styleFor(m.status).ink;
                     button.title = title.textContent;
                     const meta = document.createElement("span");
                     meta.className = "meta";
@@ -297,7 +354,7 @@ public final class DashboardHtml {
                     };
                     return button;
                   });
-                  virtualize($("runs"), runs, run => {
+                  virtualize($("runs"), enabledTypes.has("run") ? runs : [], run => {
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "row";
@@ -305,22 +362,30 @@ public final class DashboardHtml {
                     button.dataset.runId = run.id;
                     button.title = run.id + " " + run.startedAt;
                     button.innerHTML = '<div class="title"></div><div class="meta"></div>';
-                    button.firstChild.textContent = run.id + "  " + run.status;
+                    button.firstChild.textContent = styleFor(run.status).icon + " " + run.id + "  " + run.status;
+                    button.firstChild.style.color = styleFor(run.status).ink;
                     button.lastChild.textContent = run.startedAt + (run.durationMs == null ? "" : " · " + duration(run.durationMs));
                     button.onclick = () => selectRun(runs, run.id);
                     return button;
                   });
+                  }
                   virtualize($("entities"), counts(markers, "entity"), pair => pick(pair[0], String(pair[1]), false, () => filterBy("entity", pair[0])));
                   virtualize($("cases"), counts(markers, "case"), pair => pick(pair[0], String(pair[1]), false, () => filterBy("entity", pair[0])));
                   virtualize($("errors"), counts(markers, "error"), pair => pick(pair[0], String(pair[1]), true, () => filterBy("text", pair[0])));
                   virtualize($("case-types"), caseTypes(markers), pair => line(pair[0], String(pair[1])));
-                  renderDetail(runs.find(item => item.id === selected));
+                  showDetail(runs.find(item => item.id === selected));
                 }
                 function selectRun(runs, id) {
                   selected = id;
                   $("runs").querySelectorAll("[data-run-id]").forEach(button =>
                     button.setAttribute("aria-current", String(button.dataset.runId === selected)));
-                  renderDetail(runs.find(item => item.id === selected));
+                  showDetail(runs.find(item => item.id === selected));
+                }
+                let detailRun;
+                function showDetail(run) {
+                  if (run === detailRun && $("detail").hasChildNodes()) return;
+                  detailRun = run;
+                  renderDetail(run);
                 }
                 function duration(ms) {
                   return ms < 1000 ? ms + " ms" : (ms / 1000).toLocaleString(undefined, {maximumFractionDigits: 3}) + " s";
@@ -378,7 +443,8 @@ public final class DashboardHtml {
                     row.tabIndex = -1;
                     stepTargets.set(step.id, row);
                     const description = document.createElement("div");
-                    description.textContent = step.text;
+                    description.textContent = styleFor(step.status).icon + " " + step.text;
+                    description.style.color = styleFor(step.status).ink;
                     const meta = document.createElement("div");
                     meta.className = "meta";
                     meta.textContent = step.status + (step.durationMs == null ? "" : " · " + duration(step.durationMs));
@@ -395,11 +461,13 @@ public final class DashboardHtml {
                   }
                   if (run.logs.length) {
                     const logs = evidenceList(detail, "Run logs (" + run.logs.length + ")");
+                    logs.closest("details").dataset.logs = "";
                     for (const log of run.logs) {
                       const row = document.createElement("li");
                       const timestamp = document.createElement("div");
                       timestamp.className = "meta";
-                      timestamp.textContent = log.at;
+                      timestamp.textContent = styleFor(log.status).icon + " " + log.at + " " + (log.status || "Recorded");
+                      timestamp.style.color = styleFor(log.status).ink;
                       row.append(timestamp, document.createTextNode(log.message));
                       entityButtons(row, log.entities);
                       logs.appendChild(row);
@@ -410,7 +478,7 @@ public final class DashboardHtml {
                   const detail = $("detail");
                   detail.replaceChildren();
                   stepTargets.clear();
-                  if (!run) { detail.innerHTML = '<p class="empty">No matching run. Clear filters or move the rewind control forward.</p>'; return; }
+                  if (!run) { detail.innerHTML = '<p class="empty">No matching run. Adjust the time range or clear filters.</p>'; return; }
                   const title = document.createElement("p");
                   title.textContent = run.scenario || run.id;
                   detail.appendChild(title);
@@ -419,7 +487,8 @@ public final class DashboardHtml {
                   const chip = document.createElement("span");
                   chip.className = "chip";
                   chip.setAttribute("data-status", String(run.status || "").toLowerCase());
-                  chip.textContent = run.status || "";
+                  chip.textContent = styleFor(run.status).icon + " " + (run.status || "Unknown");
+                  chip.style.color = styleFor(run.status).ink;
                   meta.append(chip, document.createTextNode("  passed " + run.passed + "  failed " + run.failed + (run.gitCommit ? "  " + run.gitCommit : "")));
                   detail.appendChild(meta);
                   const timing = document.createElement("p");
@@ -467,13 +536,9 @@ public final class DashboardHtml {
                   if (run.commitUrl) add(run.commitUrl, run.gitCommit || "commit");
                   renderEvidence(detail, run);
                 }
-                ["status", "feature", "entity", "text"].forEach(id => $(id).addEventListener("input", render));
-                rewind.addEventListener("input", render);
-                $("clear").addEventListener("click", () => {
-                  ["status", "feature", "entity", "text"].forEach(id => $(id).value = "");
-                  rewind.value = rewind.max;
-                  render();
-                });
+                """);
+        html.append(TIMELINE_SCRIPT);
+        html.append("""
                 render();
                 $("run-timeline").hidden = true;
                 window.addEventListener("resize", () =>
@@ -580,6 +645,7 @@ public final class DashboardHtml {
                         .append("\",\"scenarioId\":\"").append(esc(step.scenarioId()))
                         .append("\",\"scenario\":\"").append(esc(step.scenario()))
                         .append("\",\"text\":\"").append(esc(step.text()))
+                        .append("\",\"at\":\"").append(esc(step.startedAt()))
                         .append("\",\"status\":\"").append(esc(step.status()))
                         .append("\",\"durationMs\":").append(durationMs(step.startedAt(), step.finishedAt()))
                         .append(",\"entities\":").append(array(step.entities()))
@@ -594,6 +660,16 @@ public final class DashboardHtml {
                 out.append("{\"message\":\"").append(esc(log.message()))
                         .append("\",\"at\":\"").append(esc(log.at()))
                         .append("\",\"entities\":").append(array(log.entities())).append('}');
+            }
+        }
+        out.append("],\"artifactEvents\":[");
+        if (evidence != null) {
+            for (int i = 0; i < evidence.artifacts().size(); i++) {
+                if (i > 0) out.append(',');
+                var artifact = evidence.artifacts().get(i);
+                out.append("{\"path\":\"").append(esc(artifact.path()))
+                        .append("\",\"at\":\"").append(esc(artifact.at()))
+                        .append("\",\"stepId\":\"").append(esc(artifact.stepId())).append("\"}");
             }
         }
         out.append("],\"exception\":{");
