@@ -123,6 +123,37 @@ class HcrLiveFixesTest {
         assertTrue(state.toString().contains("\"collapsed\":true"), "dock reset by navigate: " + state);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void waitForPageTextIgnoresTheOpenComposer() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=chat", "--minimized=false"));
+        assertTrue(mainValue("!!document.querySelector('pkb-layer')?.shadowRoot"
+                        + ".querySelector('textarea[placeholder*=\"Shift+Enter for a new line\"]')"),
+                "the Chat composer must be present");
+
+        Capture early = helper("wait-for", "--condition=New", "--timeout=300");
+        assertEquals(1, early.code, early.out + early.err);
+        assertTrue((early.out + early.err).contains("timeout"), early.out + early.err);
+
+        assertTrue(mainValue("(() => {setTimeout(() => document.querySelector('#go').textContent = 'New row', 750);"
+                + "return true;})()"));
+        reply(helper("wait-for", "--condition=New", "--timeout=5000"));
+        assertTrue(mainValue("document.querySelector('#go').textContent === 'New row'"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void exactPageTextWaitIgnoresTaggedLightDom() throws Exception {
+        start(PAGE.replace("</body>", "<aside data-pkb-meta=\"true\"><span>Ready to review</span></aside></body>"));
+        Capture early = helper("wait-for", "--condition=text=Ready to review", "--timeout=300");
+        assertEquals(1, early.code, early.out + early.err);
+        assertTrue((early.out + early.err).contains("timeout"), early.out + early.err);
+
+        assertTrue(mainValue("(document.querySelector('#go').textContent = 'Ready to review') === 'Ready to review'"));
+        reply(helper("wait-for", "--condition=text=Ready to review", "--timeout=5000"));
+    }
+
     /** HCR-43: explicit navigation keeps a label and a pin across same-origin documents. */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)

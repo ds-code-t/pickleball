@@ -347,7 +347,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: each returns after H's click with `wake=push` (or `wake=poll`, recorded as a finding) and `pushLagMs` under 1000.
 
 **HCR-46 (M-LS-03 Person-side waits (A→H))** — Covers: human `wait`, `wait-for`.
-- Steps: H starts `pkb wait-for --condition=New --timeout=60000` after reloading the manual page (HCR-45 leaves `New row` buttons behind, and then `--condition=New` passes at once, so run HCR-46 before HCR-45 or reload first). A clicks `Add row` (`pkb act --kind=click --query=Add-row`). Then H starts `pkb wait --condition=new-message --from=agent --timeout=60000`, and A runs `pkb chat-send --text=ping`.
+- Steps: Reload the manual page to clear any `New row` buttons left by HCR-45. A opens Chat with `pkb panel-open --tab=chat --minimized=false`. H starts `pkb wait-for --condition=New --timeout=60000`. Verify it stays pending with the Chat composer visible, then A clicks `Add row` (`pkb act --kind=click --query=Add-row`). Then H starts `pkb wait --condition=new-message --from=agent --timeout=60000`, and A runs `pkb chat-send --text=ping`.
 - Assert: both H waits return without H polling.
 
 **HCR-47 (M-LS-04 Collaboration waits use push (A))** — Covers: `pkb_push_wake`, `ui-poll --wait`, `chat-poll --wait`.

@@ -1119,7 +1119,8 @@ public final class TargetVerb {
                         query,
                         timeoutMs(args),
                         scopedFrame(runId, target),
-                        enteredSession(page.session.connection(), runId));
+                        enteredSession(page.session.connection(), runId),
+                        false);
                 String titleAfter = title(page.session.connection());
                 String after = docVersion(page.session.connection());
                 if (wantDiff) {
@@ -1927,7 +1928,7 @@ public final class TargetVerb {
             } else if ("event".equals(mode)) {
                 met = waitEvent(project, runId, page.session.connection(), condition, timeout, session);
             } else {
-                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session);
+                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session, true);
             }
             if (!met) {
                 Outcome failed = fail("wait", "timeout");
@@ -3565,11 +3566,12 @@ public final class TargetVerb {
             String query,
             long timeout,
             Map<String, String> flags,
-            String sessionId
+            String sessionId,
+            boolean pageTextOnly
     ) {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeout));
         while (true) {
-            if (conditionMet(cdp, condition, query, flags, sessionId)) return true;
+            if (conditionMet(cdp, condition, query, flags, sessionId, pageTextOnly)) return true;
             if (System.nanoTime() >= deadline) return false;
             sleep(50);
         }
@@ -3581,7 +3583,8 @@ public final class TargetVerb {
             String condition,
             String query,
             Map<String, String> flags,
-            String sessionId
+            String sessionId,
+            boolean pageTextOnly
     ) {
         if (condition.startsWith("title=")) {
             return condition.substring("title=".length()).equals(title(cdp, sessionId));
@@ -3597,9 +3600,12 @@ public final class TargetVerb {
         }
         if (condition.startsWith("text=")) {
             String want = condition.substring("text=".length());
-            if (sessionId != null && !sessionId.isBlank()) return exactVisibleText(cdp, sessionId, want);
+            if (sessionId != null && !sessionId.isBlank()) {
+                return exactVisibleText(cdp, sessionId, want, pageTextOnly);
+            }
             try {
                 DomNode root = tree(cdp);
+                if (pageTextOnly) excludeInjectedUi(root);
                 if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                     root = Frames.scope(root, flags);
                 }
@@ -3613,6 +3619,7 @@ public final class TargetVerb {
         if (text.isBlank() || EVENT_CONDITIONS.contains(text)) return !title(cdp, sessionId).isBlank();
         try {
             DomNode root = tree(cdp);
+            if (pageTextOnly) excludeInjectedUi(root);
             if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                 root = Frames.scope(root, flags);
             }
@@ -3622,9 +3629,19 @@ public final class TargetVerb {
         }
     }
 
+    /** Drop the subtrees before matching so parent text cannot include injected descendants. */
+    private static void excludeInjectedUi(DomNode node) {
+        if (node == null) return;
+        node.children.removeIf(TargetVerb::isInjectedUi);
+        for (DomNode child : node.children) excludeInjectedUi(child);
+        for (DomNode shadow : node.shadowRoots) excludeInjectedUi(shadow);
+    }
+
     /** Direct visible text in the entered frame. Script and style text and another document's name do not match. */
-    private static boolean exactVisibleText(CdpConnection cdp, String sessionId, String want) {
+    private static boolean exactVisibleText(CdpConnection cdp, String sessionId, String want, boolean pageTextOnly) {
         if (want == null || want.isEmpty()) return false;
+        String skipAncestors = "script,style,noscript,head";
+        if (pageTextOnly) skipAncestors += ",[data-pkb-agent],[data-pkb-layer],[data-pkb-record],[data-pkb-meta=\"true\"]";
         ObjectNode params = Jsons.object();
         params.put("returnByValue", true);
         params.put("expression", "(function(){var want=" + jsString(want) + ";"
@@ -3632,7 +3649,7 @@ public final class TargetVerb {
                 + "var all=document.getElementsByTagName('*');"
                 + "for(var i=0;i<all.length;i++){var el=all[i];"
                 + "if(skip[el.tagName])continue;"
-                + "if(el.closest&&el.closest('script,style,noscript,head'))continue;"
+                + "if(el.closest&&el.closest(" + jsString(skipAncestors) + "))continue;"
                 + "var own='';var c=el.firstChild;"
                 + "while(c){if(c.nodeType===3)own+=c.nodeValue;c=c.nextSibling;}"
                 + "if(own.replace(/\\s+/g,' ').trim()===want)return true;}"
@@ -5731,13 +5748,16 @@ public final class TargetVerb {
         for (DomNode shadow : node.shadowRoots) indexBackend(shadow, byId);
     }
 
-    private static void collectSnap(DomNode node, boolean insidePkb, List<DomNode> into) {
-        if (node == null) return;
-        boolean pkb = insidePkb
-                || node.attributes.containsKey("data-pkb-agent")
+    private static boolean isInjectedUi(DomNode node) {
+        return node.attributes.containsKey("data-pkb-agent")
                 || node.attributes.containsKey("data-pkb-layer")
                 || node.attributes.containsKey("data-pkb-record")
                 || "true".equals(node.attributes.get("data-pkb-meta"));
+    }
+
+    private static void collectSnap(DomNode node, boolean insidePkb, List<DomNode> into) {
+        if (node == null) return;
+        boolean pkb = insidePkb || isInjectedUi(node);
         if (!pkb && node.nodeType == 1) {
             String tag = node.tag();
             if (!"script".equals(tag) && !"style".equals(tag) && !"noscript".equals(tag)) {
