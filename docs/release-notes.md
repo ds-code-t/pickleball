@@ -18,6 +18,8 @@ PKB-HCR fixes (2026-11-28 run on a consumer project). `aria-snap` and `snap --ar
 
 PKB-HCR-46 (2026-11-29 consumer retest). Browser page text conditions in `wait` and `wait-for` exclude Pickleball's injected UI, including the Chat composer placeholder.
 
+PKB-HCR-72 (2026-11-29 consumer retest). Windows desktop type accepts the Notepad document returned by the locator. `desktop attach --name=Notepad` selects live attach, and `desktop close` checks that Notepad exited before reporting success.
+
 PKB-HCR-56 (2026-11-29 consumer retest). Automatic `emulate --network=offline` uses CDP when available so a controlling service worker's network fetch fails. `emulate --reset` restores network access through the same backend.
 
 PKB-HCR-43 (2026-11-29 consumer retest). Live `navigate` restores labels and pins on same-origin destinations alongside the panel, dock and chat.

@@ -118,6 +118,7 @@ Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pi
 | 6 (hcr-b6), HCR-43 | Fixed | `40ecd49e1` | Windows Chrome `:testLive` `HcrLiveFixesTest` 14 passed and `OverlayRuntimeLiveTest` 37 passed. `:test` `UiStateTest` 4 passed and `GuidanceCommandGoldenTest` 1 passed. The new case reproduced missing labels and pins before the fix. | Dan to rerun HCR-43 in headed Chrome and verify labels and pins alongside the panel, dock and chat. |
 | 7 (hcr-b7), HCR-46 | Fixed | `154e62229` | Windows Chrome `:testLive`: `HcrLiveFixesTest` 16, `TargetAgnosticApiTest` 9, `FrameActTest` 1, and `OneCallActTest` 5 passed. The new composer case reproduced an early success before the fix. | Dan to rerun HCR-46 in headed Chrome with Chat open. Verify the text wait stays pending until Add row adds the page text. |
 | 8 (hcr-b8), HCR-56 | Fixed | `d9eca6451` | Windows Chrome `:testLive`: `EmulateLiveTest` 9 and `RouteLiveTest` 12 passed. `:test`: `BrowserProtocolsTest` 6, `NetworkTargetsTest` 1, and `GuidanceCommandGoldenTest` 1 passed. The new regression fetched fresh data through the worker before the fix. | Dan to rerun HCR-56 in headed Chrome with a controlling worker. Use `emulate --network=offline` with automatic transport, click Load data and check for `Data: failed`, then reset and verify the next click loads data. |
+| 9 (hcr-b9), HCR-72 | Fixed | Pending commit | Windows Notepad AppX 11.2609.11.0, `:dom-engine:test`: `DesktopExeAndIdsTest` 7 passed, `DesktopLaunchTest` 2 passed, `DesktopOneMatchTest` 2 passed, `OneMatchTest` 5 passed, `LiveDesktopTest.ownedEditTypeReadsBackTheValuePattern` 1 passed. All three new cases reproduced the corresponding failures before the fix. | Dan to rerun HCR-72 in headed Windows. Attach by name, type by role with and without `--name="Text editor"`, and verify process exit whenever close reports success. |
 
 Design and regression details are in [hcr-1129-reload-layer.md](hcr-1129-reload-layer.md).
 
@@ -134,3 +135,5 @@ Same-origin navigation replay and regression details are in [hcr-1129-navigate-l
 Page text filtering and regression details are in [hcr-1129-wait-for-layer.md](hcr-1129-wait-for-layer.md).
 
 Offline service-worker emulation and regression details are in [hcr-1129-offline-sw.md](hcr-1129-offline-sw.md).
+
+Notepad design and regression details are in [hcr-1129-desktop-notepad.md](hcr-1129-desktop-notepad.md).

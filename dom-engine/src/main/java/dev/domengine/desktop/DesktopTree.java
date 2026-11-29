@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.domengine.cdp.CdpException;
+import dev.domengine.affinity.AffinityScorer;
 import dev.domengine.json.Jsons;
 import dev.domengine.log.EngineLog;
 import dev.domengine.premap.BoxCaps;
@@ -149,7 +150,7 @@ public final class DesktopTree {
         DomNode.renumber(root);
         Session session = new Session(id, "live", root, true, platform, name);
         SESSIONS.put(id, session);
-        DesktopSessionStore.remember(id, name);
+        DesktopSessionStore.remember(id, name, notepadProcess(root));
         if (warmOn()) {
             WindowsStructureEvents.start(cacheKey(id, name), name);
         }
@@ -179,27 +180,39 @@ public final class DesktopTree {
 
     public static ObjectNode close(String id) {
         Session session = SESSIONS.get(id);
-        if (session == null && DesktopSessionStore.forget(id)) {
-            // Launched or attached by an earlier CLI process: closing drops the kept id.
-            ObjectNode node = Jsons.object();
-            node.put("ok", true);
-            node.put("id", id);
-            node.put("closed", true);
-            return node;
+        String window = session == null ? DesktopSessionStore.windowOf(id) : session.window;
+        if (window == null) throw new CdpException("session not found: " + id);
+        String notepad = session == null ? DesktopSessionStore.notepadOf(id) : notepadProcess(session.root);
+        boolean closed = true;
+        if (DesktopLaunch.supportedOs(System.getProperty("os.name")) && (session == null || session.live)
+                && (!notepad.isBlank() || "Notepad".equalsIgnoreCase(window))) {
+            closed = WindowsUia.closeNotepad(notepad);
+            EngineLog.info("desktop", "close " + id + " closed=" + closed);
         }
-        if (session == null) throw new CdpException("session not found: " + id);
-        DesktopSessionStore.forget(id);
-        String key = cacheKey(session.id, session.window);
-        WindowsStructureEvents.stop(key);
-        structureChanged(key);
-        if (SESSIONS.remove(id) == null) throw new CdpException("session not found: " + id);
-        FIXTURES.remove(id);
-        dev.domengine.premap.PreMapLookup.forget(id);
+        if (closed) {
+            DesktopSessionStore.forget(id);
+            String key = cacheKey(id, window);
+            WindowsStructureEvents.stop(key);
+            structureChanged(key);
+            SESSIONS.remove(id);
+            FIXTURES.remove(id);
+            dev.domengine.premap.PreMapLookup.forget(id);
+        }
         ObjectNode node = Jsons.object();
         node.put("ok", true);
         node.put("id", id);
-        node.put("closed", true);
+        node.put("closed", closed);
+        if (!closed) node.put("reason", "Notepad exit could not be confirmed");
         return node;
+    }
+
+    private static String notepadProcess(DomNode root) {
+        // A named capture projects the selected native window under a synthetic desktop root.
+        for (DomNode window : root.children) {
+            String process = window.attributes.get("notepad-process");
+            if (process != null) return process;
+        }
+        return "";
     }
 
     public static void resetForTests() {
@@ -575,14 +588,17 @@ public final class DesktopTree {
         double[] viewport = viewport(session.root);
         BoxCaps caps = BoxCaps.fromFlags(flags);
         List<Candidate> candidates = new ArrayList<>();
+        Set<String> exempt = askedRoles(flags, queryFlags);
         if (nodes != null) {
             for (JsonNode hit : nodes) {
                 DomNode node = find(session.root, hit.path("handle").asText(""));
                 if (node == null) continue;
-                candidates.add(Candidate.of(node, score(hit), List.of(), viewport[0], viewport[1], caps));
+                boolean uiaDocument = exempt.contains("document") && "document".equals(Query.roleOf(node))
+                        && node.attributes.containsKey("uia-runtime-id") && !node.states.contains("disabled");
+                candidates.add(Candidate.of(node, score(hit), List.of(), viewport[0], viewport[1], caps,
+                        uiaDocument || AffinityScorer.interactable(node)));
             }
         }
-        Set<String> exempt = askedRoles(flags, queryFlags);
         OneMatch.Policy policy = act
                 ? OneMatch.Policy.act(margin(flags), exempt)
                 : OneMatch.Policy.resolve(margin(flags), exempt);

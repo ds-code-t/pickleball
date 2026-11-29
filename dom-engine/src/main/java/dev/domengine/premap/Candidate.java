@@ -44,6 +44,13 @@ public record Candidate(
     public static Candidate of(
             DomNode node, Double score, List<String> negatives, double viewportWidth, double viewportHeight, BoxCaps caps
     ) {
+        return of(node, score, negatives, viewportWidth, viewportHeight, caps, AffinityScorer.interactable(node));
+    }
+
+    public static Candidate of(
+            DomNode node, Double score, List<String> negatives, double viewportWidth, double viewportHeight, BoxCaps caps,
+            boolean interactable
+    ) {
         BoxCaps used = caps == null ? BoxCaps.defaults() : caps;
         BoxCaps.Decision decision = used.assess(node, viewportWidth, viewportHeight, false);
         String shown = text(node);
@@ -61,7 +68,7 @@ public record Candidate(
                 decision.capped(),
                 decision.reason(),
                 hidden,
-                AffinityScorer.interactable(node),
+                interactable,
                 BoxCaps.alwaysExcluded(node),
                 negatives,
                 ""
