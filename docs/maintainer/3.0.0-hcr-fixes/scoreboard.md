@@ -117,6 +117,7 @@ Also `node src/test/js/dashboard-timeline.test.cjs`. Remaining manual checks: pi
 | 5 (hcr-b5), HCR-48, 49, 53, 65 | Fixed | `e109d1dc8` | Windows `:testLive`: `BrowserEventsLiveTest` 7, `PerfLiveTest` 6, `ErrorsLiveTest` 2 passed. `:test`: `BrowserEventsBidiLiveTest` 3 passed, 1 skipped by the Firefox availability check. `NetLiveTest` 5, `CallerRunTest` 1, `PerfReportHostRunTest` 2, and `GuidanceCommandGoldenTest` 1 passed. Both new regressions failed before the fix. | Dan to rerun HCR-48, 49, 53 and 65 in headed Chrome. Check scoped console, errors, network and dialog rows, the caller's completed requests in the perf report, and agent capture status. |
 | 6 (hcr-b6), HCR-43 | Fixed | `40ecd49e1` | Windows Chrome `:testLive` `HcrLiveFixesTest` 14 passed and `OverlayRuntimeLiveTest` 37 passed. `:test` `UiStateTest` 4 passed and `GuidanceCommandGoldenTest` 1 passed. The new case reproduced missing labels and pins before the fix. | Dan to rerun HCR-43 in headed Chrome and verify labels and pins alongside the panel, dock and chat. |
 | 7 (hcr-b7), HCR-46 | Fixed | `154e62229` | Windows Chrome `:testLive`: `HcrLiveFixesTest` 16, `TargetAgnosticApiTest` 9, `FrameActTest` 1, and `OneCallActTest` 5 passed. The new composer case reproduced an early success before the fix. | Dan to rerun HCR-46 in headed Chrome with Chat open. Verify the text wait stays pending until Add row adds the page text. |
+| 8 (hcr-b8), HCR-56 | Fixed | `d9eca6451` | Windows Chrome `:testLive`: `EmulateLiveTest` 9 and `RouteLiveTest` 12 passed. `:test`: `BrowserProtocolsTest` 6, `NetworkTargetsTest` 1, and `GuidanceCommandGoldenTest` 1 passed. The new regression fetched fresh data through the worker before the fix. | Dan to rerun HCR-56 in headed Chrome with a controlling worker. Use `emulate --network=offline` with automatic transport, click Load data and check for `Data: failed`, then reset and verify the next click loads data. |
 
 Design and regression details are in [hcr-1129-reload-layer.md](hcr-1129-reload-layer.md).
 
@@ -131,3 +132,5 @@ Page-event attribution and scoped read details are in [hcr-1129-event-run-taggin
 Same-origin navigation replay and regression details are in [hcr-1129-navigate-labels.md](hcr-1129-navigate-labels.md).
 
 Page text filtering and regression details are in [hcr-1129-wait-for-layer.md](hcr-1129-wait-for-layer.md).
+
+Offline service-worker emulation and regression details are in [hcr-1129-offline-sw.md](hcr-1129-offline-sw.md).
