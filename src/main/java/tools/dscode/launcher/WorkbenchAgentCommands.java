@@ -59,12 +59,17 @@ public final class WorkbenchAgentCommands {
     }
 
     /** The CLI-side human-lock gate; AgentControl applies the same check to MCP and Workbench calls. */
-    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed) {
+    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed, String[] argv) {
         String command = parsed.command();
         if (command == null || "start".equals(command)) return null;
         Map<String, String> args = new LinkedHashMap<>();
         String kind = flag(parsed, "--kind");
         if (kind != null) args.put("kind", kind);
+        if ("input".equals(command)) {
+            // Use the same --actions value that ProtoVerbs will execute.
+            String actions = PwCommand.flags(argv).get("actions");
+            if (actions != null) args.put("actions", actions);
+        }
         String override = flag(parsed, "--human-override");
         if (override != null) args.put("human-override", override);
         return tools.dscode.common.agentcontrol.HumanLock.check(parsed.project(), parsed.coordination().runId(), command, args, agentIdOf(parsed));
@@ -171,7 +176,7 @@ public final class WorkbenchAgentCommands {
         RunVarOverrides.publish(parsed.project(), parsed.runVars());
         PrintStream safeOut = OutputFormatter.wrap(out);
         PrintStream safeErr = OutputFormatter.wrap(err);
-        String humanRefusal = humanLockRefusal(parsed);
+        String humanRefusal = humanLockRefusal(parsed, args);
         if (humanRefusal != null) {
             safeErr.println(humanRefusal);
             return 2;

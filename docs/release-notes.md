@@ -18,6 +18,8 @@ PKB-HCR fixes (2026-11-28 run on a consumer project). `aria-snap` and `snap --ar
 
 PKB-HCR-22 (2026-11-29 consumer retest). Normal and hard `page-history` reloads restore the live panel, toolbar, pins and guide automatically.
 
+PKB-HCR-03 (2026-11-29 consumer retest). The human lock rejects element-anchored `input --actions` with exit 2 and `not human input` before checking the browser transport.
+
 PKB-HCR dashboard. Timeline and List share a launch filter and group scenario executions across run IDs, with pass/fail/skip totals, elapsed time, and the shared status colors.
 
 PKB-HCR reply noise follow-up. An explicit positive `browser-events --limit` keeps the newest matching events in sequence order. Field projection preserves the output format and reports unknown names. Store hydration skips redundant file flag and step definition writes.
