@@ -65,9 +65,17 @@ public final class AgentControl {
         return UiState.sync(project, runId, null);
     }
 
-    /** Carries labels and pins after an explicit navigate; the runtime checks the destination scope. */
+    /** Carries labels, pins, and the panel and dock box after an explicit navigate. The runtime checks the destination origin. */
     public static void replayNavigationPlacements(JsonNode state) {
-        if (state == null || state.path("snap").path("items").isEmpty()) return;
+        if (state == null || !state.has("snap")) return;
+        JsonNode snap = state.path("snap");
+        boolean carry = !snap.path("items").isEmpty()
+                || snap.path("panel").isObject()
+                || snap.path("dock").isObject()
+                || !snap.path("origin").path("items").isEmpty()
+                || snap.path("origin").path("panel").isObject()
+                || snap.path("origin").path("dock").isObject();
+        if (!carry) return;
         try {
             PageSurfaces.runtimeCall("restoreNavigationPlacements", state, true);
         } catch (RuntimeException failure) {
@@ -659,12 +667,12 @@ public final class AgentControl {
         return new Result(0, body);
     }
 
-    /** navigate keeps the session and, when the panel was open, opens it again on the new page with its tab. */
+    /** navigate keeps the session and, when the panel was open, opens it again with the same box, tab, and dock fold. */
     @SuppressWarnings("unchecked")
     private static Result navigate(Path project, String runId, Map<String, String> values, List<String> extraArgs, String agentId) throws Exception {
         String before = null;
         try {
-            before = PageSurfaces.runtimeCall("panelState", null, false);
+            before = PageSurfaces.runtimeCall("dockState", null, false);
         } catch (Exception ignored) {
             // No page yet: nothing to keep.
         }
@@ -676,12 +684,23 @@ public final class AgentControl {
                 ? new LinkedHashMap<>((Map<String, Object>) map) : new LinkedHashMap<>();
         if (before != null && !before.isBlank() && !"null".equals(before.trim())) {
             Map<String, Object> state = AgentStore.JSON.readValue(before, Map.class);
-            Map<String, String> open = new LinkedHashMap<>();
-            Object tab = state.get("tab");
-            if (tab != null && !String.valueOf(tab).isBlank()) open.put("tab", String.valueOf(tab));
-            if (Boolean.TRUE.equals(state.get("min"))) open.put("minimized", "true");
-            Result reopened = panelOpen(project, runId, open, extraArgs, agentId);
-            body.put("panel", reopened.exit() == 0 ? "kept" : "pending");
+            Object panelObj = state.get("panel");
+            if (panelObj instanceof Map<?, ?> panel) {
+                Map<String, String> open = new LinkedHashMap<>();
+                putWhole(open, "x", panel.get("x"));
+                putWhole(open, "y", panel.get("y"));
+                putWhole(open, "width", panel.get("w"));
+                putWhole(open, "height", panel.get("h"));
+                Object tab = panel.get("tab");
+                if (tab != null && !String.valueOf(tab).isBlank()) open.put("tab", publicTab(String.valueOf(tab)));
+                if (Boolean.TRUE.equals(panel.get("min"))) open.put("minimized", "true");
+                Object dockObj = state.get("dock");
+                if (dockObj instanceof Map<?, ?> dock && Boolean.TRUE.equals(dock.get("collapsed"))) {
+                    open.put("collapsed", "toolbar");
+                }
+                Result reopened = panelOpen(project, runId, open, extraArgs, agentId);
+                body.put("panel", reopened.exit() == 0 ? "kept" : "pending");
+            }
         }
         return new Result(0, body);
     }
@@ -2619,6 +2638,10 @@ public final class AgentControl {
         if (present(args.get("after"))) return args.get("after");
         if (present(args.get("id"))) return args.get("id");
         return ChatCursor.after(project, runId, args.get("channel"));
+    }
+
+    private static void putWhole(Map<String, String> open, String key, Object value) {
+        if (value instanceof Number number) open.put(key, Integer.toString(number.intValue()));
     }
 
     private static boolean present(String value) {

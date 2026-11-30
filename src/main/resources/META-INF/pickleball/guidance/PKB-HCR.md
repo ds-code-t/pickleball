@@ -333,7 +333,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-33 (M-PT-01 Panel tabs, collapse, reopen (A→H→A))** — Covers: `panel-open`, `panel-close`, `panel-state`, toolbar dock, `pkb-dock`.
 - Steps: A runs `pkb panel-open --tab=guide`, then `pkb panel-open --collapsed=true`. H clicks `Open agent panel` (purpose `reopen`), then clicks the `Chat` tab, then folds the toolbar with the `Tools` handle (purpose `toolbar-handle`). A runs `pkb panel-state` after each step. A runs `pkb navigate --url=http://127.0.0.1:8765/manual.html`, then `pkb panel-state`.
-- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
+- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The panel and dock coordinates, and the dock's collapsed flag, survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
 
 **HCR-34 (M-PT-02 Close asks first (H→A))** — Covers: `confirm-close`, `cancel-close`, `panel` and `close-cancel` events.
 - Steps: H types unsent text in the composer and clicks the panel close button (purpose `close`). H clicks `Keep open`, then repeats and clicks `Discard and close`. A runs `pkb ui-poll --wait=5` after each click.
@@ -377,8 +377,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### NV — navigation and re-injection
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
-- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
-- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
+- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Drag the panel and the dock, then note `panel-state` x and y. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin, the coordinate of the panel and dock, and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/index.html` (that page has no Go control): the coordinate label and pin stay. Navigate back to `http://127.0.0.1:8765/manual.html`: the Go label is there again. Navigate to index once more and run `pkb page-history --back`. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel and dock stay at the noted coordinates (the collapsed flag included), chat history survives, coordinate labels and pins stay visible on another path of the same origin, and the Go label is back on `manual.html`. A `file:` page does not share that origin bag.
 
 ### LS — listeners and push
 

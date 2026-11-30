@@ -51,4 +51,31 @@ class UiStateTest {
         assertTrue(script.contains("restoreWhenReady(STATE)"), script.substring(0, 200));
         assertFalse(script.contains("</script"), "a closing tag in state must be escaped");
     }
+
+    @Test
+    void foldOriginKeepsThePageAndUnionsLabels() throws Exception {
+        JsonNode kept = AgentStore.JSON.readTree("""
+                {"url":"http://127.0.0.1:9/manual.html","items":[
+                  {"id":"a","kind":"label","html":"Go"},
+                  {"id":"b","kind":"border"}],
+                 "guides":[{"id":"g"}],
+                 "panel":{"x":80,"y":40,"w":360,"h":200},"dock":{"x":36,"y":84,"collapsed":true}}
+                """);
+        JsonNode live = AgentStore.JSON.readTree("""
+                {"url":"http://127.0.0.1:9/index.html","items":[
+                  {"id":"c","kind":"label","html":"Coord"},
+                  {"id":"p","kind":"pin"}],
+                 "guides":[],
+                 "panel":{"x":80,"y":40,"w":360,"h":200},"dock":{"x":36,"y":84,"collapsed":true},
+                 "origin":{"items":[{"id":"a","kind":"label","html":"Go"}]}}
+                """);
+        JsonNode folded = UiState.foldOrigin(kept, live);
+        assertEquals("http://127.0.0.1:9/manual.html", folded.path("url").asText());
+        assertEquals("g", folded.path("guides").get(0).path("id").asText());
+        assertEquals(80, folded.path("panel").path("x").asInt());
+        assertEquals(36, folded.path("dock").path("x").asInt());
+        assertEquals("a", folded.path("origin").path("items").get(0).path("id").asText());
+        assertEquals(3, folded.path("origin").path("items").size());
+        assertEquals("border", folded.path("items").get(1).path("kind").asText());
+    }
 }
