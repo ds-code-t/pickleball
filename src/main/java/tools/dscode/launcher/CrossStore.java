@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -469,7 +468,7 @@ public final class CrossStore {
         SqliteNativeCleanupLog.install();
         Properties props = new Properties();
         props.setProperty("busy_timeout", Integer.toString(busyMs));
-        Connection connection = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath(), props);
+        Connection connection = tools.dscode.store.sql.SqliteOpen.connect("jdbc:sqlite:" + file.toAbsolutePath(), props);
         try {
             try (Statement statement = connection.createStatement()) {
                 pragma(statement, "PRAGMA busy_timeout=" + busyMs);
