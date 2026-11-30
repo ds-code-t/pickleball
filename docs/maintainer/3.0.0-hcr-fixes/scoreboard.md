@@ -202,6 +202,6 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 
 | Gap | Status | Commit | Tests | Headed check |
 |---|---|---|---|---|
-| HCR-29 Go placement | Open | | | |
+| HCR-29 Go placement | Fixed | `fdd8645c7` | WorkbenchCliProcessCoverageTest HCR methods 2 passed; GuidanceCommandGoldenTest 1 passed. Repro 1 failed on Go markup. | Label Go in the generated page, resize to 900x700, and compare the two placement rectangles. |
 | hcr run `index.html`, `loading.html` | Fixed | `bad1d2863` | WorkbenchCliProcessCoverageTest HCR methods 2 passed; GuidanceCommandGoldenTest 1 passed. Repro 1 failed on missing index. | Serve the generated site and rerun HCR-59 and HCR-69. |
 | `help mcp` `--tier=human` | Open | | | |
