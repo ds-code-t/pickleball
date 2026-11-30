@@ -485,6 +485,26 @@ class ContextLiveTest {
         }
     }
 
+    /** r2 bug 8 (HCR-62): an alert left open by --policy=ask had no answer; navigate then timed out. */
+    @Test
+    void dialogsAnswerClosesTheDialogAskLeftOpen() throws Exception {
+        Path p = project("dialogs-answer-open");
+        go(p, "/");
+        assertEquals("ask", ok(p, "dialogs", "--policy=ask").path("policy").asText());
+        eval(p, "setTimeout(()=>{alert('ask-open'); window.after='closed'},300)");
+        JsonNode opened = row(p, "dialog", r -> "opened".equals(r.path("subkind").asText())
+                && "ask-open".equals(r.path("text").asText()));
+        Thread.sleep(300);
+        JsonNode answered = ok(p, "dialogs", "--answer=accept");
+        assertEquals("alert", answered.path("answered").asText(), answered.toString());
+        JsonNode closed = row(p, "dialog", r -> r.path("seq").asLong() > opened.path("seq").asLong()
+                && "closed".equals(r.path("subkind").asText()));
+        assertEquals("accepted", closed.path("text").asText(), closed.toString());
+        assertEquals("closed", eval(p, "String(window.after)"));
+        go(p, "/");
+        ok(p, "dialogs", "--policy=default");
+    }
+
     @Test
     void tabNewStaysOffTheProtocolTargetUnlessActivate() throws Exception {
         Path p = project("tab-activate-default");
