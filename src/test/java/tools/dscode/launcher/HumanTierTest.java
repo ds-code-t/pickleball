@@ -66,6 +66,22 @@ class HumanTierTest {
     }
 
     @Test
+    void humanMcpToolNamesStayOnTheRegistryTier() {
+        for (String human : List.of(
+                "workbench_snap", "workbench_wait", "workbench_wait_for", "workbench_chat_read",
+                "workbench_explain", "workbench_capture", "workbench_screenshot",
+                "workbench_doctor", "workbench_help", "workbench_input", "workbench_aria_snap",
+                "workbench_browser_screenshot")) {
+            assertEquals(VerbTiers.HUMAN, VerbTiers.toolTier(human), human);
+        }
+        for (String control : List.of(
+                "call", "workbench_form_fill", "workbench_panel_open", "workbench_chat_send",
+                "workbench_navigate", "click", "type", "snapshot")) {
+            assertEquals(VerbTiers.CONTROL, VerbTiers.toolTier(control), control);
+        }
+    }
+
+    @Test
     @Timeout(value = 150, unit = TimeUnit.SECONDS)
     void covers_command_session_mode() throws Exception {
         assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");

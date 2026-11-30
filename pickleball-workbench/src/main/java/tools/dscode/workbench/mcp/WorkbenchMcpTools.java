@@ -39,17 +39,28 @@ final class WorkbenchMcpTools {
 
     private final WorkbenchServices services;
     private final ObjectMapper json;
+    private final boolean humanOnly;
     private final Map<String, ToolBinding> tools = new LinkedHashMap<>();
 
     WorkbenchMcpTools(WorkbenchServices services, ObjectMapper json) {
+        this(services, json, null);
+    }
+
+    /**
+     * {@code tier} {@code human} advertises and runs only human-tier tools.
+     * A blank tier is the full catalog. Control-tier verbs stay registered and stay refused on the human server.
+     */
+    WorkbenchMcpTools(WorkbenchServices services, ObjectMapper json, String tier) {
         this.services = services;
         this.json = json;
+        this.humanOnly = VerbTiers.HUMAN.equals(tier);
         register();
     }
 
     List<McpServerFeatures.SyncToolSpecification> specifications() {
         List<McpServerFeatures.SyncToolSpecification> specifications = new ArrayList<>();
         for (ToolBinding binding : tools.values()) {
+            if (humanOnly && !VerbTiers.HUMAN.equals(VerbTiers.toolTier(binding.name()))) continue;
             specifications.add(specification(binding));
         }
         return List.copyOf(specifications);
@@ -65,6 +76,12 @@ final class WorkbenchMcpTools {
             throw new IllegalArgumentException(
                     "error: Unknown Workbench tool: " + name + ".\n"
                             + "fix: Use tools/list. Do not invent workbench_* names.\n"
+            );
+        }
+        if (humanOnly && !VerbTiers.HUMAN.equals(VerbTiers.toolTier(name))) {
+            throw new IllegalArgumentException(
+                    "error: " + name + " is a control-tier tool and this MCP server is human-tier.\n"
+                            + "fix: Use a human-tier tool (snap, act, wait, chat-read, find, explain, capture, screenshot, input, aria-snap, doctor, help, wait-for), or start mcp without --tier=human.\n"
             );
         }
         String previous = CURRENT_TOOL.get();
@@ -553,6 +570,41 @@ final class WorkbenchMcpTools {
                 "Act on a target. Accepts a short id, ref, or query. fields and budget limit the reply.",
                 schema(view),
                 args -> viewCommand("act", args));
+        add("workbench_wait",
+                "Wait on the live page. condition=new-message uses since and from. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("wait", args));
+        add("workbench_wait_for",
+                "Wait until a target meets a condition. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("wait-for", args));
+        add("workbench_chat_read",
+                "Read chat lines. last is how many. markRead marks those lines read. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("chat-read", args));
+        add("workbench_explain",
+                "Explain one target. Same visibility rules as act. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("explain", args));
+        add("workbench_capture",
+                "Capture the whole page to out. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("capture", args));
+        add("workbench_screenshot",
+                "Write a page screenshot to out. Pass session to use that id.",
+                schema(view),
+                args -> viewCommand("screenshot", args));
+        add("workbench_doctor",
+                "Run doctor on the live worker. prune removes session records whose process is gone.",
+                schema(Map.of(
+                        "prune", booleanProperty("When true, pass --prune."),
+                        "runId", stringProperty("Optional run id.")
+                )),
+                args -> forwardReady(doctorArgs(args)));
+        add("workbench_help",
+                "Print help. verb is the optional CLI verb name.",
+                schema(Map.of("verb", stringProperty("Optional verb name. Omit for the verb list."))),
+                args -> forwardReady(helpArgs(args)));
         add("workbench_form_fill",
                 "Fill controls by id, short id, or visible label. fields is id=value pairs separated by |.",
                 schema(view),
@@ -1068,6 +1120,23 @@ final class WorkbenchMcpTools {
         return out;
     }
 
+    private static List<String> doctorArgs(Map<String, Object> args) {
+        List<String> verb = new ArrayList<>();
+        verb.add("doctor");
+        if ("true".equalsIgnoreCase(optionalAny(args, "prune"))) verb.add("--prune");
+        String runId = optionalAny(args, "runId");
+        if (runId != null && !runId.isBlank()) verb.add("--run-id=" + runId);
+        return verb;
+    }
+
+    private static List<String> helpArgs(Map<String, Object> args) {
+        List<String> verb = new ArrayList<>();
+        verb.add("help");
+        String name = optionalAny(args, "verb");
+        if (name != null && !name.isBlank()) verb.add(name);
+        return verb;
+    }
+
     private Object forwardReady(List<String> verbArgs) {
         if (McpTransport.direct()) {
             if (verbArgs == null || verbArgs.isEmpty() || verbArgs.get(0) == null || verbArgs.get(0).isBlank()) {
@@ -1226,9 +1295,12 @@ final class WorkbenchMcpTools {
         view.put("url", stringProperty("navigate address: URL, URL.* config key, or fixture:<name>."));
         view.put("include", stringProperty("snap/find keys: values,highlights,cards,guide,placements,chat."));
         view.put("exposure", stringProperty("human or full."));
-        view.put("since", stringProperty("snap --since cursor (snapCursor from an earlier snap)."));
-        view.put("purpose", stringProperty("data-pkb-purpose token, such as chat-tab."));
+        view.put("since", stringProperty("snap --since cursor, or wait --since chat id."));
+        view.put("purpose", stringProperty("data-pkb-purpose token, such as chat-tab, message, or send."));
         view.put("file", stringProperty("upload or attach path; several are comma-separated."));
+        view.put("last", cliNumber("chat-read line count. A number or a string."));
+        view.put("from", stringProperty("wait --from: agent, human, or any."));
+        view.put("markRead", booleanProperty("chat-read --mark-read. true marks the returned lines read."));
         return view;
     }
 
@@ -1321,11 +1393,14 @@ final class WorkbenchMcpTools {
         for (String key : List.of(
                 "target", "session", "query", "ref", "fields", "budget", "format", "limit", "where", "within",
                 "depth", "group", "priority", "kind", "value", "dx", "dy", "text", "timeout", "until", "pick", "mode", "out",
-                "channel", "frame", "condition", "url", "include", "exposure", "since", "purpose", "file"
+                "channel", "frame", "condition", "url", "include", "exposure", "since", "purpose", "file", "last", "from"
         )) {
             String value = optionalAny(args, key);
             if (value != null && !value.isBlank()) forwarded.put(key, value);
         }
+        String markRead = optionalAny(args, "markRead");
+        if (markRead == null) markRead = optionalAny(args, "mark-read");
+        if (markRead != null && !markRead.isBlank()) forwarded.put("mark-read", markRead);
         String runId = optionalAny(args, "runId");
         if (runId != null && !runId.isBlank()) forwarded.put("run-id", runId);
         if (forwarded.get("session") == null) {
@@ -1338,7 +1413,8 @@ final class WorkbenchMcpTools {
     private static final java.util.Set<String> VIEW_KEYS = java.util.Set.of(
             "target", "session", "sessionId", "query", "ref", "fields", "budget", "format", "limit", "where",
             "within", "depth", "group", "priority", "kind", "value", "dx", "dy", "text", "timeout", "until", "pick",
-            "runId", "mode", "out", "channel", "frame", "condition", "url", "include", "exposure", "since", "purpose", "file"
+            "runId", "mode", "out", "channel", "frame", "condition", "url", "include", "exposure", "since", "purpose", "file",
+            "last", "from", "markRead", "mark-read"
     );
 
     /** Rejects a value the CLI would not accept. Numbers and strings are both valid. */
@@ -1367,6 +1443,7 @@ final class WorkbenchMcpTools {
         whole(args.get("limit"), "limit");
         whole(args.get("timeout"), "timeout");
         whole(args.get("depth"), "depth");
+        whole(args.get("last"), "last");
         Object format = args.get("format");
         if (format instanceof String text && !text.isBlank()
                 && !"lines".equals(text.trim()) && !"json".equals(text.trim())) {
