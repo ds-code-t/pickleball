@@ -671,10 +671,12 @@ Tier: control.
 # help live-start
 Usage: live-start --url=<page> | --url-key=<URL.key> --browser=<chrome|edge|chrome-headless> [--headed] [--hold=<seconds|forever>] [--panel] [--size=1600x1000]
 live-start is start. The page engine is Chrome DevTools. --engine=selenium is rejected. See help start.
+Tier: control.
 
 # help live-stop
 Usage: live-stop [--all]
 Stops the start host and Chrome. It does not stop a Workbench worker. --all also stops project-scoped orphan Chrome and the agent controller. It runs in this process, including after other verbs hopped into the controller, so it can stop that controller. It does not leave the host running.
+Tier: control.
 
 # help magnifier
 Usage: magnifier [--text=<caption>] [--zoom=<1-8>] [--handle=<id>] [--x=<px>] [--y=<px>] [--width=<px>] [--height=<px>] [--target=auto|page|popup|native] [--block=true] [--html=<page>]
