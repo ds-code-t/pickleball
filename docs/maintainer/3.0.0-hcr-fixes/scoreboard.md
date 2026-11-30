@@ -173,7 +173,7 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 | Bug | Status | Commit | Tests | Headed check |
 |---|---|---|---|---|
 | 1, 14 | Fixed | 9b975bb60 | ChatPaneHistoryTest 2, SessionHistoryGcTest 1, ChatFollowStreamTest 2, GcRunsDryRunTest 1, ChatCursorTest 5, RefinementTest 7, StepEditorTest 3, all passed. Validators passed. | After pop-out and pop-in, snap --include=chat shows this session's newest lines. After live-stop, gc-runs --recordings --events --dry-run lists the card, overlay, and chat paths; the real command leaves the next snap recent, overlay-poll, and chat --follow empty of prior days. |
-| 6, HCR-48 note | Open | | | |
+| 6, HCR-48 note | Fixed | bf8a0e8d0 | EventAttributionTest 3, BrowserEventsLiveTest 7, all passed. Validators passed. | With a helper session up, A runs browser-events --start --dom --selector=#rows and H clicks Add row: A's scoped DOM read and --shared both use A's run. A then runs browser-events --follow --kinds=console while H clicks Log: the follow prints the console row with A's run and --shared uses that same run. |
 | 12 | Open | | | |
 | 15 | Open | | | |
 | 13 | Open | | | |
