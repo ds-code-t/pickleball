@@ -174,10 +174,10 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 |---|---|---|---|---|
 | 1, 14 | Fixed | 9b975bb60 | ChatPaneHistoryTest 2, SessionHistoryGcTest 1, ChatFollowStreamTest 2, GcRunsDryRunTest 1, ChatCursorTest 5, RefinementTest 7, StepEditorTest 3, all passed. Validators passed. | After pop-out and pop-in, snap --include=chat shows this session's newest lines. After live-stop, gc-runs --recordings --events --dry-run lists the card, overlay, and chat paths; the real command leaves the next snap recent, overlay-poll, and chat --follow empty of prior days. |
 | 6, HCR-48 note | Fixed | bf8a0e8d0 | EventAttributionTest 3, BrowserEventsLiveTest 7, all passed. Validators passed. | With a helper session up, A runs browser-events --start --dom --selector=#rows and H clicks Add row: A's scoped DOM read and --shared both use A's run. A then runs browser-events --follow --kinds=console while H clicks Log: the follow prints the console row with A's run and --shared uses that same run. |
-| 12 | Open | | | |
-| 15 | Open | | | |
-| 13 | Open | | | |
-| 2 | Open | | | |
+| 12 | Fixed | aa26eca67 | HcrLiveFixesTest `answeredCardLeavesTheNextPkbAnswerUnambiguous` passed (integration run). | HCR-16: answer one card, then fill the second card's field with `act --query=pkb-answer` at once; it is not `ambiguous`. |
+| 15 | Fixed | f7fe156ff (test e74d1e350) | UiBatchTest `uiPollCheckRowSaysSourceHumanLikeEvents` failed before (no `source`), passes after. | HCR-27: tick a checklist row; `ui-poll` shows `type=check source=human` like `events`. |
+| 13 | Not done | | Intermittent (1 of 5 consumer runs); Grok Build usage ran out before a forced-race repro was written. | HCR-46: rerun `wait-for --condition=New` right after a reload and `panel-open`. |
+| 2 | Partial | f7fe156ff (test e74d1e350, 29e8bdacb) | RetestFixesLiveTest `humanInputStepRowReachesUiPollBeforeTheClickStep` (helper types Email, clicks Go, agent `ui-poll`) passes before and after: the headless path does not reproduce. Step, guide, check and answer rows no longer count against the 20-per-second page push cap, the one path found that drops a row silently. | HCR-20 headed: H types Email and clicks Go; `ui-poll --cursor=0` lists `step g1 s=1 how=input`. If still missing, the cause is elsewhere. |
 
 ### Group B
 
@@ -186,9 +186,9 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 | 3, 9 | Fixed | `6d51ba815` | `:testLive` `HcrLiveFixesTest` 5 passed (`navigateToIndexKeepsLabelsPinsDockAndPanel`, `navigateKeepsLabelsPinsAndCollaborationUi`, `panelOpenTabNamesUnminimizeAndNavigateKeepsPanelAndDock`, `pageHistoryReloadRestoresTheLayer`, `pageHistoryHardReloadRestoresTheLayer`). `CollabFixesLiveTest.covers_command_panel_state` 1 passed. `:test` `UiStateTest` 5 passed. Before the fix the new case failed: panel x 80 to 388, dock x 36 to 114. | Headed: HCR-43 and HCR-33. Drag the panel and dock, note `panel-state`, label Go, add a pin, `navigate` to `index.html`, back to `manual.html`, then `page-history --back`. Coordinates stay. The pin and coordinate label stay on index. The Go label returns on manual. |
 | 4 | Fixed | `cfb1af5c9` | `:test` `RecordedFrameStepsTest` (includes `pauseRefIsNotAStepAndAShortIdIsNotALabel`), `CollaborativeRecordingTest`, `ScriptQualityTest`, `NoiseRecordingTest.scriptDropsOwnUiHoverAndFocusAndMergesOneField`, `HcrRoundFourTest` (includes `recordingChromeIsOwnAndAPageMarkIsNot`), `ElementRecordTest`. One invocation, BUILD SUCCESSFUL, exit 0. Before the fix the new case failed: the script contained `click the "s1.h185" Button`. | Headed: HCR-36. `act --kind=click --ref` of Pause is not a step. `record --script` names Go and does not quote the Pause id or say Pause. |
 | 11 | Fixed | `d596c295d` | `:testLive` `StepEditorTest` 4 passed, 0 failed (includes `stopClosesTheEditorAndALaterPopInDoesNotReopenIt`). `:testLive` `RefinementTest` 7 passed, 0 failed. `:test` `CollaborativeRecordingTest` 1 passed, 0 failed. `:test` `GuidanceCommandGoldenTest` 1 passed, 0 failed. Before the fix the new case failed: stop's reply had no `editor=closed`. | Headed: HCR-38. While recording, pop the editor out and back in. `record --stop` closes it. `record --popin --panel=editor` says `no active recording` and Load data stays clickable. A paused recording still pops the editor in. |
-| 8, HCR-62 note | Open | | | |
-| 16 | Open | | | |
-| 5, HCR-56 note | Open | | | |
+| 8, HCR-62 note | Fixed | f7fe156ff (test dd4c94468) | ContextLiveTest `dialogsAnswerClosesTheDialogAskLeftOpen` failed before (no `--answer`), passes after; ContextLiveTest class passed. Catalog HCR-62 adds the `dialogs --answer=accept` step. | HCR-62 headed: `dialogs --policy=ask`, H clicks Alert, A runs `dialogs --answer=accept`; the alert closes and `navigate` works. Verb shape is an owner decision (roadmap). |
+| 16 | Fixed | f7fe156ff (test e74d1e350) | HcrLiveFixesTest `endInPageFieldIsAppliedWithoutVisibleChange` failed before (`applied:false`), passes after; HcrLiveFixesTest and CollabFixesLiveTest (Tab press) passed. | HCR-03 headed: type in a field, `act --kind=press --value=End`; reply `applied:true`. |
+| 5, HCR-56 note | Fixed | f7fe156ff (test e74d1e350) | EmulateLiveTest `offlineDoesNotServeAFreshCacheHit` failed before (cached `{"v":"real"}`), passes after; EmulateLiveTest class passed. Offline via CDP sets `Network.setCacheDisabled`; the reply has `via`, `applied.network` and `cache=bypassed`. | HCR-56 headed: Load data, `emulate --network=offline`, Load data shows `Data: failed` without `net-cache --disable`. |
 
 ### Group C
 
@@ -196,7 +196,7 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 |---|---|---|---|---|
 | 7 | Fixed | c9b82751c | CompactSnapshotTest 2 passed (fixture document + `value=redacted`); LiveDesktopTest.atspiRepliesAndLineTreesMapOntoTheSharedNode 1 passed; NotepadSnapLiveTest 1 passed; DesktopExeAndIdsTest Notepad methods 3 passed. GuidanceCommandGoldenTest still fails on 10 help pages already absent from the golden; the snap sentence matches on both sides | Headed: close Notepad, `desktop launch --exe=notepad.exe --name=Notepad`, `desktop type --id=<id> --role=document --name="Text editor" --text=desktop-typed`, `snap --target=desktop:app=Notepad` lists document "Text editor" with `value=desktop-typed`, then `desktop close --id=<id>` |
 | 10 | Fixed | 96dbface0 | CrossStoreTest 9 passed, 0 failed (journalFileUsesWalMode; lockedJournalDropsTheRowWithoutStderrOrAnExitChange; journalNativeCleanupOmitsAccessDeniedStack). Locked journal child 8034 ms before, 1574 ms after, exit 0, no stack | Headed: a standalone verb while a batch client runs returns without an AccessDeniedException stack. `pkb_journal_log=on` may print `journal: not written`. The verb exit code is unchanged |
-| Slowdowns | Open | | | |
+| Slowdowns | Not done | | Grok Build usage ran out (HTTP 402) before profiling. Only the journal-lock wait in bug 10 was measured (8034 ms to 1574 ms). | none |
 
 ### Group D
 

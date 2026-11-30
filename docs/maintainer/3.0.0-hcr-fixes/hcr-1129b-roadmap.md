@@ -64,3 +64,6 @@ Locations are where the code for each symptom lives at `6ac7644`. Each group con
 ## Owner decisions
 
 Filled in by the groups and the orchestrator when an item needs a design call.
+
+- Bug 8 verb shape: the open dialog is answered with `dialogs --answer=accept|dismiss|prompt:<text>`. Alternatives: a policy change answers the open dialog too (changes the documented "next opening" rule), or a separate verb. Kept as `--answer` until Dan decides.
+- Bug 5: offline now bypasses the HTTP cache on CDP, which is stricter than a real offline browser (a real one still serves fresh cache hits). Alternative: keep cache hits and change HCR-56 to run `net-cache --disable` first.
