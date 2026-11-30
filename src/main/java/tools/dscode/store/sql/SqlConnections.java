@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -174,7 +173,7 @@ public final class SqlConnections {
         if (project == null) return;
         Path file = StorePaths.runState(project);
         if (!Files.isRegularFile(file)) return;
-        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath())) {
+        try (Connection connection = SqliteOpen.connect("jdbc:sqlite:" + file.toAbsolutePath(), null)) {
             tools.dscode.store.RunProvenance.fillBlanks(connection, project);
         }
     }
@@ -187,7 +186,7 @@ public final class SqlConnections {
         if (project == null) return;
         Path file = StorePaths.runState(project);
         if (!Files.isRegularFile(file)) return;
-        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath())) {
+        try (Connection connection = SqliteOpen.connect("jdbc:sqlite:" + file.toAbsolutePath(), null)) {
             addRunColumns(connection);
         }
     }

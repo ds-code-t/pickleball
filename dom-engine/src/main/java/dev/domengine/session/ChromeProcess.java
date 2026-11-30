@@ -324,7 +324,9 @@ public final class ChromeProcess {
             taskkill(handle);
             destroyHandle(handle);
         }
-        if (!signaled && isWindows() && Files.isDirectory(profile)) signaled = signalWindows(markers);
+        if (!signaled && isWindows() && Files.isDirectory(profile) && browserMayHold(profile)) {
+            signaled = signalWindows(markers);
+        }
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
         while (signaled && System.nanoTime() < deadline) {
             boolean alive = false;
@@ -344,6 +346,16 @@ public final class ChromeProcess {
             }
         }
         return signaled;
+    }
+
+    /**
+     * Chromium's browser process keeps {@code <profile>/lockfile} open with delete-on-close for as long as it
+     * runs, and Windows deletes the file when that process ends, including a forced kill. An absent file
+     * means no browser has the profile open, so the PowerShell process query is skipped. A file that is still
+     * there, held or left behind, keeps the query.
+     */
+    static boolean browserMayHold(Path profile) {
+        return Files.exists(profile.resolve("lockfile"), java.nio.file.LinkOption.NOFOLLOW_LINKS);
     }
 
     private static void destroyHandle(ProcessHandle handle) {
