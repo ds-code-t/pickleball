@@ -480,7 +480,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-75 (M-MC-01 call forwards tools with tiers (A, H))** — Covers: `call`, `VerbTiers.toolTier`, compact MCP tools.
 - Steps: A runs `pkb call workbench_snap --args-file=C:\pkb-manual\snap-args.json` (`{"target":"browser:auto","budget":2048}`), then `pkb call workbench_find --args-file=C:\pkb-manual\find-args.json` (`{"target":"browser:auto","query":"Go"}`). H runs `pkb call workbench_snap --args-file=C:\pkb-manual\snap-args.json`.
-- Assert: A gets the snap and find envelopes. H's `call` exits 2 with the control-tier refusal, because `call` itself is control tier. A human role over MCP needs a real MCP client that sends human-tier tools (gap, see below).
+- Assert: A gets the snap and find envelopes. H's `call` exits 2 with the control-tier refusal, because `call` itself is control tier. H uses `mcp --tier=human` and the human-tier tools (`workbench_snap`, `workbench_act`, `workbench_wait`, `workbench_chat_read`, and the other human verbs). A control-tier tool is not on that list.
 
 ## Targeted selection
 
@@ -512,7 +512,7 @@ These are expected results, not failures. A run records each one it meets.
 
 - No human-tier way to answer a native JavaScript dialog (`dialogs --policy=ask` leaves it open), to pick a file in the OS file chooser, or to drive the popup window or the Workbench GUI.
 - No human-tier screen capture outside the page. Native highlight strips and the popup are visible only to a person or to A.
-- `call` is control tier. A human role over MCP needs an MCP client that offers only the human-tier tools.
+- `call` is control tier. H's `pkb call workbench_snap` still exits 2. The human MCP surface is `mcp --tier=human`. `panel-open`, `panel-close`, `panel-state`, `chat`, and `chat-send` stay control tier; H types and sends with `workbench_act` on a panel the agent opened, and reads with `workbench_chat_read`.
 - `act --kind=scroll` passes the human lock, `help act` lists it, and the act scrolls the page or a named element. The reply reports `dx`, `dy`, `into_view`, `scrollX`, and `scrollY`.
 
 ## Earlier collaboration runs this catalog builds on

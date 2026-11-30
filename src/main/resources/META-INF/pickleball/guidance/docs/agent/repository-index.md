@@ -1813,6 +1813,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/lease/WorkbenchControlLeaseTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/log/LogCliForwarderTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mapping/MappingValueCodecTest.java`
+- `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/HumanTierMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/popup/PopupMcpCommandsTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/SharedSessionMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/ui/WorkbenchUiToolsTest.java`

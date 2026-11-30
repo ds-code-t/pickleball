@@ -144,6 +144,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-event-run-tagging.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-frame-tabs.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-human-lock-order.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-mcp-human-tier.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-navigate-labels.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-noise-docs.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-offline-sw.md`
@@ -2019,6 +2020,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/lease/WorkbenchControlLeaseTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/log/LogCliForwarderTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mapping/MappingValueCodecTest.java`
+- `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/HumanTierMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/popup/PopupMcpCommandsTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/SharedSessionMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/ui/WorkbenchUiToolsTest.java`
