@@ -45,8 +45,8 @@ public final class RecordControl {
             if (truth(flags, "outdent")) return mutate(project, "outdent", flags);
             if (truth(flags, "add")) return mutate(project, "add", flags);
             if (truth(flags, "delete")) return mutate(project, "delete", flags);
-            if (truth(flags, "popout")) return pop(project, flags, "window");
-            if (truth(flags, "popin")) return pop(project, flags, "page");
+            if (truth(flags, "popout")) return pop(project, flags, runId, "window");
+            if (truth(flags, "popin")) return pop(project, flags, runId, "page");
             if (truth(flags, "save")) return save(project, flags);
             if (truth(flags, "load")) return load(project, flags);
             if (truth(flags, "list")) return list(project);
@@ -240,7 +240,7 @@ public final class RecordControl {
         return outcome;
     }
 
-    private static Outcome pop(Path project, Map<String, String> flags, String where) {
+    private static Outcome pop(Path project, Map<String, String> flags, String runId, String where) {
         Map<String, Object> state = RecordingSession.read(project);
         try {
             EditorDraft.place(state, flags.get("panel"), where);
@@ -248,7 +248,16 @@ public final class RecordControl {
             return fail(2, failure.getMessage() == null ? "pop failed" : failure.getMessage());
         }
         RecordingSession.update(project, state);
-        arm(project);
+        List<Map<String, Object>> chatHistory = null;
+        String panel = flags.get("panel");
+        if (panel != null && "chat".equalsIgnoreCase(panel.trim())) {
+            try {
+                chatHistory = AgentControl.sessionChatRows(project, runId);
+            } catch (IOException ignored) {
+                chatHistory = null;
+            }
+        }
+        arm(project, chatHistory);
         String sentence = "window".equals(where) ? "popped out" : "popped in";
         Map<String, Object> body = ok(sentence);
         body.put("op", "record");
@@ -710,6 +719,10 @@ public final class RecordControl {
     }
 
     private static void arm(Path project) {
+        arm(project, null);
+    }
+
+    private static void arm(Path project, List<Map<String, Object>> chatHistory) {
         try {
             Presented presented = presented(project);
             String status = String.valueOf(presented.state().getOrDefault("status", "stopped"));
@@ -719,6 +732,7 @@ public final class RecordControl {
             spec.put("script", presented.script().gherkin() == null ? "" : presented.script().gherkin());
             spec.put("steps", EditorDraft.maps(presented.rows()));
             spec.put("panels", EditorDraft.panels(presented.state()));
+            if (chatHistory != null) spec.put("chatHistory", chatHistory);
             AgentControl.armRecording(spec);
         } catch (RuntimeException ignored) {
             // No live page. The state file is still the record mode.

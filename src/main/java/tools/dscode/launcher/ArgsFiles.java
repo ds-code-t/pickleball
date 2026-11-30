@@ -252,7 +252,7 @@ public final class ArgsFiles {
                 "args-file", "args-json", "args", "args-b64", "project", "noop", "once", "follow",
                 "url", "browser", "headed", "panel", "out", "body", "action", "area", "steps",
                 "activate", "ops", "source", "channel", "dry-run", "confirm", "force", "path",
-                "glue", "sandbox", "text", "window", "exe", "human-override", "refind", "identity",
+                "glue", "sandbox", "text", "window", "exe", "human-override", "refind", "identity", "after",
                 "purpose", "via", "page", "budget-ms", "aria-ref", "stop-on-fail", "format", "where",
                 "limit", "offset", "session", "sessionId", "run-id", "agent-id", "fields", "budget"
         )) {

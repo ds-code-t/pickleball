@@ -1725,6 +1725,16 @@
       var note = el('div', 'pkb-confirm');
       note.appendChild(document.createTextNode(spec.sensitive ? 'Answer sent' : 'Answer sent: ' + picked));
       node.appendChild(note);
+      // The result line stays. The field, Send, and choice buttons must not match the next card.
+      node.querySelectorAll('input, button').forEach(function (control) {
+        control.removeAttribute('aria-label');
+        control.removeAttribute('name');
+        control.removeAttribute('data-pkb-purpose');
+        control.setAttribute('aria-hidden', 'true');
+        control.style.display = 'none';
+        if ('disabled' in control) control.disabled = true;
+        if (control.tagName === 'BUTTON') control.textContent = '';
+      });
       if (btn) setFeedback(btn, 'sending');
       var ev = {type: 'answer', id: id, choice: picked, value: picked,
         cardToken: spec.cardToken, cardSession: spec.cardSession};
@@ -3510,6 +3520,7 @@
     if (panels.editor === 'page' && editor && editor.state.pop) popIn('editor', true);
     if (panels.chat === 'window' && (!panel || !panel.state.pop)) popOut('chat', true);
     if (panels.chat === 'page' && panel && panel.state.pop) popIn('chat', true);
+    if (spec && Array.isArray(spec.chatHistory)) applySessionChat(spec.chatHistory);
   }
 
   function popName(kind) {
@@ -3546,8 +3557,9 @@
     if (kind === 'editor' && editor) { editor.state.pop = false; editorPlace(); }
     if (kind === 'chat' && panel) {
       panel.state.pop = false;
-      reapplyChat();
       panelPlace();
+      reapplyChat();
+      if (panel.chatPane) panel.chatPane.scrollTop = panel.chatPane.scrollHeight;
     }
     if (!silent) pushEvent({type: 'record', event: 'record', action: 'popin', panel: kind, source: 'human'});
     return {ok: true, panel: kind, where: 'page'};
@@ -3564,6 +3576,43 @@
       if (!row || row.text == null) return;
       chat({id: row.id, from: row.from, source: row.from, text: row.text, state: row.state || '', at: row.at || ''});
     });
+    recountUnread();
+  }
+
+  function applySessionChat(rows) {
+    if (!Array.isArray(rows)) return;
+    if (!panel) panelOpen({focus: false});
+    var prior = {};
+    chatMirror.forEach(function (row) { if (row && row.id) prior[String(row.id)] = row; });
+    var pending = chatMirror.filter(function (row) {
+      return row && (row.state === 'sending' || row.state === 'pending');
+    });
+    var have = {};
+    var incoming = rows.map(function (row) {
+      if (!row) return row;
+      var copy = {id: row.id, from: row.from || row.source, source: row.source || row.from, text: row.text, state: row.state || '', at: row.at || ''};
+      var old = copy.id ? prior[String(copy.id)] : null;
+      if (old && old.state === 'read') copy.state = 'read';
+      if (copy.id) have[String(copy.id)] = true;
+      return copy;
+    });
+    pending.forEach(function (row) {
+      if (row && (!row.id || !have[String(row.id)])) incoming.push(row);
+    });
+    panel.chatPane.textContent = '';
+    panel.seen = {};
+    if (panel.empty) { panel.empty.remove(); panel.empty = null; }
+    chatMirror = [];
+    incoming.forEach(function (row) {
+      if (!row || row.text == null) return;
+      chat({id: row.id, from: row.from, source: row.source || row.from, text: row.text, state: row.state || '', at: row.at || ''});
+    });
+    chatMirror.forEach(function (row) {
+      var old = prior[String(row.id)];
+      if (old && old.seen) row.seen = true;
+    });
+    if (panel.chatPane) panel.chatPane.scrollTop = panel.chatPane.scrollHeight;
+    syncPop('chat');
     recountUnread();
   }
 

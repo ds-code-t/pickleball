@@ -905,6 +905,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/browser/proto/CallerRunTest.java`
 - `src/test/java/tools/dscode/browser/proto/ConsumerFixesP2TabTest.java`
 - `src/test/java/tools/dscode/browser/proto/ConsumerFixesP3ProtoTest.java`
+- `src/test/java/tools/dscode/browser/proto/EventAttributionTest.java`
 - `src/test/java/tools/dscode/browser/proto/NetworkTargetsTest.java`
 - `src/test/java/tools/dscode/browser/proto/OwnStorageFilterTest.java`
 - `src/test/java/tools/dscode/browser/proto/RouteModifyBodyTest.java`
@@ -924,6 +925,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/common/agentcontrol/ChatChannelTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ChatCursorTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ChatLockChild.java`
+- `src/test/java/tools/dscode/common/agentcontrol/ChatPaneHistoryTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ConsumerFixesP2WaitTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ConsumerFixesP4WaitTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/DialogBlocksBindingTest.java`
@@ -1261,6 +1263,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/SecretRedactionTest.java`
 - `src/test/java/tools/dscode/launcher/SessionExemptTest.java`
 - `src/test/java/tools/dscode/launcher/SessionHealthWaitTest.java`
+- `src/test/java/tools/dscode/launcher/SessionHistoryGcTest.java`
 - `src/test/java/tools/dscode/launcher/SessionRequiredTest.java`
 - `src/test/java/tools/dscode/launcher/SharedSessionCliTest.java`
 - `src/test/java/tools/dscode/launcher/ShortIdPlacementTest.java`

@@ -106,7 +106,7 @@ The page pushes the same actions as `type:record` events (`edit`, `move`, `nest`
 
 ## Pop out and pop in
 
-`record --popout --panel=editor` and `record --popout --panel=chat` mark that panel as its own browser window. `record --popin --panel=editor|chat` puts it back on the page. The editor keeps the position and size it had. The chat window keeps the message list and the `sending` / `delivered` / `read` marks.
+`record --popout --panel=editor` and `record --popout --panel=chat` mark that panel as its own browser window. `record --popin --panel=editor|chat` puts it back on the page. The editor keeps the position and size it had. The chat window shows this session's newest messages. Pop in and pop out keep a `read` mark and a message that is still `sending`, and the pane scrolls to the newest line.
 
 The page opens a named window (`pkb-step-editor` or `pkb-chat-panel`) and syncs it with `postMessage`. Pop in is on that window and on the pill left on the page. If the original page is refreshed or navigated, the runtime looks for the named window and reattaches. If the window is already gone, it closes the blank leftover and shows the panel on the page again.
 
@@ -126,6 +126,6 @@ A desktop `act` while recording stores `source:agent`, `surface:desktop`, and `w
 
 ## Clean up recorder state and events
 
-Close the live session, then run `pkb gc-runs --recordings --events`. Add `--dry-run` to list the files first. The recording flag clears the draft state and interaction stream. The events flag clears `.pickleball/agent-events.jsonl` and its rotated segment. Use both for a clean recorder and capture. Saved routines and exported files remain available. Deleting only `.pickleball/recordings` leaves the shared event journal behind.
+Close the live session, then run `pkb gc-runs --recordings --events`. Add `--dry-run` to list every path first; it deletes nothing. The recording flag clears the draft state and interaction stream. The events flag clears `.pickleball/agent-events.jsonl` and its rotated segment, the session card store, overlay answers and receipts, and chat logs (the active `.jsonl` and rolled siblings). Cursor files and lock files stay. Use both for a clean recorder, capture, and chat. Saved routines, run payloads, browser profiles, and exported files remain available. Deleting only `.pickleball/recordings` leaves the shared event journal, cards, and chat logs behind.
 
 The active journal rotates on append at 16 MiB and keeps one previous segment as `agent-events.jsonl.1`. Poll cursors continue across rotation. Save evidence you need beyond the two retained segments.

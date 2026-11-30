@@ -298,7 +298,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-16 (M-CA-03 Text, confirm, and sensitive cards (A→H))** — Covers: `ask --type=text|confirm`, `--sensitive=true`, `ui-poll --id`.
 - Steps: With the Chat panel open, A runs `pkb ask --type=text --prompt=Your-code --id=q-text --sensitive=true`. H types `1234` with `pkb act --kind=type --query=pkb-answer --value=1234` and clicks `pkb act --kind=click --query=Send --purpose=card-send`. A runs `pkb ui-poll --id=q-text --wait=30`. Repeat the text card with a fresh ID and submit with `pkb act --kind=press --query=pkb-answer --value=Enter`. Then A runs `pkb ask --type=confirm --prompt=Proceed --options=Yes,No --id=q-conf`, and H clicks Yes. The field and choice buttons also support `--purpose=card-input` and `--purpose=card-option`.
-- Assert: The card Send submits the answer while Chat stays open, Enter reports `applied:true`, and A gets a `type=answer` event for each card. The sensitive value is absent from `overlay-poll` and `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. An empty field does not submit.
+- Assert: The card Send submits the answer while Chat stays open, Enter reports `applied:true`, and A gets a `type=answer` event for each card. While the result line is showing, that card no longer matches `pkb-answer` or `card-send`. The sensitive value is absent from `overlay-poll` and `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. An empty field does not submit.
 
 **HCR-17 (M-CA-04 wait-any watch (A→H))** — Covers: `wait-any --watch=<short id>:click`.
 - Steps: H runs `pkb find --query=Go` and passes the short id to A out of band. This is the only out-of-band hand-off, standing in for "the agent points at Go". A starts `pkb wait-any --watch=<id>:click --chat=human --timeout=60s`. H clicks Go. A then clicks Go with `pkb act --kind=click --ref=<id>` using the ID H supplied. Repeat the watch with `s999999.h999999` and check for an immediate unknown-short-ID error.
@@ -402,7 +402,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder and event data, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder data, events, session cards, overlay answers, and chat logs, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 
@@ -429,7 +429,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-44 (M-LS-01 DOM push stream (H→A))** — Covers: `browser-events --start --dom`, `ProtocolHost`, `MutationObserver` binding, own-surface filter.
 - Steps: A runs `pkb browser-events --start --dom --selector=#rows`. H clicks `Add row`. A runs `pkb browser-events --kinds=dom --limit=5`, then `pkb browser-events --status`. A runs `pkb chat-send --text=noise`, then `pkb browser-events --kinds=dom --limit=5` again.
 - Assert: one `kind=dom subkind=mutation` row with `added` 1 and target `div#rows`. The chat bubble is not in the stream (no `--own`). The status shows events on (the 2026-11-24 note: `--start --dom` alone showed `events=off`; record).
-- Per-run check for report row 14. Use different run IDs for H and A. Start the DOM capture with A's run ID and have H click Add row. A's scoped read and spill contain the mutation with A's `run` tag. In H's scoped read the row appears only if H had also subscribed to `dom`. The combined read with `--shared` shows the mutation once.
+- Per-run check for report row 14. Use different run IDs for H and A. Start the DOM capture with A's run ID and have H click Add row. A's scoped read and spill contain the mutation with A's `run` tag. In H's scoped read the row appears only if H had also subscribed to `dom`. The combined read with `--shared` shows the mutation once and uses A's `run` tag.
 
 **HCR-45 (M-LS-02 Agent waits that wake on push (H→A))** — Covers: `watch`, `wait --until-change`, `wait --condition=new-control`, the `wake` field.
 - Steps: A starts `pkb watch --selector=#rows --until=change --duration=60000`. H clicks `Add row`. Repeat with `pkb wait --until-change --selector=#rows --timeout=60000` and `pkb wait --condition=new-control --timeout=60000`.
@@ -445,7 +445,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-48 (M-LS-05 Event streams (A))** — Covers: `observe`, `events`, `browser-events --follow`, `chat --follow`, `record --follow`.
 - Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` for page collaboration events. Use `browser-events --follow --kinds=<kind>` for browser protocol events and `chat --follow` for chat.
 - Assert: each stream ends on its timeout. Verify that `events --follow` exits 0 with `status: "timeout"` when no event matches before the deadline. A stream leaves no process behind (`doctor`).
-- Scope: the first browser-event follow observes future page activity for A's run. Use `--shared` when inspecting the combined view or activity captured earlier by another run.
+- Scope: the first `browser-events --follow` observes later console activity for A's run. A's scoped rows and the `--shared` row for that activity use the same `run`. A DOM watch started by A uses that same `run` in both views. Use `--shared` for the combined view or for activity captured earlier by another run.
 
 **HCR-49 (M-LS-06 Page errors and logpoints (H→A))** — Covers: `errors`, `logpoint`, source location.
 - Steps: A runs `pkb browser-events --start` and `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5` under the same run, then `pkb logpoint --list` and `pkb logpoint --clear`.

@@ -41,7 +41,7 @@ Tier: human.
 
 # help ask
 Usage: ask --say=<question>|@file [--choices=Yes,No] [--handle=<target>] [--id=<question>] [--sensitive=true] [--min-show=<ms>] [--run-id=<id>] [--type=text|choice|confirm] [--prompt=<question>|@file] [--options=<a,b>]
---min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a field targetable with --query=pkb-answer and a Send button with --purpose=card-send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
+--min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a field targetable with --query=pkb-answer and a Send button with --purpose=card-send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. An answered card drops the field name and the Send button while it shows the result. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
 Tier: control.
 
 # help ask-and-wait
@@ -416,8 +416,8 @@ Sends one raw Chrome DevTools Protocol command to the current page through a Pla
 Tier: control.
 
 # help chat
-Usage: chat send --text=<message> [--channel=<name>] [--ref=<handle>] [--action=<name>] [--session=<id>] | chat list [--channel=<name>] [--session=<id>] | chat --follow [--timeout=<seconds>]
-The default channel is the spine session id. pkb_chat_channel=run shares the run channel. chat --follow is the stream. chat list is one shot.
+Usage: chat send --text=<message> [--channel=<name>] [--ref=<handle>] [--action=<name>] [--session=<id>] | chat list [--channel=<name>] [--session=<id>] | chat --follow [--timeout=<seconds>] [--after=0]
+The default channel is the spine session id. pkb_chat_channel=run shares the run channel. chat --follow starts at now and prints messages that arrive after it. chat --follow --after=0 replays the stored channel. chat list is one shot.
 Tier: control.
 
 # help chat-history
@@ -555,7 +555,7 @@ Tier: control.
 
 # help gc-runs
 Usage: gc-runs [--dry-run] [--recordings] [--events]
-Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings or --events, cleans only the selected recorder state and stream or shared event journal. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
+Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings, cleans the recorder draft and interaction stream. With --events, cleans the shared event journal, the session card store, overlay answers, and chat logs. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
 Tier: control.
 
 # help gc-versions

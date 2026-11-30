@@ -164,6 +164,22 @@ public final class BrowserEventHub {
         }
     }
 
+    /**
+     * A scoped read or follow with no explicit {@code --start} capture observes the kinds it names,
+     * or every kind when it names none. An explicit capture keeps the kinds {@code --start} set.
+     */
+    synchronized void observe(String owner, Set<String> kinds) {
+        RunStream stream = stream(owner);
+        if (captures.contains(stream) || stream.subscribedKinds == null) return;
+        if (kinds == null || kinds.isEmpty()) {
+            stream.subscribedKinds = null;
+            return;
+        }
+        Set<String> next = new LinkedHashSet<>(stream.subscribedKinds);
+        next.addAll(kinds);
+        stream.subscribedKinds = next;
+    }
+
     public void context(String nextStep, String nextScenario) {
         context(run, nextStep, nextScenario);
     }
@@ -235,9 +251,7 @@ public final class BrowserEventHub {
             else stored.set(headers, ProtoRedact.headers(raw, redacted(stored), false));
         }
         if (stored.has("redacted") && stored.get("redacted").isEmpty()) stored.remove("redacted");
-        RunStream primaryOwner = owner == null
-                ? captures.stream().filter(owners::contains).findFirst().orElse(null) : owners.getFirst();
-        if (primaryOwner == null) primaryOwner = streams.get(Path.of(run));
+        RunStream primaryOwner = sharedOwner(kind, owner, owners);
         ObjectNode shared = stored.put("run", run);
         for (RunStream stream : owners) {
             ObjectNode scoped = stored.deepCopy().put("run", stream.run);
@@ -258,6 +272,33 @@ public final class BrowserEventHub {
         }
         notifyAll();
         return shared;
+    }
+
+    /**
+     * The combined row uses the same run as the scoped row for the run that named this kind.
+     * A broad {@code --start} does not hide that subscription. With no named kind, the first explicit
+     * capture wins, then the only observing run, then the host.
+     */
+    private RunStream sharedOwner(String kind, String explicitOwner, List<RunStream> owners) {
+        if (explicitOwner != null) return owners.getFirst();
+        for (RunStream stream : owners) {
+            if (stream.subscribedKinds != null && stream.subscribedKinds.contains(kind)) return stream;
+        }
+        for (RunStream stream : captures) {
+            if (owners.contains(stream)) return stream;
+        }
+        RunStream only = null;
+        for (RunStream stream : owners) {
+            if (run.equals(stream.run) && !captures.contains(stream)) continue;
+            if (only != null) {
+                only = null;
+                break;
+            }
+            only = stream;
+        }
+        if (only != null) return only;
+        RunStream host = streams.get(Path.of(run));
+        return host != null ? host : stream(run);
     }
 
     private List<RunStream> owners(String kind, String owner) {
