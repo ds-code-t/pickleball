@@ -190,6 +190,7 @@ Pickleball reaches a browser through four backends and picks one per capability:
 | `pkb_browser_events_ring` | 5000 | Rows kept in memory for `--since`. |
 | `pkb_proto_log` | on | `.pickleball/logs/proto-YYYY-MM-DD.log`; `off` turns it off. |
 | `pkb_proto_host_idle_min` | 240 | The protocol host stops itself after this many idle minutes. |
+| `pkb_playwright_node_cache` | on | Playwright runs the driver-bundle Node from one copy under `~/.pickleball/cache/playwright-node/<platform>-<size>-<crc>/`, passed as `PLAYWRIGHT_NODEJS_PATH`, instead of copying it into a new temp directory in every JVM. A `PLAYWRIGHT_NODEJS_PATH` or `playwright.nodejs.path` you set wins. `off` keeps the per-JVM copy. A new driver-bundle gets a new folder; delete older folders by hand. |
 | `pkb_push_wake` | on | Collaboration waits wake on pushed panel and chat events. `off` restores their fixed poll sleeps. |
 | `pkb_fail_on_js_error` | off | `warn` logs, and `fail` fails, the step during which an uncaught page error or unhandled rejection happened (collected over WebDriver BiDi). The message names the error and its stack. |
 | `pkb_js_error_ignore` | unset | Regex; page errors whose message matches are allowed under `pkb_fail_on_js_error`. Example: `pkb_js_error_ignore=ResizeObserver loop\|third-party-widget`. |

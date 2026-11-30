@@ -189,6 +189,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/browser/JsonRpc.java`
 - `src/main/java/tools/dscode/browser/PlaywrightAdapter.java`
 - `src/main/java/tools/dscode/browser/PlaywrightConnection.java`
+- `src/main/java/tools/dscode/browser/PlaywrightNodeCache.java`
 - `src/main/java/tools/dscode/browser/proto/AuditCommands.java`
 - `src/main/java/tools/dscode/browser/proto/BrowserEventHub.java`
 - `src/main/java/tools/dscode/browser/proto/CdpSession.java`
@@ -901,6 +902,8 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/browser/JsErrorGateLiveTest.java`
 - `src/test/java/tools/dscode/browser/PlaywrightAdapterTest.java`
 - `src/test/java/tools/dscode/browser/PlaywrightCdpLiveTest.java`
+- `src/test/java/tools/dscode/browser/PlaywrightNodeCacheProbe.java`
+- `src/test/java/tools/dscode/browser/PlaywrightNodeCacheTest.java`
 - `src/test/java/tools/dscode/browser/proto/AriaSnapRedactTest.java`
 - `src/test/java/tools/dscode/browser/proto/CallerRunTest.java`
 - `src/test/java/tools/dscode/browser/proto/ConsumerFixesP2TabTest.java`
@@ -988,6 +991,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/common/agentsurface/PopupBrowserLocatorTest.java`
 - `src/test/java/tools/dscode/common/agentsurface/PopupCleanupTest.java`
 - `src/test/java/tools/dscode/common/agentsurface/PopupHostCloseTest.java`
+- `src/test/java/tools/dscode/common/agentsurface/PopupHostOpenTest.java`
 - `src/test/java/tools/dscode/common/agentsurface/PopupInputEventsTest.java`
 - `src/test/java/tools/dscode/common/agentsurface/PopupLedgerTest.java`
 - `src/test/java/tools/dscode/common/agentsurface/PopupLifecycleTest.java`
@@ -1217,6 +1221,8 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/JsFallbackHonestyTest.java`
 - `src/test/java/tools/dscode/launcher/JsStepRunTest.java`
 - `src/test/java/tools/dscode/launcher/LauncherCli.java`
+- `src/test/java/tools/dscode/launcher/LauncherExitHttpProbe.java`
+- `src/test/java/tools/dscode/launcher/LauncherExitHttpTest.java`
 - `src/test/java/tools/dscode/launcher/LeaseAndBlockTest.java`
 - `src/test/java/tools/dscode/launcher/LeaseGateTest.java`
 - `src/test/java/tools/dscode/launcher/LiveHostClasspathTest.java`
@@ -1658,6 +1664,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/SessionStepGate.java`
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/SleepGapMonitor.java`
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/speed/ClasspathCache.java`
+- `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/speed/ExitHttpClients.java`
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/speed/InputFingerprint.java`
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/speed/JavaArguments.java`
 - `pickleball-control-protocol/src/main/java/tools/dscode/control/protocol/speed/ProcessTree.java`
@@ -1690,6 +1697,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/SessionDescriptorTest.java`
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/SessionHoldTest.java`
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/SleepGapMonitorTest.java`
+- `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/speed/ExitHttpClientsTest.java`
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/speed/JavaArgumentsTest.java`
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/speed/ProcessTreeKillTest.java`
 - `pickleball-control-protocol/src/test/java/tools/dscode/control/protocol/speed/SpeedTypesTest.java`
