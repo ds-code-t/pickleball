@@ -13,6 +13,15 @@ import java.util.TreeSet;
 final class WorkbenchCliHelp {
     private static final Map<String, String> USAGE = Map.ofEntries(
             Map.entry("help", "Usage: help [command|flag]"),
+            Map.entry("mcp", """
+                    Usage: mcp <project> [--tier=human]
+                    Starts the Workbench MCP server over stdio.
+                    --tier=human lists only human-tier tools and refuses control-tier calls.
+                    Human-tier tools are workbench_snap, workbench_find, workbench_act, workbench_wait, workbench_wait_for,
+                    workbench_chat_read, workbench_explain, workbench_capture, workbench_screenshot, workbench_doctor,
+                    workbench_help, workbench_input, workbench_aria_snap, and workbench_browser_screenshot.
+                    If the flag is absent, pkb_mcp_tier or PKB_MCP_TIER can select human. The default is the full catalog.
+                    """),
             Map.entry("spine", "Usage: spine session new|show|end [--session=<id>] [--agent=<id>]\nnew creates a clean session and makes it the default. The agent defaults to agent-1. The overlay layer id is the agent id. end deletes that session, its generated pages, and its leases.\nUsage: spine start [--project=<dir>]\nStarts the warm JVM when it is not up and writes .pickleball/spine/warm.json with pid and started-at.\nWhen pkb_warm=on and the heap gate returns allow, that JVM holds one CDP connection. refuse does not open it.\nUsage: spine stop [--project=<dir>]\nStops that pid and its child processes, closes the CDP connection, and returns the subprocess pool to zero.\nUsage: spine warm status [--project=<dir>]\nPrints warm=on or warm=off and the pid. pkb_warm defaults to off. CI stays cold.\nUsage: spine sample [--json] [--project=<dir>]\nPrints heapUsed, heapMax, nonHeapUsed, gcTimeMs, threadCount, and decision (allow, subprocess, or refuse).\nengine help, domengine version, family help, and export-guidance run with no session. export-guidance --warm still needs a session. spine start still needs one.\nspine session is the overlay, lease, and inject session. It is not the browser page that start opens.\n"),
             Map.entry("bidi", "Usage: bidi script [--source=<javascript>]\nUsage: bidi intercept (--url=<pattern> | --all) [--body=<text>] [--status=<code>]\nUsage: bidi intercept off --id=<id>\nUsage: bidi grid-attach --url=<remote>\nbidi script, bidi intercept, and bidi grid-attach need --session=<id> or the default session from spine session new. A missing session exits 2 with error: missing session and fix: spine session new. bidi help is exempt (Dan, 2026-11-26). Off unless pkb_selenium_bidi=on or browser.selenium.bidi: on. Playwright sessions do not use bidi intercept. script and intercept run in the JVM that holds the Selenium driver.\n"),
             Map.entry("browser", "Usage: browser ports\nPrints one debug port and its owner per line.\n"),

@@ -4,6 +4,8 @@ On the 2026-11-29 headed consumer retest of build a5ea386, the missing-feature n
 
 ## Chosen behavior
 
+`pkb help mcp` prints the human-tier flag, tool list, control-tier refusal, and configuration alternatives.
+
 `mcp <project> --tier=human` (or `pkb_mcp_tier` / `PKB_MCP_TIER=human`; the flag wins) advertises only tools whose `VerbTiers.toolTier` is `human`. Calling a registered control-tier tool on that server is refused with `error:` and `fix:` and is not forwarded. Omitting the tier keeps the full catalog. An unknown tier is rejected. The server name stays `pickleball-workbench`.
 
 New tools forward the same verbs the CLI already treats as human:

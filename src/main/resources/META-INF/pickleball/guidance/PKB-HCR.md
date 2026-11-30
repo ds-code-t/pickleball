@@ -58,7 +58,7 @@ Pass criteria come from the reply fields, events, exit codes, and page text name
 
 Run `pkb hcr run` from the consumer root (or pass `--project=<dir>`) to prepare a fresh scoreboard, notes and M0 files under `.pickleball/hcr/run-*/`. Open the `PKB-HCR.md` in that directory for the run-specific paths. Follow the printed S0 commands for the server and headed session. Copy only the extra site pages your selected cases require into the generated site directory. The steps below also support manual setup.
 
-**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the current shipped `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
+**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the M0 `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
 
 1. Use the `3.0.0-spine` worktree at the SHA being tested. Run `.\gradlew.bat publishToMavenLocal`, then `.\maven-consumer-project\mvnw.cmd -f maven-consumer-project\pom.xml -U -q test-compile`.
 2. Set `$env:PKB_AGENT_POPUP_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` in every shell, so the popup host uses Chrome.
@@ -82,7 +82,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 <label for="pw">Password</label><input id="pw" type="password">
 <label><input id="agree" type="checkbox"> Agree</label>
 <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
-<button id="go">Go</button> <p id="went">Went: none</p>
+<button id="go" style="position:absolute;top:1rem;right:10%">Go</button> <p id="went">Went: none</p>
 <button id="add">Add row</button><div id="rows"></div>
 <button id="load">Load data</button> <p id="data">Data: none</p>
 <button id="note-save">Save note</button> <p id="note">Note: none</p>
@@ -96,6 +96,50 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 <div style="position:absolute;inset:0;background:#fff;opacity:1"></div></div>
 <button id="hidden" style="display:none">Hidden</button>
 </body></html>
+```
+
+`index.html` for HCR-59:
+
+<!-- hcr-fixture: site/index.html -->
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HCR Home</title></head>
+<body><h1>HCR Home</h1><a href="manual.html">Manual collaboration page</a></body>
+</html>
+```
+
+For consumer projects, use this `loading.html` for HCR-69. The source repository's consumer site already has a `loading.html` with these cases and additional loading fixtures.
+
+<!-- hcr-fixture: site/loading.html -->
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HCR Frames and Shadow DOM</title></head>
+<body>
+<main id="fixture"></main>
+<script>
+const fixture = document.getElementById('fixture');
+const cases = {
+  frames: () => {
+    fixture.innerHTML = '<iframe id="mid" name="mid" title="Mid Frame" srcdoc="<button>Mid Only</button>"></iframe>';
+  },
+  shadow: () => {
+    const host = document.createElement('div');
+    fixture.append(host);
+    host.attachShadow({mode: 'open'}).innerHTML = '<button>Shadow Only</button>';
+  }
+};
+function showCase() {
+  fixture.replaceChildren();
+  const name = location.hash.slice(1);
+  if (Object.hasOwn(cases, name)) cases[name]();
+}
+window.addEventListener('hashchange', showCase);
+showCase();
+</script>
+</body>
+</html>
 ```
 
 `manual.js`. The line numbers matter for M-LS-06:
@@ -312,7 +356,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: the catalog lists every component in `UiCatalog.coveredVerbs`. H sees the label before the TTL and does not see it after.
 
 **HCR-29 (M-VS-06 Placements follow layout changes (A, H check))** — Covers: `pkb-runtime.js` tracking through scroll, resize, and zoom.
-- Steps (A): place a label on Go, then `pkb emulate --viewport=900x700` (the M0 fixture must position Go from the viewport, for example `position:absolute; right:10%`, or the label has no reason to move), then `pkb ui-verify`, then `pkb emulate --reset`.
+- Steps (A): place a label on Go and run `pkb ui-verify` to record its starting rectangle. Run `pkb emulate --viewport=900x700` and `pkb ui-verify` again, then `pkb emulate --reset`. The M0 page positions Go 10% from the viewport's right edge.
 - Assert: the `rect` moves with Go. H's screenshot shows the label still on Go.
 
 ### HI — HTML injection

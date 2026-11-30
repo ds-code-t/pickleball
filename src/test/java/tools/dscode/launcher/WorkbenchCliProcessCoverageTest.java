@@ -55,6 +55,17 @@ class WorkbenchCliProcessCoverageTest {
         for (String name : List.of("manual.html", "manual.js", "data.json", "data.txt", "sw.js")) {
             assertTrue(Files.size(prepared.resolve("site").resolve(name)) > 0, name);
         }
+        String manual = Files.readString(prepared.resolve("site/manual.html"));
+        assertTrue(manual.contains("<button id=\"go\" style=\"position:absolute;top:1rem;right:10%\">Go</button>"),
+                "Go must move horizontally when the viewport is resized");
+        String index = Files.readString(prepared.resolve("site/index.html"));
+        assertTrue(index.contains("<title>HCR Home</title>"), index);
+        assertTrue(index.contains("href=\"manual.html\""), index);
+        String loading = Files.readString(prepared.resolve("site/loading.html"));
+        assertTrue(loading.contains("frames:") && loading.contains("name=\"mid\"")
+                && loading.contains("Mid Only"), loading);
+        assertTrue(loading.contains("shadow:") && loading.contains("attachShadow({mode: 'open'})")
+                && loading.contains("Shadow Only"), loading);
         for (String name : List.of("a.txt", "b.txt", "guide-steps.json", "helper-notes.md")) {
             assertTrue(Files.isRegularFile(prepared.resolve(name)), name);
         }
@@ -76,6 +87,15 @@ class WorkbenchCliProcessCoverageTest {
         Run catalog = launch("help");
         assertEquals(0, catalog.exit, catalog.err);
         assertTrue(catalog.out.contains("hcr run"), catalog.out);
+    }
+
+    @Test
+    void mcpHelpDescribesHumanTier() throws Exception {
+        Run help = launch("help", "mcp");
+        assertEquals(0, help.exit, help.err);
+        assertTrue(help.out.contains("mcp <project> [--tier=human]"), help.out);
+        assertTrue(help.out.contains("--tier=human lists only human-tier tools and refuses control-tier calls."), help.out);
+        assertTrue(help.out.contains("workbench_snap") && help.out.contains("workbench_chat_read"), help.out);
     }
 
     @Test

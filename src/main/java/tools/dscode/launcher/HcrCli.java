@@ -17,7 +17,8 @@ final class HcrCli {
             "(?m)^<!-- hcr-fixture: ([a-z./-]+) -->\n```[a-z]*\n([\\s\\S]*?)^```$");
     private static final Path[] FIXTURE_PATHS = {
             Path.of("site/manual.html"), Path.of("site/manual.js"), Path.of("site/data.json"),
-            Path.of("site/data.txt"), Path.of("site/sw.js"), Path.of("a.txt"), Path.of("b.txt"),
+            Path.of("site/data.txt"), Path.of("site/sw.js"), Path.of("site/index.html"),
+            Path.of("site/loading.html"), Path.of("a.txt"), Path.of("b.txt"),
             Path.of("guide-steps.json")
     };
 
@@ -115,7 +116,7 @@ final class HcrCli {
 
                 ## M0 — prepared fixtures
 
-                The site directory contains manual.html, manual.js, data.json, data.txt and sw.js.
+                The site directory contains manual.html, manual.js, data.json, data.txt, sw.js, index.html and loading.html.
                 The run directory contains a.txt, b.txt and guide-steps.json.
                 Add any project-specific site pages required by your selected HCR cases. Record unavailable cases as not run.
                 """.formatted(run.resolve("site").toString().replace("'", "''"));
