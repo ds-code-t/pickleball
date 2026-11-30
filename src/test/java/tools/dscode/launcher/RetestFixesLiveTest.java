@@ -146,6 +146,7 @@ class RetestFixesLiveTest {
         assertEquals("human", input.path("by").asText(), input.toString());
         assertTrue(rows.stream().anyMatch(r -> "step".equals(r.path("type").asText()) && "2".equals(r.path("s").asText())), rows.toString());
         assertTrue(done, "guide-done arrives: " + rows);
+        assertEquals(0, agent("panel-open", "--tab=chat").code);
     }
 
     /** R6: a chat-turn wait past 60 s and a ui-poll wait past 25 s run their full declared time through the CLI. */
