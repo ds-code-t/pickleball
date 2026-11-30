@@ -18,6 +18,10 @@ def cucumberVersion = findProperty('cucumberVersion') ?: '7.27.2'
 def aspectjVersion = findProperty('aspectjVersion') ?: '1.9.24'
 def messagesVersion = findProperty('messagesVersion') ?: '29.0.1'
 def gherkinVersion = findProperty('gherkinVersion') ?: '35.1.0'
+// One Selenium version for every org.seleniumhq.selenium module, built and published.
+// seleniumFloor is the oldest Selenium 4 a consumer may pin instead (docs/getting-started.md).
+def seleniumVersion = '4.54.0'
+def seleniumFloor = '4.44.0'
 
 // List of modules to weave (add more entries here later)
 def toWeave = [
@@ -42,6 +46,49 @@ java {
 tasks.withType(Javadoc).configureEach {
     options.addStringOption('Xdoclint:none', '-quiet')
     options.encoding = 'UTF-8'
+}
+
+// The javadoc companion jar must hold API pages. When the javadoc task is
+// skipped (for example -x javadoc) javadocJar would zip an empty directory
+// into a 261-byte manifest-only jar; this check fails that build instead.
+def checkJavadocJar = { File jar ->
+    if (!jar.isFile()) throw new GradleException('javadoc jar was not built: ' + jar)
+    def zip = new java.util.zip.ZipFile(jar)
+    try {
+        def names = zip.entries().collect { it.name }
+        def pages = names.findAll { it.endsWith('.html') }
+        def typePages = pages.findAll { it.startsWith('tools/dscode/') && !it.endsWith('package-summary.html') && !it.endsWith('package-tree.html') }
+        if (!names.contains('index.html') || typePages.size() < 50) {
+            throw new GradleException('javadoc jar ' + jar.name + ' has no API documentation (' + names.size()
+                    + ' entries, ' + typePages.size() + ' type pages, ' + jar.length() + ' bytes). Run javadoc; do not skip it.')
+        }
+        if (!names.contains('tools/dscode/testengine/PickleballRunner.html')) {
+            throw new GradleException('javadoc jar ' + jar.name + ' is missing tools/dscode/testengine/PickleballRunner.html')
+        }
+        return [entries: names.size(), typePages: typePages.size(), bytes: jar.length()]
+    } finally {
+        zip.close()
+    }
+}
+
+tasks.named('javadocJar', Jar) {
+    doLast {
+        checkJavadocJar(archiveFile.get().asFile)
+    }
+}
+
+tasks.register('verifyJavadocJar') {
+    group = 'verification'
+    description = 'The published javadoc jar holds HTML API pages for public types, not only a manifest.'
+    dependsOn tasks.named('javadocJar')
+    doLast {
+        def stats = checkJavadocJar(tasks.named('javadocJar', Jar).get().archiveFile.get().asFile)
+        logger.lifecycle("verifyJavadocJar entries=${stats.entries} typePages=${stats.typePages} bytes=${stats.bytes}")
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('verifyJavadocJar')
 }
 
 sourceSets {
@@ -189,8 +236,11 @@ dependencies {
 
     // Selenium is browser lifecycle and the pkb_composite=off element path.
     // The embedded Java control engine (project(':dom-engine')) ships in the jar; the vendored dev.domcomposite Client and Session are its stdio client.
-    implementation('org.seleniumhq.selenium:selenium-java') {
-        version { strictly('[4.44,5.0)') }
+    // One Selenium version for the build and for every org.seleniumhq.selenium
+    // module in the published POM (verifySeleniumVersions). The supported floor
+    // for a consumer override is seleniumFloor.
+    implementation("org.seleniumhq.selenium:selenium-java:${seleniumVersion}") {
+        version { strictly(seleniumVersion) }
     }
     testImplementation('org.seleniumhq.selenium:htmlunit3-driver:4.44.0')
 
@@ -416,6 +466,21 @@ tasks.shadowJar {
                 'Implementation-Version': project.version.toString(),
                 'Pickleball-Workbench-Resource': embeddedWorkbenchResource,
                 'Main-Class': 'tools.dscode.launcher.PickleballWorkbenchLauncher'
+        )
+    }
+
+    // The local build id: the commit and time the provenance file recorded for
+    // this build. The version stays the Maven version, so two 3.0.0 jars built
+    // from different commits differ here (verifyBuildCommit).
+    dependsOn 'generatePickleballBuildProvenance'
+    doFirst {
+        def info = new Properties()
+        layout.buildDirectory.file('generated/pickleball-build-provenance/META-INF/pickleball-build.properties')
+                .get().asFile.withInputStream { info.load(it) }
+        manifest.attributes(
+                'Pickleball-Build-Commit': info.getProperty('commit', ''),
+                'Pickleball-Build-Time': info.getProperty('buildTime', ''),
+                'Pickleball-Build-Dirty': info.getProperty('dirty', '')
         )
     }
 
@@ -688,6 +753,82 @@ tasks.register('verifySqlitePackaging') {
     }
 }
 
+tasks.register('verifyBuildCommit') {
+    group = 'verification'
+    description = 'The shadow JAR manifest and META-INF/pickleball-build.properties record this checkout\'s commit, never blank or unknown.'
+    dependsOn tasks.named('shadowJar')
+    doLast {
+        String head = pickleballGitHead()
+        if (!(head ==~ /[0-9a-f]{40}/)) {
+            throw new GradleException('Could not read this checkout\'s git commit; the jar build id would be unknown')
+        }
+        def jar = tasks.named('shadowJar').get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(jar)
+        try {
+            def manifest = new java.util.jar.Manifest(zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')))
+            String fromManifest = manifest.mainAttributes.getValue('Pickleball-Build-Commit')
+            def entry = zip.getEntry('META-INF/pickleball-build.properties')
+            if (entry == null) throw new GradleException('Shadow JAR has no META-INF/pickleball-build.properties')
+            def info = new Properties()
+            zip.getInputStream(entry).withCloseable { info.load(it) }
+            String fromProperties = info.getProperty('commit', '')
+            if (fromManifest != head || fromProperties != head) {
+                throw new GradleException('Jar build commit does not match HEAD ' + head
+                        + ': manifest=' + fromManifest + ' properties=' + fromProperties)
+            }
+            if (!manifest.mainAttributes.getValue('Pickleball-Build-Time')) {
+                throw new GradleException('Shadow JAR manifest has no Pickleball-Build-Time')
+            }
+        } finally {
+            zip.close()
+        }
+        logger.lifecycle("verifyBuildCommit commit=${head}")
+    }
+}
+
+tasks.register('verifySeleniumVersions') {
+    group = 'verification'
+    description = 'Every org.seleniumhq.selenium dependency in the published POM shares one pinned version; selenium-java is not a range.'
+    dependsOn tasks.named('generatePomFileForMavenPublication')
+    doLast {
+        def pomFile = layout.buildDirectory.file('publications/maven/pom-default.xml').get().asFile
+        def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        factory.setNamespaceAware(false)
+        factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+        def doc = factory.newDocumentBuilder().parse(pomFile)
+        def nodes = doc.getElementsByTagName('dependency')
+        def text = { node, String name ->
+            def kids = node.getChildNodes()
+            for (int k = 0; k < kids.getLength(); k++) {
+                if (kids.item(k).getNodeName() == name) return kids.item(k).getTextContent().trim()
+            }
+            return null
+        }
+        def versions = [:] as TreeMap
+        for (int i = 0; i < nodes.getLength(); i++) {
+            def node = nodes.item(i)
+            if (text(node, 'groupId') == 'org.seleniumhq.selenium') {
+                versions[text(node, 'artifactId')] = text(node, 'version')
+            }
+        }
+        if (!versions.containsKey('selenium-java')) {
+            throw new GradleException('Published Pickleball POM must list org.seleniumhq.selenium:selenium-java')
+        }
+        def javaVersion = versions['selenium-java']
+        if (javaVersion == null || javaVersion =~ /[\[\](),]/) {
+            throw new GradleException('selenium-java must be one pinned version, not a range: ' + javaVersion)
+        }
+        def mixed = versions.findAll { it.value != javaVersion }
+        if (!mixed.isEmpty()) {
+            throw new GradleException('Published Selenium modules must share version ' + javaVersion + ', mixed: ' + mixed)
+        }
+        if (javaVersion != seleniumVersion) {
+            throw new GradleException('Published Selenium version ' + javaVersion + ' is not seleniumVersion ' + seleniumVersion)
+        }
+        logger.lifecycle("verifySeleniumVersions selenium=${javaVersion} modules=${versions.size()}")
+    }
+}
+
 tasks.register('verifyPlaywrightPackaging') {
     group = 'verification'
     description = 'Playwright is a POM dependency and is not inside the consumer shadow JAR (D12).'
@@ -718,6 +859,8 @@ tasks.register('verifyPlaywrightPackaging') {
 
 tasks.named('test') {
     dependsOn tasks.named('verifyPlaywrightPackaging')
+    dependsOn tasks.named('verifySeleniumVersions')
+    dependsOn tasks.named('verifyBuildCommit')
     testLogging {
         events 'failed'
         exceptionFormat 'full'
@@ -923,8 +1066,9 @@ publishing {
                     d.appendNode('groupId', g)
                     d.appendNode('artifactId', a)
 
-                    if (ga == "org.seleniumhq.selenium:selenium-java") {
-                        d.appendNode('version', '[4.44,5.0)')
+                    if (g == 'org.seleniumhq.selenium') {
+                        // Every Selenium module is written at the one pinned version.
+                        d.appendNode('version', seleniumVersion)
                     } else {
                         d.appendNode('version', v)
                     }

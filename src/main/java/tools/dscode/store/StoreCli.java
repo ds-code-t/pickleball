@@ -925,7 +925,10 @@ public final class StoreCli {
         boolean enabled = on;
         try {
             switch (kind) {
-                case "feature" -> GherkinRewrite.setIgnored(project, id, 0, !enabled);
+                case "feature" -> {
+                    if (StorePaths.isSpec(id)) enableSpec(project, id, enabled);
+                    else GherkinRewrite.setIgnored(project, id, 0, !enabled);
+                }
                 case "scenario" -> enableScenario(project, id, enabled);
                 case "step" -> enableStep(project, id, enabled);
                 case "definition" -> enableDefinition(project, id, enabled);
@@ -995,6 +998,15 @@ public final class StoreCli {
         }
     }
 
+    /** A {@code *.spec.ts} or {@code *.spec.js} file is a database flag. Its bytes are not rewritten. */
+    private static void enableSpec(Path project, String path, boolean enabled) throws Exception {
+        try (StoreDatabase database = StoreDatabase.open(project)) {
+            if (!tools.dscode.engine.adapter.playwright.PlaywrightTestIngest.setEnabled(database.connection(), path, enabled)) {
+                throw new IllegalArgumentException("spec is not in the store: " + path + " (run store hydrate)");
+            }
+        }
+    }
+
     private static void enableFolder(Path project, String folder, boolean enabled) throws Exception {
         String relative = StorePaths.normalizeRelative(folder);
         Path directory = project.resolve(relative);
@@ -1005,7 +1017,14 @@ public final class StoreCli {
         try (var walk = java.nio.file.Files.walk(directory)) {
             features = walk.filter(path -> path.getFileName().toString().endsWith(".feature")).sorted().toList();
         }
-        if (features.isEmpty()) throw new IllegalArgumentException("folder has no features: " + relative);
+        List<String> specs;
+        try (StoreDatabase database = StoreDatabase.open(project)) {
+            specs = tools.dscode.engine.adapter.playwright.PlaywrightTestIngest.storedSpecsUnder(database.connection(), relative);
+        }
+        if (features.isEmpty() && specs.isEmpty()) {
+            throw new IllegalArgumentException("folder has no features or stored specs: " + relative);
+        }
+        for (String spec : specs) enableSpec(project, spec, enabled);
         for (Path file : features) {
             String path = StorePaths.normalizeRelative(project.toAbsolutePath().normalize()
                     .relativize(file.toAbsolutePath().normalize()).toString());

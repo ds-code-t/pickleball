@@ -67,7 +67,7 @@ public final class CucumberModelConverter {
             case PENDING -> Status.PENDING;
             case UNDEFINED -> Status.UNDEFINED;
             case AMBIGUOUS -> Status.AMBIGUOUS;
-            case FAILED -> Status.FAILED;
+            case FAILED, EMPTY -> Status.FAILED;
         };
     }
 

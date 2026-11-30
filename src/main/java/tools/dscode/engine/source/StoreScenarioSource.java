@@ -22,6 +22,7 @@ import java.nio.file.Path;
 public final class StoreScenarioSource implements ScenarioSource {
     private final Path project;
     private final String featurePath;
+    private final List<String> disabledSpecs = new ArrayList<>();
 
     public StoreScenarioSource(Path project, String featurePath) {
         this.project = project;
@@ -31,6 +32,14 @@ public final class StoreScenarioSource implements ScenarioSource {
     @Override
     public String id() {
         return "store:" + (featurePath == null ? "*" : featurePath);
+    }
+
+    /**
+     * Stored {@code *.spec.ts} and {@code *.spec.js} files that the last
+     * {@link #load()} matched and skipped because the file has {@code enabled=0}.
+     */
+    public List<String> disabledSpecs() {
+        return List.copyOf(disabledSpecs);
     }
 
     public static IllegalStateException missing(String path) {
@@ -106,8 +115,13 @@ public final class StoreScenarioSource implements ScenarioSource {
     @Override
     public List<EngineFeature> load() {
         if (project == null || !StorePaths.ready(project)) throw missing(featurePath);
+        disabledSpecs.clear();
         try {
+            java.util.Set<String> disabled = new java.util.HashSet<>(PlaywrightTestIngest.disabledSpecPaths(project));
             if (featurePath != null && PlaywrightTestIngest.isSpec(featurePath)) {
+                if (disabled.contains(StorePaths.normalizeRelative(featurePath))) {
+                    disabledSpecs.add(StorePaths.normalizeRelative(featurePath));
+                }
                 EngineFeature spec = PlaywrightTestIngest.loadFeature(project, featurePath);
                 if (spec == null) throw missing(featurePath);
                 return List.of(spec);
@@ -127,6 +141,10 @@ public final class StoreScenarioSource implements ScenarioSource {
                 for (String path : PlaywrightTestIngest.specPaths(project)) {
                     if (!matches(path)) continue;
                     found = true;
+                    if (disabled.contains(path)) {
+                        disabledSpecs.add(path);
+                        continue;
+                    }
                     EngineFeature spec = PlaywrightTestIngest.loadFeature(project, path);
                     if (spec != null && !spec.scenarios().isEmpty()) features.add(spec);
                 }

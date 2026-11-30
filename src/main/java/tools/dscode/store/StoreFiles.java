@@ -107,7 +107,9 @@ public final class StoreFiles {
                     byte_size = excluded.byte_size,
                     location = excluded.location,
                     git_commit = excluded.git_commit,
-                    enabled = excluded.enabled,
+                    enabled = CASE
+                        WHEN lower(excluded.path) LIKE '%.spec.ts' OR lower(excluded.path) LIKE '%.spec.js' THEN files.enabled
+                        ELSE excluded.enabled END,
                     norm_path = excluded.norm_path,
                     folder_key = excluded.folder_key
                 """)) {
@@ -141,7 +143,11 @@ public final class StoreFiles {
         }
     }
 
-    /** In-root rows default to enabled. A feature-line {@code @pkb-ignore} turns the file off. Out-of-root rows stay stored and disabled. */
+    /**
+     * A spec file keeps its stored enabled flag when it is hydrated again, so
+     * {@code store enable feature|folder} on a spec lasts until the row is deleted.
+     * In-root rows default to enabled. A feature-line {@code @pkb-ignore} turns the file off. Out-of-root rows stay stored and disabled.
+     */
     static int enabledFor(Row row) {
         if (row == null || !StorePaths.inFeatureOrGlueRoot(row.path())) return 0;
         if (row.raw() != null && StoreGherkin.isGherkin(row.path(), row.sourceType())) {

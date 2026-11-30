@@ -126,10 +126,34 @@ public final class StorePaths {
         return norm.substring(0, cut);
     }
 
-    /** Feature directories and Java or script glue roots stay enabled. Other discovered files are stored with enabled 0. */
+    /** Project-relative roots whose Playwright spec files hydrate enabled, the same as a path under {@code features/}. */
+    public static final java.util.List<String> SPEC_ROOTS = java.util.List.of("e2e", "tests");
+
+    /** True for a {@code *.spec.ts} or {@code *.spec.js} path. */
+    public static boolean isSpec(String storedPath) {
+        if (storedPath == null) return false;
+        String name = storedPath.replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
+        return name.endsWith(".spec.ts") || name.endsWith(".spec.js");
+    }
+
+    /** A spec file under {@code e2e/} or {@code tests/}. Other files in those folders are not in a root. */
+    public static boolean inSpecRoot(String storedPath) {
+        if (!isSpec(storedPath)) return false;
+        String path = storedPath.replace('\\', '/');
+        for (String root : SPEC_ROOTS) {
+            if (path.startsWith(root + "/")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Feature directories, Java or script glue roots, and spec files under
+     * {@link #SPEC_ROOTS} stay enabled. Other discovered files are stored with enabled 0.
+     */
     public static boolean inFeatureOrGlueRoot(String storedPath) {
         String path = storedPath == null ? "" : storedPath.replace('\\', '/');
         if (path.startsWith("features/") || path.contains("/features/") || "features".equals(path)) return true;
+        if (inSpecRoot(path)) return true;
         if (path.startsWith("src/main/java/") || path.startsWith("src/test/java/")) return true;
         if (path.startsWith("glue/") || "glue".equals(path)) return true;
         return false;

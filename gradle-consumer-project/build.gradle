@@ -1,0 +1,36 @@
+// Minimal Gradle consumer of Pickleball. The full executable example is
+// ../maven-consumer-project; this file shows the Gradle dependency, the
+// Selenium pin, and the JUnit Platform settings a Gradle project needs.
+plugins {
+    id 'java'
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Pickleball 3.0.0 publishes every org.seleniumhq.selenium module at 4.54.0.
+// Keep one Selenium version for every module. To use another Selenium 4
+// (4.44.0 or later), change only this value.
+def seleniumVersion = '4.54.0'
+
+dependencies {
+    testImplementation 'tools.dscode:pickleball:3.0.0'
+    // enforcedPlatform pins every Selenium module, including transitive ones,
+    // so Gradle never mixes Selenium versions.
+    testImplementation enforcedPlatform("org.seleniumhq.selenium:selenium-bom:${seleniumVersion}")
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    // Pass -Dpkb_* and -Dcucumber.* from the Gradle command line to the test JVM,
+    // the way Maven Surefire passes them (for example -Dpkb_tags=@smoke).
+    systemProperties System.getProperties().findAll { key, value ->
+        key.toString().startsWith('pkb_') || key.toString().startsWith('cucumber.')
+    }
+    testLogging { events 'failed'; exceptionFormat 'full' }
+}
