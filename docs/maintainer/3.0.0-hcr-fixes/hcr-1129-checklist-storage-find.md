@@ -8,4 +8,4 @@ Bulk local and session storage clearing preserves the reserved `pkb-*` and `pkb_
 
 Exercise the live CLI paths for checklist query and checked state, storage clear, find versus act geometry, and a new control added during a wait. Verify HCR-27, HCR-60, HCR-03 and HCR-45 in headed Chrome.
 
-Checklist positioning is outside this item. The existing `PlacementNowTest.pinsAndChecklistStackAndCheckOnlyTheChosenRow` assertion that the checklist starts below the second pin also fails on the starting revision `d0eb0ecc3`.
+Checklist positioning is outside this item. The `PlacementNowTest.pinsAndChecklistStackAndCheckOnlyTheChosenRow` assertion that the checklist starts below the second pin failed from `d0eb0ecc3` until `3.0.0-win-live-fixes`, which makes default cards prefer their own column (see [unanchored cards](unanchored-cards.md)).

@@ -42,7 +42,7 @@ PKB-HCR-72 (2026-11-29 consumer retest). Windows desktop type accepts the Notepa
 
 PKB-HCR-56 (2026-11-29 consumer retest). Automatic `emulate --network=offline` uses CDP when available so a controlling service worker's network fetch fails. `emulate --reset` restores network access through the same backend.
 
-PKB-HCR-43 (2026-11-29 consumer retest). Live `navigate` restores labels and pins on same-origin destinations alongside the panel, dock and chat.
+PKB-HCR-43 (2026-11-29 consumer retest). Live `navigate` restores labels and pins on same-origin destinations alongside the panel, dock and chat. A label or pin removed with `unlabel`, `html-remove` or `overlay-remove` stays removed: the origin carry bag no longer brings it back from an earlier snapshot.
 
 PKB-HCR-22 (2026-11-29 consumer retest). Normal and hard `page-history` reloads restore the live panel, toolbar, pins and guide automatically.
 
@@ -66,7 +66,7 @@ PKB-HCR agent placements. Browser `snap --include=placements` lists visual place
 
 PKB-HCR covered controls. Live browser `snap`, `find`, and `explain` agree on `visible=false` and `coveredBy` when the center hit-test finds a cover.
 
-PKB-HCR unanchored cards. Pin, toast, checklist, status, and unanchored question cards choose a clear viewport position when one fits and keep it while it stays clear.
+PKB-HCR unanchored cards. Pin, toast, checklist, status, and unanchored question cards choose a clear viewport position when one fits and keep it while it stays clear. A new pin, toast or checklist prefers a clear spot in the same column, under the cards already there, before shifting sideways, so default cards stack.
 
 PKB-HCR question cards. Both `ask` forms share one session card store. `ask-answer` and page submissions update the same record, so `answer-wait`, `ui-poll --id`, and the `recent` lists in `chat-read` and browser `snap` agree.
 
