@@ -944,7 +944,62 @@ public final class PageSurfaces {
         return body;
     }
 
+    /**
+     * Runs that act on this host, per project. A page collaboration event (guide step, answer, check, click) is one
+     * observation of the shared page. Whichever run's verb drains the page queues, each of these runs gets a copy,
+     * so a helper's {@code snap} between two guide steps does not take the first step's row away from the agent's
+     * {@code ui-poll} (r2 bug 2, HCR-20). The newest {@link #READER_CAP} runs are kept.
+     */
+    private static final Map<String, java.util.LinkedHashSet<String>> READERS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int READER_CAP = 16;
+
+    static void noteReader(Path project, String runId) {
+        java.util.LinkedHashSet<String> runs = READERS.computeIfAbsent(readerKey(project), ignored -> new java.util.LinkedHashSet<>());
+        String run = runId == null ? "" : runId.trim();
+        synchronized (runs) {
+            runs.remove(run);
+            runs.add(run);
+            while (runs.size() > READER_CAP) runs.remove(runs.iterator().next());
+        }
+    }
+
+    /** The draining run first, then the other runs that act on this host. */
+    static List<String> readers(Path project, String runId) {
+        String run = runId == null ? "" : runId.trim();
+        List<String> out = new ArrayList<>();
+        out.add(run);
+        java.util.LinkedHashSet<String> runs = READERS.get(readerKey(project));
+        if (runs != null) {
+            synchronized (runs) {
+                for (String other : runs) if (!other.equals(run)) out.add(other);
+            }
+        }
+        return out;
+    }
+
+    static void resetReadersForTests() {
+        READERS.clear();
+    }
+
+    private static String readerKey(Path project) {
+        return (project == null ? Path.of("") : project).toAbsolutePath().normalize().toString();
+    }
+
+    /** A drained page event: the draining run records it, and every other reader gets a copy in its own journal. */
+    private static void recordShared(Path project, String runId, Map<String, String> event) throws IOException {
+        boolean first = true;
+        for (String run : readers(project, runId)) {
+            recordInput(project, run.isBlank() ? null : run, event, first);
+            first = false;
+        }
+    }
+
     static void recordInput(Path project, String runId, Map<String, String> event) throws IOException {
+        recordInput(project, runId, event, true);
+    }
+
+    /** {@code primary} answers the card and writes the chat echo once; a reader copy only lands in its journal. */
+    private static void recordInput(Path project, String runId, Map<String, String> event, boolean primary) throws IOException {
         Map<String, Object> row = new LinkedHashMap<>(event);
         // Values typed into password, card, or one-time-code fields are never stored, whatever the page sent.
         if ("true".equals(event.get("sensitive"))) {
@@ -961,6 +1016,11 @@ public final class PageSurfaces {
         row.putIfAbsent("sessionId", session);
         Path file = AgentStore.root(project, runId).resolve("overlay-events.jsonl");
         if (duplicateEvent(file, row)) return;
+        if (!primary) {
+            AgentStore.appendCapped(file, AgentStore.JSON.writeValueAsString(row));
+            tools.dscode.common.agentfast.PushWake.signal();
+            return;
+        }
         if ("answer".equals(event.get("type")) && event.containsKey("cardToken")) {
             try {
                 AskCards.answer(project, event.get("cardSession"), event.get("id"), event.get("cardToken"),
@@ -1295,7 +1355,7 @@ public final class PageSurfaces {
                 map.forEach((key, raw) -> {
                     if (key != null && raw != null) event.put(String.valueOf(key), String.valueOf(raw));
                 });
-                recordInput(project, runId, event);
+                recordShared(project, runId, event);
             }
         }
     }
@@ -1327,7 +1387,7 @@ public final class PageSurfaces {
                 map.forEach((key, raw) -> {
                     if (key != null && raw != null) event.put(String.valueOf(key), String.valueOf(raw));
                 });
-                recordInput(project, runId, event);
+                recordShared(project, runId, event);
             }
         }
     }
@@ -2428,7 +2488,7 @@ public final class PageSurfaces {
 
     private static void flushPushed(Path project, String runId) throws IOException {
         Map<String, String> event;
-        while ((event = PUSHED.poll()) != null) recordInput(project, runId, event);
+        while ((event = PUSHED.poll()) != null) recordShared(project, runId, event);
     }
 
     static List<Map<String, String>> pushedForTests() {
