@@ -31,6 +31,24 @@ A consumer normally needs the Pickleball test dependency and one runner extendin
 
 Use the version selected by your project. See the complete [consumer `pom.xml`](../maven-consumer-project/pom.xml).
 
+### Selenium version
+
+The published POM lists every `org.seleniumhq.selenium` module at one pinned version (4.54.0 for Pickleball 3.0.0). `selenium-java` is not a range, so Maven and Gradle resolve the same Selenium for every module. To use a different Selenium 4 (4.44.0 or later), pin all Selenium modules together with the Selenium BOM rather than overriding one module:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-bom</artifactId>
+            <version>4.54.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
 ## Test runner
 
 ```java
