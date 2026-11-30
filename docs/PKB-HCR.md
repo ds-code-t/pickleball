@@ -18,4 +18,4 @@ For HCR-27, click a checklist item by name and check its state with `snap --incl
 
 For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.
 
-For HCR-38 and HCR-39, close the live session before running `pkb gc-runs --recordings --events` to clear stale recorder and collaboration event data. Use the current shipped `loading.html` for HCR-69. It provides the `mid` frame on `#frames` and the open shadow root on `#shadow`. HCR-47 and HCR-72 run without a project `URL.*` key.
+For HCR-38 and HCR-39, close the live session before running `pkb gc-runs --recordings --events` to clear stale recorder and collaboration event data. The generated site includes `index.html` for HCR-59 and `loading.html` for HCR-69. The loading page provides the `mid` frame on `#frames` and the open shadow root on `#shadow`. HCR-47 and HCR-72 run without a project `URL.*` key.

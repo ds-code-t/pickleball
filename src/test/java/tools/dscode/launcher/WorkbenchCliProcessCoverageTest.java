@@ -55,6 +55,14 @@ class WorkbenchCliProcessCoverageTest {
         for (String name : List.of("manual.html", "manual.js", "data.json", "data.txt", "sw.js")) {
             assertTrue(Files.size(prepared.resolve("site").resolve(name)) > 0, name);
         }
+        String index = Files.readString(prepared.resolve("site/index.html"));
+        assertTrue(index.contains("<title>HCR Home</title>"), index);
+        assertTrue(index.contains("href=\"manual.html\""), index);
+        String loading = Files.readString(prepared.resolve("site/loading.html"));
+        assertTrue(loading.contains("frames:") && loading.contains("name=\"mid\"")
+                && loading.contains("Mid Only"), loading);
+        assertTrue(loading.contains("shadow:") && loading.contains("attachShadow({mode: 'open'})")
+                && loading.contains("Shadow Only"), loading);
         for (String name : List.of("a.txt", "b.txt", "guide-steps.json", "helper-notes.md")) {
             assertTrue(Files.isRegularFile(prepared.resolve(name)), name);
         }
