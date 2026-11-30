@@ -149,6 +149,54 @@ class RetestFixesLiveTest {
         assertEquals(0, agent("panel-open", "--tab=chat").code);
     }
 
+    /**
+     * r2 bug 2 (HCR-20) as the consumer runs it: the helper types Email, presses Enter, checks the guide with
+     * {@code snap --include=guide}, then clicks Go. The helper's snap read the page's collaboration events into the
+     * helper run's journal, so the agent's {@code ui-poll} and {@code ui-poll --cursor=0} never listed s=1.
+     */
+    @Test
+    void inputStepRowReachesTheAgentAfterTheHelperSnapsBetweenSteps() throws Exception {
+        String cursor = JSON.readTree(agent("ui-poll", "--after=0").out).path("next").asText();
+        Path steps = temp.resolve("steps-hcr20.json");
+        Files.writeString(steps, "[{\"t\":\"#email\",\"say\":\"Type your email\",\"do\":\"input\"},"
+                + "{\"t\":\"#go\",\"say\":\"Click Go\",\"do\":\"click\"}]");
+        assertEquals(0, agent("guide", "--steps=@" + steps, "--id=g21").code);
+        assertEquals(0, human("act", "--target=browser:auto", "--kind=type", "--query=Email", "--value=abc").code);
+        Capture pressed = human("act", "--target=browser:auto", "--kind=press", "--query=Email", "--value=Enter");
+        assertEquals(0, pressed.code, pressed.out + pressed.err);
+        Capture snapped = human("snap", "--target=browser:auto", "--include=guide");
+        assertEquals(0, snapped.code, snapped.out + snapped.err);
+        assertTrue(snapped.out.contains("g21 step 2/2"), "the helper sees step 2 current: " + snapped.out);
+        assertEquals(0, human("act", "--target=browser:auto", "--kind=click", "--query=Go").code);
+
+        java.util.List<JsonNode> rows = new java.util.ArrayList<>();
+        boolean done = false;
+        for (int i = 0; i < 10 && !done; i++) {
+            JsonNode polled = JSON.readTree(agent("ui-poll", "--after=" + cursor, "--wait=2").out);
+            cursor = polled.path("next").asText(cursor);
+            for (JsonNode item : polled.path("items")) {
+                if (!"g21".equals(item.path("g").asText())) continue;
+                rows.add(item);
+                if ("guide".equals(item.path("type").asText())) done = true;
+            }
+        }
+        assertTrue(done, "guide-done arrives: " + rows);
+        JsonNode input = rows.stream().filter(r -> "step".equals(r.path("type").asText()) && "1".equals(r.path("s").asText()))
+                .findFirst().orElse(null);
+        assertTrue(input != null, "step g21 s=1 how=input reaches the agent's ui-poll: " + rows);
+        assertEquals("input", input.path("how").asText(), input.toString());
+        assertEquals("human", input.path("by").asText(), input.toString());
+
+        JsonNode history = JSON.readTree(agent("ui-poll", "--cursor=0").out);
+        boolean listed = false;
+        for (JsonNode item : history.path("items")) {
+            if ("g21".equals(item.path("g").asText()) && "step".equals(item.path("type").asText())
+                    && "1".equals(item.path("s").asText())) listed = true;
+        }
+        assertTrue(listed, "ui-poll --cursor=0 history lists step g21 s=1: " + history.path("items"));
+        assertEquals(0, agent("panel-open", "--tab=chat").code);
+    }
+
     /** R6: a chat-turn wait past 60 s and a ui-poll wait past 25 s run their full declared time through the CLI. */
     @Test
     void longWaitsRunTheirDeclaredTimeThroughTheCli() throws Exception {

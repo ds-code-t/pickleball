@@ -201,6 +201,7 @@ public final class AgentControl {
         String session = runId == null || runId.isBlank() ? "session" : runId;
         if (args != null && args.get("session") != null && !args.get("session").isBlank()) session = args.get("session");
         tools.dscode.common.agentfast.PushChannel.bind(project, session);
+        PageSurfaces.noteReader(project, runId);
         Map<String, String> values = args == null ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(args);
         tools.dscode.common.agentfast.AgentCursor.absorb(op, values);
         String humanRefusal = HumanLock.check(project, runId, op, values, agentId);
