@@ -74,6 +74,12 @@ public final class DesktopScreenshot {
                             + "fix: Allow Screen Recording for this terminal in System Settings and run in a logged-in session. screencapture said: "
                             + NativeDesktop.oneLine(taken.detail));
         }
+        if ("windows".equals(family)) {
+            throw new CdpException(
+                    "error: desktop screenshot failed\n"
+                            + "fix: Run in an unlocked interactive Windows desktop session; the PowerShell CopyFromScreen capture and the Java Robot fallback both failed. "
+                            + "powershell said: " + NativeDesktop.oneLine(taken.detail));
+        }
         throw new CdpException(
                 "error: desktop screenshot failed\n"
                         + "fix: Install ImageMagick import or xwd on X11, or capture on a display. Wayland is unsupported.");

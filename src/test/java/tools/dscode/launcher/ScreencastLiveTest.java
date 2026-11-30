@@ -81,7 +81,12 @@ class ScreencastLiveTest {
 
     static boolean playwrightFfmpeg() {
         String custom = System.getenv("PLAYWRIGHT_BROWSERS_PATH");
-        Path cache = custom == null || custom.isBlank() ? Path.of(System.getProperty("user.home"), ".cache", "ms-playwright") : Path.of(custom);
+        // Playwright's per-OS default cache (as BrowserVersionResolver reads it); "0" means the default.
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        String home = System.getProperty("user.home");
+        Path fallback = os.contains("win") ? Path.of(System.getenv("LOCALAPPDATA"), "ms-playwright")
+                : os.contains("mac") ? Path.of(home, "Library", "Caches", "ms-playwright") : Path.of(home, ".cache", "ms-playwright");
+        Path cache = custom == null || custom.isBlank() || "0".equals(custom) ? fallback : Path.of(custom);
         try (Stream<Path> dirs = Files.list(cache)) {
             return dirs.anyMatch(d -> d.getFileName().toString().startsWith("ffmpeg"));
         } catch (Exception none) {

@@ -2163,7 +2163,9 @@
     return boxes;
   }
 
-  function cardSpot(preferred, w, h, vp, boxes) {
+  // xWeight > 1 prefers a free spot in the same column (stacking under earlier cards) over a sideways shift.
+  function cardSpot(preferred, w, h, vp, boxes, xWeight) {
+    var weight = xWeight > 0 ? xWeight : 1;
     var maxX = Math.max(0, Math.floor(vp.w - w));
     var maxY = Math.max(0, Math.floor(vp.h - h));
     var x = Math.max(0, Math.min(maxX, Math.round(preferred.x)));
@@ -2186,7 +2188,7 @@
       function gap(end) {
         if (end < start) return;
         var left = Math.max(start, Math.min(end, x));
-        var score = dy + Math.abs(left - x);
+        var score = dy + weight * Math.abs(left - x);
         if (score < distance) { best = {x: left, y: top}; distance = score; }
       }
       sorted.forEach(function (r) {
@@ -2224,7 +2226,7 @@
       var preferred = previous || (card.question
         ? {x: (vp.w - r.width) / 2, y: 72}
         : {x: vp.w - r.width - 16, y: 24});
-      var spot = cardSpot(preferred, r.width, r.height, vp, boxes);
+      var spot = cardSpot(preferred, r.width, r.height, vp, boxes, card.question ? 1 : 4);
       if (!previous || previous.x !== spot.x || previous.y !== spot.y) {
         if (card.question) placeAt(node, spot.x, spot.y);
         else {
@@ -2792,7 +2794,11 @@
     fixedLabels.set(host.getAttribute('data-pkb-id'), host);
   }
 
+  // Ids an agent removed on this document. The origin carry bag does not bring them back from an older snapshot.
+  var removedCarry = new Set();
+
   function removePending(id) {
+    if (id) { removedCarry.add(String(id)); fixedLabels.delete(String(id)); }
     var count = pendingItems.length;
     pendingItems = pendingItems.filter(function (rec) { return rec.id !== id; });
     return count - pendingItems.length;
@@ -2858,8 +2864,8 @@
     pendingItems.forEach(function (rec) { takeCarry(list, seen, rec); });
     var prev = restoreState && restoreState.snap;
     if (prev) {
-      ((prev.origin && prev.origin.items) || []).forEach(function (rec) { takeCarry(list, seen, rec); });
-      (prev.items || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+      ((prev.origin && prev.origin.items) || []).forEach(function (rec) { if (!removedCarry.has(String(rec && rec.id))) takeCarry(list, seen, rec); });
+      (prev.items || []).forEach(function (rec) { if (!removedCarry.has(String(rec && rec.id))) takeCarry(list, seen, rec); });
     }
     var panelGeom = panel && window.__pkbPanelState
       ? {x: panel.state.x, y: panel.state.y, w: panel.state.w, h: panel.state.h, min: !!panel.state.min, tab: panel.state.tab}

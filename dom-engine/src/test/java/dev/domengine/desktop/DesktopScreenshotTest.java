@@ -45,6 +45,17 @@ class DesktopScreenshotTest {
     }
 
     @Test
+    void windowsFailureNamesTheWindowsCapturePathNotX11() {
+        CdpException failed = assertThrows(CdpException.class, () -> DesktopScreenshot.capture(
+                new DesktopScreenshot.Rect(0, 0, 10, 10),
+                (command, limit) -> new DesktopScreenshot.Result(1, new byte[0], "CopyFromScreen: The handle is invalid.", false),
+                Map.of(), "windows", ""));
+        String message = failed.getMessage();
+        assertTrue(message.contains("error: desktop screenshot failed"), message);
+        assertTrue(message.contains("CopyFromScreen") && message.contains("Windows desktop session"), message);
+        assertFalse(message.contains("X11") || message.contains("ImageMagick") || message.contains("Wayland"), message);
+    }
+    @Test
     void xwdBecomesPngAndScaleIsImageOverPoints() throws Exception {
         byte[] xwd = xwd(2, 1, new int[] {0xff0000, 0x00ff00});
         byte[] png = DesktopScreenshot.xwdToPng(xwd, new DesktopScreenshot.Rect(0, 0, 2, 1));

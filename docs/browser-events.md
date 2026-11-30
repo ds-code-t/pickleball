@@ -166,4 +166,4 @@ Measured on the build box (headless Chrome 156, start-host session, three rounds
 
 ## Protocol host
 
-The host is one process per project. It listens on 127.0.0.1 only, on a random port, behind a random token stored in `.pickleball/proto/host.json` (owner-only where the OS allows), and holds the CDP, BiDi, and Playwright connections, the event ring, and every route or override a protocol verb installs. `browser-events --stop` stops it and removes those routes. Its output goes to `.pickleball/proto/host.log`.
+The host is one process per project. It listens on 127.0.0.1 only, on a random port, behind a random token stored in `.pickleball/proto/host.json` (owner-only where the OS allows), and holds the CDP, BiDi, and Playwright connections, the event ring, and every route or override a protocol verb installs. `browser-events --stop` stops it and removes those routes. Its output goes to `.pickleball/proto/host.log`. `start --stop` also stops a host attached to that browser's loopback CDP port once the port is closed, so the host no longer holds `host.log` open; a host on a remote or still-answering endpoint keeps running.
