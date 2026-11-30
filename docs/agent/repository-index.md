@@ -172,6 +172,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-recorder-own-ui.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129c-a.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129c-slowdowns.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`
 - `docs/maintainer/3.0.0-hcr-fixes/placements-in-h-views.md`
@@ -1434,6 +1435,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/HumanTierTest.java`
 - `src/test/java/tools/dscode/launcher/IdentityRefindTest.java`
 - `src/test/java/tools/dscode/launcher/InputLiveTest.java`
+- `src/test/java/tools/dscode/launcher/JournalDriverLoadTest.java`
 - `src/test/java/tools/dscode/launcher/JsFallbackHonestyTest.java`
 - `src/test/java/tools/dscode/launcher/JsStepRunTest.java`
 - `src/test/java/tools/dscode/launcher/LauncherCli.java`
@@ -1459,6 +1461,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/OptionalAddonsLiveTest.java`
 - `src/test/java/tools/dscode/launcher/OverlapTest.java`
 - `src/test/java/tools/dscode/launcher/OverlayAckLiveTest.java`
+- `src/test/java/tools/dscode/launcher/OverlayPollReceiptsLiveTest.java`
 - `src/test/java/tools/dscode/launcher/OwnerDecisionsTest.java`
 - `src/test/java/tools/dscode/launcher/PageJvmRouteTest.java`
 - `src/test/java/tools/dscode/launcher/PerfLiveTest.java`
