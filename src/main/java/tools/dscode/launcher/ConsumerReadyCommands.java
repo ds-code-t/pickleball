@@ -305,6 +305,7 @@ final class ConsumerReadyCommands {
             return stopOwnedNow(project);
         } finally {
             killProjectProcesses(project);
+            stopOrphanProtoHost(project);
             releaseBrowserLog(project);
         }
     }
@@ -372,6 +373,41 @@ final class ConsumerReadyCommands {
         return new StopOutcome(stopped, false);
     }
 
+    /**
+     * The protocol host holds {@code .pickleball/proto/host.log} open (its stdout). After the live browser is
+     * stopped, a host attached to that browser's loopback CDP port has nothing to drive, so it is stopped too
+     * and Windows can delete the project. A host on a remote or still-answering endpoint is left alone.
+     */
+    private static void stopOrphanProtoHost(Path project) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode info = tools.dscode.browser.proto.ProtoClient.running(project);
+            if (info == null) return;
+            boolean gone = false;
+            for (int attempt = 0; attempt < 20 && !gone; attempt++) {
+                gone = tools.dscode.browser.proto.ProtoClient.browserGone(info);
+                if (!gone) Thread.sleep(100);
+            }
+            if (!gone) return;
+            long pid = info.path("pid").asLong();
+            try {
+                tools.dscode.browser.proto.ProtoClient.stop(project);
+            } catch (RuntimeException unanswered) {
+                // A host that does not answer is killed below.
+            }
+            ProcessHandle.of(pid).ifPresent(handle -> {
+                if (handle.isAlive()) ProcessTree.kill(pid);
+                try {
+                    handle.onExit().get(5, TimeUnit.SECONDS);
+                } catch (Exception late) {
+                    // The delete that follows reports a handle that is still open.
+                }
+            });
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException ignored) {
+            // Best effort: stop still reports the live browser outcome.
+        }
+    }
     /** Windows refuses to delete a log another process still has open. */
     private static void releaseBrowserLog(Path project) {
         Path log = project.resolve(".pickleball").resolve("logs").resolve("live-browser.log");
