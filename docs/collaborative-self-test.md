@@ -127,7 +127,8 @@ record --stop
 | `record --save --name=selftest` | Exit 0. `sentence` is `routine saved`. The file is `.pickleball/recordings/routines/selftest.json`. |
 | `record --popout --panel=chat` or `--panel=editor` | Exit 0. `sentence` is `popped out`. `where` is `window`. |
 | `record --popin` for that panel | Exit 0. `sentence` is `popped in`. `where` is `page`. |
-| `record --stop` | Exit 0. `sentence` is `recording stopped`. |
+| `record --stop` | Exit 0. `sentence` is `recording stopped`. `editor` is `closed`. |
+| `record --popin --panel=editor` after stop | Exit 0. `sentence` is `no active recording`. The reply has no `where` and does not set the editor panel to `page`. `record --popout --panel=editor` says the same. Chat `--popin` still says `popped in`. |
 | `record --move --from=9 --to=0` with fewer rows | Exit 2. `sentence` is `record --move --from is out of range`. `record --nest` uses `record --nest --index is out of range`. |
 
 Pop-out here updates the panel map. A popup blocker on a live page returns `popup blocked` and leaves the panel on the page. That live window check is a collaborator scenario, not this unattended list.

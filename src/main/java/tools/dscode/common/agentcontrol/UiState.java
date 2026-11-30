@@ -1,6 +1,7 @@
 package tools.dscode.common.agentcontrol;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.openqa.selenium.WebDriver;
 import tools.dscode.common.composite.CompositeLog;
@@ -10,6 +11,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * What the agent shows on a live page (placements, guides with progress, the panel), kept in
  * {@code ui-state.json} and re-registered as a {@code pkb-surface} preload after every change, so a
  * reload, back/forward, or SPA route change brings it back. Scopes: {@code page} (origin, path and
- * query, the default), {@code origin}, {@code run}. {@code ttl} (seconds) expires the state.
+ * query, the default), {@code origin}, {@code run}. Labels and pins, and the panel and dock box, also
+ * stay for an {@code http} or {@code https} origin when the path changes. {@code ttl} (seconds) expires the state.
  */
 final class UiState {
     static final String FILE = "ui-state.json";
@@ -81,6 +84,74 @@ final class UiState {
                 && (snap.path("panel").isMissingNode() || snap.path("panel").isNull()));
     }
 
+    /** Keeps the saved page URL and unions origin labels and pins. The live panel and dock box win. */
+    static JsonNode foldOrigin(JsonNode kept, JsonNode live) {
+        ObjectNode merged = kept != null && kept.isObject() ? kept.deepCopy() : AgentStore.JSON.createObjectNode();
+        ArrayNode items = AgentStore.JSON.createArrayNode();
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        addCarry(items, seen, live == null ? null : live.path("origin").path("items"));
+        addCarry(items, seen, live == null ? null : live.path("items"));
+        addCarry(items, seen, kept == null ? null : kept.path("origin").path("items"));
+        addCarry(items, seen, kept == null ? null : kept.path("items"));
+        ObjectNode origin = AgentStore.JSON.createObjectNode();
+        origin.set("items", items);
+        copyBox(origin, merged, live, kept, "panel");
+        copyBox(origin, merged, live, kept, "dock");
+        merged.set("origin", origin);
+        return merged;
+    }
+
+    private static void copyBox(ObjectNode origin, ObjectNode merged, JsonNode live, JsonNode kept, String key) {
+        if (live != null && live.has(key)) {
+            JsonNode box = boxOf(live, key);
+            if (box != null) {
+                origin.set(key, box.deepCopy());
+                merged.set(key, box.deepCopy());
+            } else {
+                origin.putNull(key);
+                merged.putNull(key);
+            }
+            return;
+        }
+        JsonNode box = boxOf(kept, key);
+        if (box != null) {
+            origin.set(key, box.deepCopy());
+            merged.set(key, box.deepCopy());
+        }
+    }
+
+    private static JsonNode boxOf(JsonNode snap, String key) {
+        if (snap == null) return null;
+        JsonNode fromOrigin = snap.path("origin").path(key);
+        if (fromOrigin.isObject()) return fromOrigin;
+        JsonNode direct = snap.path(key);
+        return direct.isObject() ? direct : null;
+    }
+
+    private static void addCarry(ArrayNode items, Set<String> seen, JsonNode source) {
+        if (source == null || !source.isArray()) return;
+        for (JsonNode rec : source) {
+            String kind = rec.path("kind").asText("");
+            if (!"label".equals(kind) && !"pin".equals(kind)) continue;
+            String id = rec.path("id").asText("");
+            if (id.isEmpty() || !seen.add(id)) continue;
+            items.add(rec.deepCopy());
+        }
+    }
+
+    private static boolean httpOrigin(String url) {
+        try {
+            URI uri = URI.create(url);
+            String scheme = uri.getScheme();
+            if (scheme == null) return false;
+            String normalized = scheme.toLowerCase(java.util.Locale.ROOT);
+            if (!"http".equals(normalized) && !"https".equals(normalized)) return false;
+            return uri.getHost() != null && !uri.getHost().isEmpty();
+        } catch (RuntimeException failure) {
+            return false;
+        }
+    }
+
     static boolean pageStateOptIn() {
         String value = System.getProperty(PAGE_STATE_KEY, System.getenv("PKB_UI_PAGE_STATE"));
         return value != null && "session".equalsIgnoreCase(value.trim());
@@ -120,9 +191,18 @@ final class UiState {
             Page page = new Page(driver, PageSurfaces.focusedTabOf(driver));
             JsonNode snap = AgentStore.JSON.readTree(raw);
             JsonNode kept = previous.path("snap");
-            if (empty(snap) && !empty(kept) && !inScope(scope, kept.path("url").asText(""), snap.path("url").asText(""), 0L, 0L)) {
+            String keptUrl = kept.path("url").asText("");
+            String snapUrl = snap.path("url").asText("");
+            if (empty(snap) && !empty(kept) && !inScope(scope, keptUrl, snapUrl, 0L, 0L)) {
                 // Nothing is shown here because this page is out of the saved scope; keep the saved state.
                 return null;
+            }
+            if (!empty(snap) && !empty(kept) && "page".equals(scope)
+                    && !inScope("page", keptUrl, snapUrl, 0L, 0L)
+                    && inScope("origin", keptUrl, snapUrl, 0L, 0L)
+                    && httpOrigin(keptUrl) && httpOrigin(snapUrl)) {
+                // Another path on this origin. Keep the saved page so back restores it, and fold labels and the box.
+                snap = foldOrigin(kept, snap);
             }
             ObjectNode state = state(snap, scope, expires, pageStateOptIn());
             if (empty(snap)) SAVED_PAGES.remove(page);

@@ -377,7 +377,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-33 (M-PT-01 Panel tabs, collapse, reopen (A→H→A))** — Covers: `panel-open`, `panel-close`, `panel-state`, toolbar dock, `pkb-dock`.
 - Steps: A runs `pkb panel-open --tab=guide`, then `pkb panel-open --collapsed=true`. H clicks `Open agent panel` (purpose `reopen`), then clicks the `Chat` tab, then folds the toolbar with the `Tools` handle (purpose `toolbar-handle`). A runs `pkb panel-state` after each step. A runs `pkb navigate --url=http://127.0.0.1:8765/manual.html`, then `pkb panel-state`.
-- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
+- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The panel and dock coordinates, and the dock's collapsed flag, survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
 
 **HCR-34 (M-PT-02 Close asks first (H→A))** — Covers: `confirm-close`, `cancel-close`, `panel` and `close-cancel` events.
 - Steps: H types unsent text in the composer and clicks the panel close button (purpose `close`). H clicks `Keep open`, then repeats and clicks `Discard and close`. A runs `pkb ui-poll --wait=5` after each click.
@@ -390,19 +390,20 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### RC — recording and step editor
 
 **HCR-36 (M-RC-01 Recording with the person (A→H→A))** — Covers: `record --start/--stop/--script/--pause/--resume`, noise filtering, `IframeRecording`.
-- Steps: A runs `pkb record --start`. H clicks Go, types into Email twice, hovers the recording bar, and clicks its Pause button. A runs `pkb record --script`, then `pkb record --stop`.
-- Assert: the script has the Go click and one step for Email. It has no `Pause` or hover step, and no panel or toolbar step. `record --stop` says `recording stopped`. On `URL.loading`, a click inside an iframe is recorded as `in the "<id>" IFrame` plus the inner element.
+- Steps: A runs `pkb record --start`. H clicks Go, types into Email twice, hovers the recording bar, and clicks its Pause button. H also runs `pkb act --kind=click --ref=<short id of Pause>`. A runs `pkb record --script`, then `pkb record --stop`.
+- Assert: the script has the Go click and one step for Email. It has no `Pause` or hover step, no panel, dock, or editor step, and it does not quote the Pause short id. A page control acted by short id is quoted by its accessible name, or by its role alone when it has none. `record --stop` says `recording stopped`. On `URL.loading`, a click inside an iframe is recorded as `in the "<id>" IFrame` plus the inner element.
 
 **HCR-37 (M-RC-02 Step editor edits (A, H check))** — Covers: `record --editor/--edit/--move/--nest/--outdent/--add/--delete/--save/--load/--list/--export/--run/--inject`.
 - Steps (A): `pkb record --start`, then `pkb record --editor`. Editor indexes are 0-based. Add a real step phrase, not a slug: `pkb record --add --text='click the "Go" Button'` (a leading comma is added for you), then `--edit --index=0 --text=...`, `--move --from=0 --to=1`, `--nest --index=1`, `--outdent --index=1`, and `--delete --index=1`. Then `pkb record --save --name=manual1`, `pkb record --list`, `pkb record --export --name=manual1 --format=feature --out=C:\pkb-manual\manual1.feature`, `pkb record --inject --kind=click --query=Go` (needs the recording started above), and `pkb record --run --name=manual1`.
 - Assert: each reply reflects the change. H sees the editor rows change in its `snap`. The exported feature has Gherkin steps. `record --run` clicks Go (H finds `Went:` updated).
 
 **HCR-38 (M-RC-03 Editor pop-out (A))** — Covers: `record --popout/--popin --panel=editor`.
-- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result.
+- Steps (A): while recording, `pkb record --popout --panel=editor`, then `pkb record --popin --panel=editor`. After `pkb record --stop`, run `pkb record --popin --panel=editor` again.
+- Assert: while recording, `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result. `record --stop` sets `editor` to `closed` and the step editor leaves the page. The later pop-in says `no active recording` and does not cover page controls. A paused recording is still active, so pop-in still returns the editor to the page. Chat pop-in is unchanged.
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder data, events, session cards, overlay answers, and chat logs, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop, and the step editor is closed so page controls such as Load data are not covered. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder data, events, session cards, overlay answers, and chat logs, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 
@@ -421,8 +422,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### NV — navigation and re-injection
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
-- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
-- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
+- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Drag the panel and the dock, then note `panel-state` x and y. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin, the coordinate of the panel and dock, and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/index.html` (that page has no Go control): the coordinate label and pin stay. Navigate back to `http://127.0.0.1:8765/manual.html`: the Go label is there again. Navigate to index once more and run `pkb page-history --back`. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel and dock stay at the noted coordinates (the collapsed flag included), chat history survives, coordinate labels and pins stay visible on another path of the same origin, and the Go label is back on `manual.html`. A `file:` page does not share that origin bag.
 
 ### LS — listeners and push
 

@@ -373,6 +373,93 @@ class HcrLiveFixesTest {
         }
     }
 
+    /**
+     * HCR-43 / HCR-33 consumer retest: navigate to another same-origin page (index.html, no shared anchor),
+     * then navigate back. Labels and pins survive the trip. Panel and dock coordinates stay put.
+     */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void navigateToIndexKeepsLabelsPinsDockAndPanel() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/", exchange -> {
+                String path = exchange.getRequestURI().getPath();
+                String html = "/index.html".equals(path)
+                        ? "<!DOCTYPE html><html><head><title>index</title></head><body><p>Index only</p></body></html>"
+                        : PAGE.replace("<title>HCR</title>", "<title>manual</title>");
+                byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                exchange.sendResponseHeaders(200, bytes.length);
+                try (var body = exchange.getResponseBody()) {
+                    body.write(bytes);
+                }
+            });
+            server.start();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            startAt(base + "/manual.html");
+            reply(agent("panel-open", "--x=80", "--y=40", "--collapsed=toolbar"));
+            reply(agent("eval", "--world=main", "--expr="
+                    + "(function(){var h=document.querySelector('pkb-layer').shadowRoot.querySelector('.pkb-dock-handle');"
+                    + "function f(t,x,y){h.dispatchEvent(new PointerEvent(t,{bubbles:true,composed:true,pointerId:7,button:0,clientX:x,clientY:y}));}"
+                    + "var r=h.getBoundingClientRect();f('pointerdown',r.left+2,r.top+2);f('pointermove',120,90);f('pointerup',120,90);return true;})()"));
+            reply(agent("ui-apply", "--ops=[{\"c\":\"label\",\"t\":\"#go\",\"text\":\"Navigation label\"}]"));
+            reply(agent("label", "--x=50", "--y=75", "--text=Coordinate label"));
+            reply(agent("pin", "--text=Navigation pin"));
+            JsonNode before = reply(agent("panel-state"));
+            int panelX = before.path("panel").path("x").asInt();
+            int dockX = before.path("dock").path("x").asInt();
+            assertTrue(before.path("dock").path("collapsed").asBoolean(), before.toString());
+            assertTrue(mainValue(anchoredLabel()), "label before navigate");
+            assertTrue(mainValue(coordinateLabel()), "coordinate label before navigate");
+            assertTrue(mainValue(navigationPin()), "pin before navigate");
+
+            JsonNode away = reply(agent("navigate", "--url=" + base + "/index.html"));
+            assertEquals("index", away.path("title").asText(), away.toString());
+            assertOriginUi("on index.html", panelX, dockX, false);
+
+            JsonNode returned = reply(agent("navigate", "--url=" + base + "/manual.html"));
+            assertEquals("manual", returned.path("title").asText(), returned.toString());
+            assertOriginUi("after navigate back", panelX, dockX, true);
+
+            reply(agent("navigate", "--url=" + base + "/index.html"));
+            reply(agent("page-history", "--back"));
+            JsonNode afterBack = null;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                afterBack = reply(agent("panel-state"));
+                if ("manual".equals(reply(agent("eval", "--world=main", "--expr=document.title")).path("value").asText())
+                        && mainValue(anchoredLabel())) break;
+                Thread.sleep(250);
+            }
+            assertOriginUi("after page-history --back", panelX, dockX, true);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private void assertOriginUi(String where, int panelX, int dockX, boolean anchored) throws Exception {
+        JsonNode state = reply(agent("panel-state"));
+        assertAll(
+                () -> assertEquals(panelX, state.path("panel").path("x").asInt(), where + " panel " + state),
+                () -> assertEquals(dockX, state.path("dock").path("x").asInt(), where + " dock " + state),
+                () -> assertTrue(state.path("dock").path("collapsed").asBoolean(), where + " collapsed " + state),
+                () -> assertTrue(mainValue(coordinateLabel()), where + " coordinate label"),
+                () -> assertTrue(mainValue(navigationPin()), where + " pin"),
+                () -> assertTrue(!anchored || mainValue(anchoredLabel()), where + " anchored label"));
+    }
+
+    private static String anchoredLabel() {
+        return "!![...document.querySelectorAll('[data-pkb-id]')].find(e => e.textContent.trim() === 'Navigation label')";
+    }
+
+    private static String coordinateLabel() {
+        return "[...document.querySelectorAll('[data-pkb-kind=label]')].some(e => "
+                + "e.textContent.trim() === 'Coordinate label' && e.style.left === '50px' && e.style.top === '75px')";
+    }
+
+    private static String navigationPin() {
+        return "document.querySelector('[data-pkb-card=pin]')?.textContent === 'Navigation pin'";
+    }
+
     private boolean mainValue(String expression) throws Exception {
         return reply(agent("eval", "--world=main", "--expr=" + expression)).path("value").asBoolean();
     }

@@ -183,9 +183,9 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 
 | Bug | Status | Commit | Tests | Headed check |
 |---|---|---|---|---|
-| 3, 9 | Open | | | |
-| 4 | Open | | | |
-| 11 | Open | | | |
+| 3, 9 | Fixed | `6d51ba815` | `:testLive` `HcrLiveFixesTest` 5 passed (`navigateToIndexKeepsLabelsPinsDockAndPanel`, `navigateKeepsLabelsPinsAndCollaborationUi`, `panelOpenTabNamesUnminimizeAndNavigateKeepsPanelAndDock`, `pageHistoryReloadRestoresTheLayer`, `pageHistoryHardReloadRestoresTheLayer`). `CollabFixesLiveTest.covers_command_panel_state` 1 passed. `:test` `UiStateTest` 5 passed. Before the fix the new case failed: panel x 80 to 388, dock x 36 to 114. | Headed: HCR-43 and HCR-33. Drag the panel and dock, note `panel-state`, label Go, add a pin, `navigate` to `index.html`, back to `manual.html`, then `page-history --back`. Coordinates stay. The pin and coordinate label stay on index. The Go label returns on manual. |
+| 4 | Fixed | `cfb1af5c9` | `:test` `RecordedFrameStepsTest` (includes `pauseRefIsNotAStepAndAShortIdIsNotALabel`), `CollaborativeRecordingTest`, `ScriptQualityTest`, `NoiseRecordingTest.scriptDropsOwnUiHoverAndFocusAndMergesOneField`, `HcrRoundFourTest` (includes `recordingChromeIsOwnAndAPageMarkIsNot`), `ElementRecordTest`. One invocation, BUILD SUCCESSFUL, exit 0. Before the fix the new case failed: the script contained `click the "s1.h185" Button`. | Headed: HCR-36. `act --kind=click --ref` of Pause is not a step. `record --script` names Go and does not quote the Pause id or say Pause. |
+| 11 | Fixed | `d596c295d` | `:testLive` `StepEditorTest` 4 passed, 0 failed (includes `stopClosesTheEditorAndALaterPopInDoesNotReopenIt`). `:testLive` `RefinementTest` 7 passed, 0 failed. `:test` `CollaborativeRecordingTest` 1 passed, 0 failed. `:test` `GuidanceCommandGoldenTest` 1 passed, 0 failed. Before the fix the new case failed: stop's reply had no `editor=closed`. | Headed: HCR-38. While recording, pop the editor out and back in. `record --stop` closes it. `record --popin --panel=editor` says `no active recording` and Load data stays clickable. A paused recording still pops the editor in. |
 | 8, HCR-62 note | Open | | | |
 | 16 | Open | | | |
 | 5, HCR-56 note | Open | | | |

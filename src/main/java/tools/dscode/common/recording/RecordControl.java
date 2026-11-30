@@ -64,6 +64,7 @@ public final class RecordControl {
         if (Boolean.TRUE.equals(REPLAYING.get())) return;
         if (project == null || !RecordingSession.recording(project)) return;
         Map<String, String> flags = args == null ? Map.of() : args;
+        if (ownAct(flags, body)) return;
         if ("form-fill".equals(op)) {
             String encoded = formFields(flags, body);
             if (encoded.isBlank()) return;
@@ -86,12 +87,13 @@ public final class RecordControl {
             default -> "click";
         };
         Map<String, String> row = baseAgent(RecordingSession.sessionId(project), mapped);
-        String name = InteractionLog.first(flags.get("query"), flags.get("name"), flags.get("ref"), "");
+        String name = StepGenerator.stepLabel(flags.get("query"), flags.get("name"), elementField(body, "name"));
         row.put("name", name);
         row.put("text", name);
         row.put("target", name);
         if (flags.get("value") != null) row.put("value", flags.get("value"));
-        if (flags.get("role") != null) row.put("role", flags.get("role"));
+        String role = StepGenerator.stepLabel(flags.get("role"), elementField(body, "role"));
+        if (!role.isBlank()) row.put("role", role);
         if (flags.get("ref") != null) row.put("ref", flags.get("ref"));
         if (flags.get("id") != null) row.put("id", flags.get("id"));
         String surface = body != null && "desktop".equals(String.valueOf(body.get("kind"))) ? "desktop" : "browser";
@@ -128,6 +130,35 @@ public final class RecordControl {
         return flags == null || flags.get("fields") == null ? "" : flags.get("fields");
     }
 
+    /** Recording bar, panel, dock, editor, and any other control that carries a purpose token. */
+    private static boolean ownAct(Map<String, String> flags, Map<String, Object> body) {
+        if (flags != null) {
+            String purpose = flags.get("purpose");
+            if (purpose != null && !purpose.isBlank()) return true;
+        }
+        if (body == null) return false;
+        if (truth(body.get("own"))) return true;
+        Object element = body.get("element");
+        if (element instanceof Map<?, ?> map) {
+            if (truth(map.get("own"))) return true;
+            Object purpose = map.get("purpose");
+            if (purpose != null && !String.valueOf(purpose).isBlank() && !"null".equals(String.valueOf(purpose))) return true;
+        }
+        return false;
+    }
+
+    private static boolean truth(Object value) {
+        return Boolean.TRUE.equals(value) || "true".equalsIgnoreCase(String.valueOf(value));
+    }
+
+    private static String elementField(Map<String, Object> body, String key) {
+        if (body == null) return "";
+        Object element = body.get("element");
+        if (!(element instanceof Map<?, ?> map)) return "";
+        Object value = map.get(key);
+        return value == null ? "" : String.valueOf(value);
+    }
+
     private static Map<String, String> baseAgent(String runId, String kind) {
         Map<String, String> row = new LinkedHashMap<>();
         row.put("type", kind);
@@ -159,6 +190,7 @@ public final class RecordControl {
         body.put("status", state.get("status"));
         body.put("count", script.steps().size());
         body.put("script", script.gherkin());
+        body.put("editor", "closed");
         body.put("sentence", "recording stopped");
         return new Outcome(0, body);
     }
@@ -241,6 +273,14 @@ public final class RecordControl {
     }
 
     private static Outcome pop(Path project, Map<String, String> flags, String runId, String where) {
+        String panel = flags.get("panel") == null ? "" : flags.get("panel").trim();
+        if ("editor".equalsIgnoreCase(panel) && !editorLive(project)) {
+            Map<String, Object> body = ok("no active recording");
+            body.put("op", "record");
+            body.put("panel", "editor");
+            body.put("sentence", "no active recording");
+            return new Outcome(0, body);
+        }
         Map<String, Object> state = RecordingSession.read(project);
         try {
             EditorDraft.place(state, flags.get("panel"), where);
@@ -737,6 +777,12 @@ public final class RecordControl {
         } catch (RuntimeException ignored) {
             // No live page. The state file is still the record mode.
         }
+    }
+
+    /** A paused recording still shows the step editor. Stopped does not. */
+    private static boolean editorLive(Path project) {
+        Object status = RecordingSession.read(project).get("status");
+        return "recording".equals(status) || "paused".equals(status);
     }
 
     private static boolean truth(Map<String, String> flags, String name) {
