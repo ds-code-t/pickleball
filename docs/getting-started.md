@@ -31,6 +31,57 @@ A consumer normally needs the Pickleball test dependency and one runner extendin
 
 Use the version selected by your project. See the complete [consumer `pom.xml`](../maven-consumer-project/pom.xml).
 
+## Gradle dependency
+
+```groovy
+plugins { id 'java' }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+repositories { mavenCentral() }
+
+def seleniumVersion = '4.54.0'
+
+dependencies {
+    testImplementation 'tools.dscode:pickleball:3.0.0'
+    // One Selenium version for every org.seleniumhq.selenium module.
+    testImplementation enforcedPlatform("org.seleniumhq.selenium:selenium-bom:${seleniumVersion}")
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    systemProperties System.getProperties().findAll { key, value ->
+        key.toString().startsWith('pkb_') || key.toString().startsWith('cucumber.')
+    }
+}
+```
+
+The runner is the same `PickleballRunner` subclass. Gradle's JUnit Platform test task finds it as Maven Surefire does, and the last block passes `-Dpkb_tags=...` and other `-Dpkb_*` values from the Gradle command line to the test JVM. The Pickleball repository's `gradle-consumer-project` folder is a small Gradle example; [`maven-consumer-project`](../maven-consumer-project/pom.xml) stays the complete executable example.
+
+## Which build is this jar?
+
+The Maven version stays the release version (`3.0.0`), so two local builds of the same version are told apart by their build id. The jar manifest records `Pickleball-Build-Commit` (the git commit the jar was built from), `Pickleball-Build-Time` (UTC), and `Pickleball-Build-Dirty`. `META-INF/pickleball-build.properties` records the same commit. `export-guidance` prints `Pickleball <version> built from commit <sha>` as its first line. The build reads the commit with `git rev-parse HEAD`, and from the `.git` files when the git process fails, so a git checkout never records `unknown`. `verifyBuildCommit` fails the build when the jar's commit does not match `HEAD`.
+
+## Selenium version
+
+The published POM lists every `org.seleniumhq.selenium` module at one pinned version (4.54.0 for Pickleball 3.0.0). `selenium-java` is not a range, so Maven and Gradle resolve the same Selenium for every module. To use a different Selenium 4 (4.44.0 or later), pin all Selenium modules together with the Selenium BOM rather than overriding one module:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-bom</artifactId>
+            <version>4.54.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+For Gradle, use `enforcedPlatform("org.seleniumhq.selenium:selenium-bom:<version>")` as in [Gradle dependency](#gradle-dependency).
+
 ## Test runner
 
 ```java

@@ -5,6 +5,7 @@ import tools.dscode.engine.context.ExecutionContext;
 import tools.dscode.engine.model.EngineScenario;
 import tools.dscode.engine.model.RunResult;
 import tools.dscode.engine.model.ScenarioResult;
+import tools.dscode.engine.model.Status;
 import tools.dscode.engine.model.StepResult;
 import tools.dscode.engine.source.StoreScenarioSource;
 import tools.dscode.engine.source.FileScenarioSource;
@@ -91,6 +92,7 @@ public final class EngineCli {
                 engine inventory prints the verb catalog. --json is one agent envelope. The rows are items. The mcp-only count is 0.
                 The engine runs steps without Cucumber. --text and --steps do not read a feature file.
                 --store reads feature bytes from the Store store at .pickleball/store/data. --glue is a glue class name.
+                A run that selects no executable scenario prints run EMPTY scenarios=0 and exits 1. --store lists each matched spec skipped for enabled=0.
                 Workbench, MCP, and Gradle forward this command and do not run steps themselves.
                 Logging: pkb_engine_log=run (or all). pkb_engine_log_entity limits lines. pkb_engine_log_max_bytes caps .pickleball/engine/engine.log.
                 The JUnit suite uses the native engine unless pkb_engine=cucumber (else PKB_ENGINE, else engine.properties mode=cucumber). pkb_engine=cucumber keeps the adapter.
@@ -124,6 +126,21 @@ public final class EngineCli {
             for (StepResult step : scenario.steps()) {
                 out.println("step " + step.status() + " " + step.text());
             }
+        }
+        List<String> disabled = source instanceof StoreScenarioSource stored ? stored.disabledSpecs() : List.of();
+        if (!disabled.isEmpty()) {
+            out.println("skipped specs enabled=0 count=" + disabled.size());
+            for (String path : disabled) out.println("skipped spec enabled=0 " + path);
+        }
+        if (result.status() == Status.EMPTY) {
+            out.println("run EMPTY scenarios=0");
+            err.println("error: no executable scenarios were selected");
+            if (!disabled.isEmpty()) {
+                err.println("fix: store enable feature " + disabled.getFirst() + " --on (or store enable folder <dir> --on)");
+            } else {
+                err.println("fix: store hydrate, then check --feature, --name, and enabled flags");
+            }
+            return 1;
         }
         return result.status().isOk() ? 0 : 1;
     }

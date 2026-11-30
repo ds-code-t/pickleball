@@ -10,7 +10,9 @@ public enum Status {
     PENDING,
     UNDEFINED,
     AMBIGUOUS,
-    FAILED;
+    FAILED,
+    /** No executable scenario was selected. Not ok. */
+    EMPTY;
 
     public boolean isOk() {
         return this == PASSED || this == SKIPPED;

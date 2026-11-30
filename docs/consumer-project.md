@@ -57,6 +57,10 @@ It intentionally excludes Maven wrappers, Git/IDE/generated artifacts, the consu
 
 Its runner starts a loopback-only local test site so scenarios can exercise Selenium DOM behavior and local REST/SOAP-style calls without an external application.
 
+A Gradle project uses the same runner and features. The Pickleball repository's `gradle-consumer-project` folder is a small Gradle example (dependency, Selenium pin, JUnit Platform test task); see [Getting Started](getting-started.md#gradle-dependency).
+
+Pickleball does not run Playwright Test. A consumer's `*.spec.ts` and `*.spec.js` files are not executed with `@playwright/test` or `npx playwright test`; Pickleball re-runs only `page.goto` / `page.navigate`, `locator(...).textContent()`, and `toHaveTitle` lines from them and fails on any other line. See [Playwright](playwright.md#spec-ingest).
+
 ## Requirements and run
 
 - JDK 21
