@@ -145,7 +145,7 @@ public final class StepGenerator {
             List<Map<String, Object>> parameters
     ) {
         String kind = kind(row);
-        String name = InteractionLog.first(row.get("name"), row.get("text"), row.get("query"), row.get("target"), "");
+        String name = stepLabel(row.get("name"), row.get("text"), row.get("query"), row.get("target"), row.get("id"));
         String category = category(row, kind);
         String quotedName = quote(name);
         return switch (kind) {
@@ -416,8 +416,28 @@ public final class StepGenerator {
         if (row == null) return false;
         if ("true".equalsIgnoreCase(row.get("own"))) return true;
         if ("true".equalsIgnoreCase(row.get("meta"))) return true;
+        if (!InteractionLog.first(row.get("purpose"), "").isBlank()) return true;
         String id = InteractionLog.first(row.get("id"), "");
         return id.startsWith("pkb-") || id.startsWith("ask-");
+    }
+
+    /** First real label. A short id ({@code s1.h185}) or a {@code ref:} is not a step name. */
+    static String stepLabel(String... candidates) {
+        if (candidates == null) return "";
+        for (String candidate : candidates) {
+            if (candidate == null) continue;
+            String text = candidate.trim();
+            if (text.isEmpty() || "null".equals(text)) continue;
+            if (surfaceId(text)) continue;
+            return text;
+        }
+        return "";
+    }
+
+    static boolean surfaceId(String text) {
+        if (text == null) return false;
+        String value = text.trim();
+        return value.matches("s\\d+\\.h\\d+") || value.startsWith("ref:");
     }
 
     private static boolean sameTarget(Map<String, String> left, Map<String, String> right) {

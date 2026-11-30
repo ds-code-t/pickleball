@@ -160,6 +160,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-for-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-navigate-state.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-recorder-own-ui.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`

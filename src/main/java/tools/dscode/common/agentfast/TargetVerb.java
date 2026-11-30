@@ -2299,7 +2299,33 @@ public final class TargetVerb {
         String frame = node.frameId == null || node.frameId.isBlank() ? node.framePath : node.frameId;
         raw.put("frame", frame);
         putBounds(raw, node);
+        String purpose = attr(node, "data-pkb-purpose");
+        if (!purpose.isBlank()) raw.put("purpose", purpose.trim().replaceAll("\\s+", ","));
+        if (recordingOwn(node)) raw.put("own", Boolean.TRUE);
         return raw;
+    }
+
+    /**
+     * Recording bar, panel, dock, editor, and other injected chrome.
+     * A page mark ({@code data-pkb-seen}, highlight, guide step, handle) stays recordable.
+     */
+    static boolean recordingOwn(DomNode node) {
+        for (DomNode cursor = node; cursor != null; cursor = cursor.parent) {
+            String tag = cursor.tag();
+            if ("html".equals(tag) || "body".equals(tag)) continue;
+            if (tag != null && tag.startsWith("pkb-")) return true;
+            String id = cursor.attributes.get("id");
+            if (id != null && id.startsWith("pkb-")) return true;
+            if (cursor.attributes.containsKey("data-pkb-agent")
+                    || cursor.attributes.containsKey("data-pkb-layer")
+                    || cursor.attributes.containsKey("data-pkb-record")
+                    || cursor.attributes.containsKey("data-pkb-editor")
+                    || cursor.attributes.containsKey("data-pkb-panel")
+                    || "true".equals(cursor.attributes.get("data-pkb-meta"))) return true;
+            String purpose = cursor.attributes.get("data-pkb-purpose");
+            if (purpose != null && !purpose.isBlank()) return true;
+        }
+        return false;
     }
 
     private static void putBounds(Map<String, Object> row, DomNode node) {
@@ -2314,6 +2340,7 @@ public final class TargetVerb {
     private static void putReadBack(Map<String, Object> body, DomNode node, boolean settled, Map<String, String> args) {
         if ("act".equals(String.valueOf(body.get("op"))) && node != null) {
             body.put("element", ElementRecord.from(elementSource(node), args == null ? null : args.get("fields")));
+            if (recordingOwn(node)) body.put("own", Boolean.TRUE);
         }
         boolean visible = node != null && node.displayed && !node.states.contains("hidden");
         boolean enabled = node != null && !node.states.contains("disabled") && !node.attributes.containsKey("disabled");

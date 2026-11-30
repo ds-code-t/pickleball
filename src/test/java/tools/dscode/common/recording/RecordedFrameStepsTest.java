@@ -51,6 +51,58 @@ class RecordedFrameStepsTest {
         assertTrue(steps.get(1).contains("\"Search\""), steps.get(1));
     }
 
+    /**
+     * HCR-36 r2: {@code act --ref=s1.h185} on the recording bar's Pause button was
+     * {@code And , click the "s1.h185" Button}. Own controls are not steps, and a short id is not a label.
+     */
+    @Test
+    void pauseRefIsNotAStepAndAShortIdIsNotALabel() {
+        RecordingSession.start(temp, "rec-hcr36-pause");
+        Map<String, Object> pauseElement = new LinkedHashMap<>();
+        pauseElement.put("name", "Pause");
+        pauseElement.put("role", "button");
+        pauseElement.put("purpose", "recorder");
+        Map<String, Object> pause = new LinkedHashMap<>();
+        pause.put("ok", true);
+        pause.put("element", pauseElement);
+        RecordControl.noteAgent(temp, "rec-hcr36-pause", "act", Map.of("kind", "click", "ref", "s1.h185"), pause);
+
+        Map<String, Object> goElement = new LinkedHashMap<>();
+        goElement.put("name", "Go");
+        goElement.put("role", "button");
+        Map<String, Object> go = new LinkedHashMap<>();
+        go.put("ok", true);
+        go.put("element", goElement);
+        RecordControl.noteAgent(temp, "rec-hcr36-pause", "act", Map.of("kind", "click", "ref", "s1.h12"), go);
+
+        Map<String, Object> bareElement = new LinkedHashMap<>();
+        bareElement.put("name", "");
+        bareElement.put("role", "button");
+        Map<String, Object> bare = new LinkedHashMap<>();
+        bare.put("ok", true);
+        bare.put("element", bareElement);
+        RecordControl.noteAgent(temp, "rec-hcr36-pause", "act", Map.of("kind", "click", "ref", "s1.h13"), bare);
+
+        InteractionLog.accept(temp, Map.of(
+                "type", "click", "kind", "click", "name", "Open agent panel", "role", "button", "purpose", "panel"));
+        InteractionLog.accept(temp, Map.of(
+                "type", "click", "kind", "click", "name", "Steps", "role", "button", "purpose", "editor"));
+        InteractionLog.accept(temp, Map.of(
+                "type", "click", "kind", "click", "name", "Tools", "role", "button", "purpose", "toolbar-handle"));
+
+        String gherkin = StepGenerator.generate(InteractionLog.read(temp), RecordingSession.read(temp)).gherkin();
+        assertFalse(gherkin.contains("s1.h185"), gherkin);
+        assertFalse(gherkin.contains("s1.h12"), gherkin);
+        assertFalse(gherkin.contains("s1.h13"), gherkin);
+        assertFalse(gherkin.contains("Pause"), gherkin);
+        assertFalse(gherkin.contains("Open agent panel"), gherkin);
+        assertFalse(gherkin.contains("Steps"), gherkin);
+        assertFalse(gherkin.contains("Tools"), gherkin);
+        assertTrue(gherkin.contains("click the \"Go\" Button"), gherkin);
+        assertTrue(gherkin.contains("click the Button"), gherkin);
+        assertFalse(gherkin.contains("click the \"\" Button"), gherkin);
+    }
+
     @Test
     void aRealIFrameStillNamesTheFrame() {
         RecordingSession.start(temp, "rec-hcr36-frame");

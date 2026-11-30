@@ -25,7 +25,7 @@ public final class ElementRecord {
     /** Public row fields copied when the source already has them. Absent keys stay absent. */
     private static final List<String> ROW_FIELDS = List.of(
             "ref", "visible", "coveredBy", "enabled", "interactive", "via",
-            "value", "checked", "purpose", "badge", "placement", "highlight", "guide", "card", "msg",
+            "value", "checked", "purpose", "badge", "placement", "highlight", "guide", "card", "msg", "own",
             "shadow", "shadow_path", "selected"
     );
     private static final ObjectMapper JSON = new ObjectMapper();

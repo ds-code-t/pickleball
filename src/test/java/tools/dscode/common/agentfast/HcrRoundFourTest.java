@@ -29,6 +29,28 @@ class HcrRoundFourTest {
     }
 
     @Test
+    void recordingChromeIsOwnAndAPageMarkIsNot() {
+        DomNode page = new DomNode();
+        page.nodeName = "BUTTON";
+        page.attributes.put("data-pkb-seen", "label-1");
+        page.attributes.put("data-pkb-guide-step", "g1 step 1/1");
+        assertFalse(TargetVerb.recordingOwn(page), "a labeled or guided page control is still recorded");
+        DomNode pause = new DomNode();
+        pause.nodeName = "BUTTON";
+        pause.attributes.put("data-pkb-meta", "true");
+        pause.attributes.put("data-pkb-purpose", "recorder");
+        DomNode bar = new DomNode();
+        bar.nodeName = "DIV";
+        bar.attributes.put("data-pkb-record", "");
+        pause.parent = bar;
+        assertTrue(TargetVerb.recordingOwn(pause), "the recording bar is not a step");
+        DomNode dock = new DomNode();
+        dock.nodeName = "BUTTON";
+        dock.attributes.put("data-pkb-purpose", "toolbar-handle");
+        assertTrue(TargetVerb.recordingOwn(dock));
+    }
+
+    @Test
     void aCssSelectorIsAcceptedAsAnActRef() {
         assertTrue(TargetVerb.cssRef("#files"), "upload-request names its input #files (HCR-18)");
         assertTrue(TargetVerb.cssRef("[name=upload]"));
