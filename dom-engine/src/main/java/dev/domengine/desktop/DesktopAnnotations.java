@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Extra STATE and REL lines that {@code NativeDesktop.parseLines} ignores. */
+/** Extra STATE, ATTR, REL, and VALUE lines that {@code NativeDesktop.parseLines} ignores. */
 final class DesktopAnnotations {
     private DesktopAnnotations() {
     }
@@ -41,6 +41,13 @@ final class DesktopAnnotations {
                 if (node == null) continue;
                 String kind = parts[2].trim().toLowerCase(Locale.ROOT);
                 if ("labeled-by".equals(kind) || "label-for".equals(kind)) node.attributes.put(kind, parts[3].trim());
+            } else if (line.startsWith("VALUE\t")) {
+                String[] parts = line.split("\t", 3);
+                if (parts.length < 3) continue;
+                DomNode node = byId.get(parts[1]);
+                if (node == null) continue;
+                String text = parts[2].trim();
+                if (!text.isBlank()) node.nodeValue = text;
             }
         }
     }

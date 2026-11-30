@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Browser and desktop verbs on the existing engine path:
@@ -51,6 +52,9 @@ public final class TargetVerb {
             "a", "button", "input", "select", "textarea", "option",
             "tab", "link", "menuitem", "checkbox", "radio", "switch", "textbox", "combobox", "searchbox"
     );
+    /** Same secret-name rule as aria-snap. A desktop document named "Text editor" does not match. */
+    private static final Pattern DESKTOP_SECRET_NAME = Pattern.compile(
+            "(?i)pass(word|wd|code|phrase)?\\b|secret|token|one[- ]?time|otp\\b|\\bpin\\b|cvv|cvc|security code|card number|api[ _-]?key");
     private static final int HIT_CAP = 512;
     /** How long a dispatched click waits for a visible change before it is reported quiet. */
     private static final long CLICK_SETTLE_MS = 500;
@@ -1848,7 +1852,7 @@ public final class TargetVerb {
         DesktopTree.Session session = desktopSession(target, args);
         if ("diff".equals(mode)) session = DesktopTree.reread(session.id());
         String version = "desktop:" + session.sequence();
-        List<Map<String, Object>> rows = publish(session.id(), "desktop", session.id(), version, interactive(session.root()), "");
+        List<Map<String, Object>> rows = publish(session.id(), "desktop", session.id(), version, desktopListed(session.root()), "");
         SnapFindIndex.indexPublished(project, runId, version, rows);
         Map<String, Object> body = base("snap", "desktop", "desktop", target);
         body.put("mode", mode);
@@ -4731,6 +4735,25 @@ public final class TargetVerb {
         return INTERACTIVE.contains(tag) || INTERACTIVE.contains(roleName) || "button".equals(roleName);
     }
 
+    /** Interactive controls plus a document or edit, so a Notepad RichEdit is listed. */
+    private static List<DomNode> desktopListed(DomNode root) {
+        List<DomNode> hits = new ArrayList<>();
+        walkDesktopListed(root, hits);
+        return hits;
+    }
+
+    private static void walkDesktopListed(DomNode node, List<DomNode> hits) {
+        if (node == null) return;
+        if (depthWrapper(node)) {
+            for (DomNode child : node.children) walkDesktopListed(child, hits);
+            for (DomNode shadow : node.shadowRoots) walkDesktopListed(shadow, hits);
+            return;
+        }
+        if ((interactiveNode(node) || textTarget(node)) && !hiddenInput(node)) hits.add(node);
+        for (DomNode child : node.children) walkDesktopListed(child, hits);
+        for (DomNode shadow : node.shadowRoots) walkDesktopListed(shadow, hits);
+    }
+
     private static void walkInteractive(DomNode node, int depthLeft, List<DomNode> hits) {
         walkInteractive(node, depthLeft, hits, false);
     }
@@ -4926,6 +4949,7 @@ public final class TargetVerb {
             String roleName = role(node);
             String tag = node.tag();
             boolean interactive = INTERACTIVE.contains(tag) || INTERACTIVE.contains(roleName) || "button".equals(roleName);
+            if ("desktop".equals(kind) && textTarget(node)) interactive = true;
             String frame = stableFrame(node, frameId);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("ref", ref);
@@ -4952,6 +4976,10 @@ public final class TargetVerb {
                 row.put("shadow_path", shadowPath);
             }
             CollabRows.put(row, node, live);
+            if ("desktop".equals(kind) && !row.containsKey("value")) {
+                String shownValue = desktopShownValue(node);
+                if (!shownValue.isBlank()) row.put("value", shownValue);
+            }
             String outline = outlines.get(node.backendNodeId);
             if (outline != null && cdpSessionOf(node).isBlank()) row.put("highlight", outline);
             rows.add(row);
@@ -5174,7 +5202,7 @@ public final class TargetVerb {
         if (session == null || session.root() == null) return List.of();
         String version = "desktop:" + session.sequence();
         List<Map<String, Object>> rows = publish(
-                session.id(), "desktop", session.id(), version, interactive(session.root()), "");
+                session.id(), "desktop", session.id(), version, desktopListed(session.root()), "");
         return sectioned(rows, Map.of());
     }
 
@@ -5588,7 +5616,7 @@ public final class TargetVerb {
     private static String desktopPicture(DesktopTree.Session session) {
         StringBuilder text = new StringBuilder();
         if (session == null) return "";
-        for (DomNode node : interactive(session.root())) {
+        for (DomNode node : desktopListed(session.root())) {
             if (text.length() > 0) text.append('\n');
             text.append(desktopLine(node));
         }
@@ -5598,19 +5626,37 @@ public final class TargetVerb {
     private static String desktopLine(DomNode node) {
         StringBuilder line = new StringBuilder();
         line.append("- ").append(role(node)).append(" \"").append(name(node).replace("\"", "'")).append("\"");
-        String value = node.nodeValue == null ? "" : node.nodeValue;
+        String value = desktopShownValue(node);
         if (!value.isBlank()) line.append(" value=\"").append(value.replace("\"", "'")).append("\"");
         return line.toString();
+    }
+
+    /** Form-row redaction: the word {@code redacted}, capped at 200 characters. */
+    private static String desktopShownValue(DomNode node) {
+        if (node == null || node.nodeValue == null) return "";
+        String value = node.nodeValue.replace('\r', ' ').replace('\n', ' ').trim();
+        if (value.length() > 200) value = value.substring(0, 200);
+        if (value.isEmpty()) return "";
+        if (desktopSecret(node)) return "redacted";
+        return value;
+    }
+
+    private static boolean desktopSecret(DomNode node) {
+        if ("true".equalsIgnoreCase(attr(node, "password"))) return true;
+        String roleName = node.role == null ? "" : node.role.toLowerCase(Locale.ROOT);
+        if (roleName.contains("password")) return true;
+        String label = (node.accessibleName == null ? "" : node.accessibleName) + " " + attr(node, "automation-id");
+        return DESKTOP_SECRET_NAME.matcher(label).find();
     }
 
     private static List<SnapRow> desktopRows(DesktopTree.Session session) {
         List<SnapRow> rows = new ArrayList<>();
         if (session == null || session.root() == null) return rows;
         String version = "desktop:" + session.sequence();
-        for (DomNode node : interactive(session.root())) {
+        for (DomNode node : desktopListed(session.root())) {
             String roleName = role(node);
             String shown = name(node);
-            String value = node.nodeValue == null ? "" : node.nodeValue;
+            String value = desktopShownValue(node);
             String key = roleName + "\n" + shown + "\n" + value;
             String ref = "ref:" + version + ":" + node.backendNodeId;
             rows.add(new SnapRow(node.backendNodeId, key, desktopLine(node) + " [ref=" + ref + "]"));

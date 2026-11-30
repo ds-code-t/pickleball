@@ -87,6 +87,25 @@ final class WindowsUia {
                   if ($className) { Write-Output ("ATTR`t{0}`tclass-name`t{1}" -f $id, (Clean $className)) }
                   if ($help) { Write-Output ("ATTR`t{0}`thelp-text`t{1}" -f $id, (Clean $help)) }
                   if ($labeled) { Write-Output ("REL`t{0}`tlabeled-by`t{1}" -f $id, $labeled) }
+                  # Notepad's RichEdit document exposes its text through TextPattern, not Name.
+                  if ($role -eq 'edit' -or $role -eq 'document' -or $role -eq 'text') {
+                    $typed = ''
+                    try {
+                      $vp = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+                      $typed = [string]$vp.Current.Value
+                    } catch {}
+                    if ([string]::IsNullOrEmpty($typed)) {
+                      try {
+                        $tp = $el.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+                        $typed = [string]$tp.DocumentRange.GetText(200)
+                      } catch {}
+                    }
+                    $typed = Clean $typed
+                    if ($typed.Length -gt 200) { $typed = $typed.Substring(0, 200) }
+                    $typed = $typed.Trim()
+                    if ($typed) { Write-Output ("VALUE`t{0}`t{1}" -f $id, $typed) }
+                    try { if ($el.Current.IsPassword) { Write-Output ("ATTR`t{0}`tpassword`ttrue" -f $id) } } catch {}
+                  }
                   if ($depth -ge 12) { return }
                   $kids = @()
                   try { $kids = $el.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) } catch { $kids = @() }
