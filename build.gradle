@@ -48,6 +48,49 @@ tasks.withType(Javadoc).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// The javadoc companion jar must hold API pages. When the javadoc task is
+// skipped (for example -x javadoc) javadocJar would zip an empty directory
+// into a 261-byte manifest-only jar; this check fails that build instead.
+def checkJavadocJar = { File jar ->
+    if (!jar.isFile()) throw new GradleException('javadoc jar was not built: ' + jar)
+    def zip = new java.util.zip.ZipFile(jar)
+    try {
+        def names = zip.entries().collect { it.name }
+        def pages = names.findAll { it.endsWith('.html') }
+        def typePages = pages.findAll { it.startsWith('tools/dscode/') && !it.endsWith('package-summary.html') && !it.endsWith('package-tree.html') }
+        if (!names.contains('index.html') || typePages.size() < 50) {
+            throw new GradleException('javadoc jar ' + jar.name + ' has no API documentation (' + names.size()
+                    + ' entries, ' + typePages.size() + ' type pages, ' + jar.length() + ' bytes). Run javadoc; do not skip it.')
+        }
+        if (!names.contains('tools/dscode/testengine/PickleballRunner.html')) {
+            throw new GradleException('javadoc jar ' + jar.name + ' is missing tools/dscode/testengine/PickleballRunner.html')
+        }
+        return [entries: names.size(), typePages: typePages.size(), bytes: jar.length()]
+    } finally {
+        zip.close()
+    }
+}
+
+tasks.named('javadocJar', Jar) {
+    doLast {
+        checkJavadocJar(archiveFile.get().asFile)
+    }
+}
+
+tasks.register('verifyJavadocJar') {
+    group = 'verification'
+    description = 'The published javadoc jar holds HTML API pages for public types, not only a manifest.'
+    dependsOn tasks.named('javadocJar')
+    doLast {
+        def stats = checkJavadocJar(tasks.named('javadocJar', Jar).get().archiveFile.get().asFile)
+        logger.lifecycle("verifyJavadocJar entries=${stats.entries} typePages=${stats.typePages} bytes=${stats.bytes}")
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('verifyJavadocJar')
+}
+
 sourceSets {
     main { java { srcDirs = ['src/main/java', 'src/main/aspectj'] } }
     // Fixture runners must not land in build/classes/java/test. That directory is a
