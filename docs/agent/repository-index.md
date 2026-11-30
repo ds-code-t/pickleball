@@ -1335,6 +1335,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/engine/context/RunBindingsTest.java`
 - `src/test/java/tools/dscode/engine/convert/CucumberModelConverterTest.java`
 - `src/test/java/tools/dscode/engine/convert/NeutralDataTest.java`
+- `src/test/java/tools/dscode/engine/EmptyStoreRunTest.java`
 - `src/test/java/tools/dscode/engine/EngineConfigTest.java`
 - `src/test/java/tools/dscode/engine/EngineDoesNotSpawnNodeTest.java`
 - `src/test/java/tools/dscode/engine/framerestore/FramePageGlue.java`

@@ -113,7 +113,7 @@ public final class NativeDynamicSteps {
             String message = result.message() == null || result.message().isBlank()
                     ? result.status().name()
                     : result.message();
-            if (result.status() == Status.UNDEFINED || result.status() == Status.PENDING) {
+            if (result.status() == Status.UNDEFINED || result.status() == Status.PENDING || result.status() == Status.EMPTY) {
                 return ControlCallResult.unavailable(message);
             }
             return ControlCallResult.failed(new IllegalStateException(message));

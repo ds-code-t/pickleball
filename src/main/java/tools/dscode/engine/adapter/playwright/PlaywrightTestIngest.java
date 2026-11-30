@@ -69,6 +69,18 @@ public final class PlaywrightTestIngest {
         }
     }
 
+    /** Stored spec files whose {@code files.enabled} is 0. */
+    public static List<String> disabledSpecPaths(java.nio.file.Path project) throws SQLException {
+        if (project == null || !StorePaths.ready(project)) return List.of();
+        try (StoreDatabase database = StoreDatabase.open(project)) {
+            List<String> paths = new ArrayList<>();
+            for (SpecFile spec : specFiles(database.connection())) {
+                if (spec.enabled() == 0) paths.add(spec.path());
+            }
+            return paths;
+        }
+    }
+
     /** {@code null} when that path is not a stored spec file. */
     public static EngineFeature loadFeature(java.nio.file.Path project, String path) throws SQLException {
         String stored = StorePaths.normalizeRelative(path);

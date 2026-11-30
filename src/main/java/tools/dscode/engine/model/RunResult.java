@@ -9,7 +9,7 @@ public record RunResult(Status status, List<ScenarioResult> scenarios, String me
         scenarios = scenarios == null ? List.of() : List.copyOf(scenarios);
         message = message == null ? "" : message;
         if (status == null) {
-            status = scenarios.stream().anyMatch(scenario -> !scenario.status().isOk() && scenario.status() != Status.PENDING)
+            status = scenarios.isEmpty() ? Status.EMPTY : scenarios.stream().anyMatch(scenario -> !scenario.status().isOk() && scenario.status() != Status.PENDING)
                     ? Status.FAILED
                     : Status.PASSED;
         }
@@ -17,6 +17,7 @@ public record RunResult(Status status, List<ScenarioResult> scenarios, String me
 
     public static RunResult of(List<ScenarioResult> scenarios) {
         List<ScenarioResult> copy = scenarios == null ? List.of() : new ArrayList<>(scenarios);
+        if (copy.isEmpty()) return new RunResult(Status.EMPTY, copy, "no executable scenarios");
         Status status = Status.PASSED;
         String message = "";
         for (ScenarioResult scenario : copy) {
