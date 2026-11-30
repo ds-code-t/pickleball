@@ -20,6 +20,32 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ChromeProcessTest {
     @Test
+    void windowsProfileReleaseSkipsTheProcessQueryOnlyWhenTheLockfileIsGone(@TempDir Path project) throws Exception {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        Path profile = Files.createDirectories(project.resolve("pkb-unused-profile-" + System.nanoTime()));
+        Files.writeString(profile.resolve("Local State"), "{}");
+        assertEquals(0, powershellStarts(project.resolve("free.jfr"), profile),
+                "no browser holds a profile without a lockfile; the PowerShell process query is not needed");
+        Files.writeString(profile.resolve("lockfile"), "");
+        assertTrue(powershellStarts(project.resolve("held.jfr"), profile) >= 1,
+                "a lockfile that is still there keeps the process query");
+    }
+
+    private static long powershellStarts(Path recordingFile, Path profile) throws Exception {
+        try (Recording recording = new Recording()) {
+            recording.enable("jdk.ProcessStart");
+            recording.start();
+            assertFalse(ChromeProcess.releaseProfile(profile), "no process names this new profile");
+            recording.stop();
+            recording.dump(recordingFile);
+        }
+        return RecordingFile.readAllEvents(recordingFile).stream()
+                .map(event -> event.getString("command"))
+                .filter(command -> command.toLowerCase(java.util.Locale.ROOT).startsWith("powershell"))
+                .count();
+    }
+
+    @Test
     void windowsTeardownDoesNotWaitForDeadChromeProcesses(@TempDir Path project) throws Exception {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         Process exited = new ProcessBuilder("cmd.exe", "/d", "/c", "exit", "0").start();
