@@ -22,6 +22,61 @@ def gitText = { Object... args ->
     }
 }
 
+// HEAD from the .git files when the git process fails (no git binary, or a
+// "dubious ownership" refusal in a container). A worktree's .git file names
+// its gitdir; refs may be loose or packed in the common dir.
+def gitHeadFromFiles = { File start ->
+    try {
+        File dir = start
+        File dotGit = null
+        while (dir != null) {
+            File candidate = new File(dir, '.git')
+            if (candidate.exists()) { dotGit = candidate; break }
+            dir = dir.parentFile
+        }
+        if (dotGit == null) return ''
+        File gitDir = dotGit
+        if (dotGit.isFile()) {
+            String line = dotGit.getText('UTF-8').trim()
+            if (!line.startsWith('gitdir:')) return ''
+            File named = new File(line.substring('gitdir:'.length()).trim())
+            gitDir = named.isAbsolute() ? named : new File(dotGit.parentFile, named.path)
+        }
+        File common = gitDir
+        File commonFile = new File(gitDir, 'commondir')
+        if (commonFile.isFile()) {
+            File named = new File(commonFile.getText('UTF-8').trim())
+            common = named.isAbsolute() ? named : new File(gitDir, named.path)
+        }
+        String head = new File(gitDir, 'HEAD').getText('UTF-8').trim()
+        if (head ==~ /[0-9a-f]{40}/) return head
+        if (!head.startsWith('ref:')) return ''
+        String ref = head.substring(4).trim()
+        for (File base : [gitDir, common]) {
+            File loose = new File(base, ref)
+            if (loose.isFile()) {
+                String value = loose.getText('UTF-8').trim()
+                if (value ==~ /[0-9a-f]{40}/) return value
+            }
+        }
+        File packed = new File(common, 'packed-refs')
+        if (packed.isFile()) {
+            for (String line : packed.readLines('UTF-8')) {
+                def parts = line.trim().split(' ')
+                if (parts.length == 2 && parts[1] == ref && parts[0] ==~ /[0-9a-f]{40}/) return parts[0]
+            }
+        }
+    } catch (Throwable ignored) {
+    }
+    ''
+}
+
+// The commit the jar records. Shared by the provenance file, the shadow JAR
+// manifest, and verifyBuildCommit.
+ext.pickleballGitHead = { ->
+    gitText('rev-parse', 'HEAD') ?: gitHeadFromFiles(gitWorkDir)
+}
+
 def sanitizeRemote = { String remote ->
     if (!remote) return ''
     try {
@@ -74,7 +129,8 @@ def generateBuildProvenance = tasks.register('generatePickleballBuildProvenance'
         properties.setProperty('version', project.version.toString())
         properties.setProperty('remote', sanitizeRemote(gitText('config', '--get', 'remote.origin.url')))
         properties.setProperty('branch', gitText('symbolic-ref', '--short', '-q', 'HEAD') ?: gitText('rev-parse', '--abbrev-ref', 'HEAD'))
-        properties.setProperty('commit', gitText('rev-parse', 'HEAD'))
+        properties.setProperty('commit', pickleballGitHead())
+        properties.setProperty('buildTime', java.time.Instant.now().toString())
         properties.setProperty('commitMessage', gitText('log', '-1', '--pretty=%B'))
         properties.setProperty('dirty', Boolean.toString(stamp[0]))
         properties.setProperty('workingTreeDiffHash', stamp[1])

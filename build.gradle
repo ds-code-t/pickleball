@@ -426,6 +426,21 @@ tasks.shadowJar {
         )
     }
 
+    // The local build id: the commit and time the provenance file recorded for
+    // this build. The version stays the Maven version, so two 3.0.0 jars built
+    // from different commits differ here (verifyBuildCommit).
+    dependsOn 'generatePickleballBuildProvenance'
+    doFirst {
+        def info = new Properties()
+        layout.buildDirectory.file('generated/pickleball-build-provenance/META-INF/pickleball-build.properties')
+                .get().asFile.withInputStream { info.load(it) }
+        manifest.attributes(
+                'Pickleball-Build-Commit': info.getProperty('commit', ''),
+                'Pickleball-Build-Time': info.getProperty('buildTime', ''),
+                'Pickleball-Build-Dirty': info.getProperty('dirty', '')
+        )
+    }
+
     from(sourceSets.main.output) {
         includeEmptyDirs = false
     }
@@ -695,6 +710,39 @@ tasks.register('verifySqlitePackaging') {
     }
 }
 
+tasks.register('verifyBuildCommit') {
+    group = 'verification'
+    description = 'The shadow JAR manifest and META-INF/pickleball-build.properties record this checkout\'s commit, never blank or unknown.'
+    dependsOn tasks.named('shadowJar')
+    doLast {
+        String head = pickleballGitHead()
+        if (!(head ==~ /[0-9a-f]{40}/)) {
+            throw new GradleException('Could not read this checkout\'s git commit; the jar build id would be unknown')
+        }
+        def jar = tasks.named('shadowJar').get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(jar)
+        try {
+            def manifest = new java.util.jar.Manifest(zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')))
+            String fromManifest = manifest.mainAttributes.getValue('Pickleball-Build-Commit')
+            def entry = zip.getEntry('META-INF/pickleball-build.properties')
+            if (entry == null) throw new GradleException('Shadow JAR has no META-INF/pickleball-build.properties')
+            def info = new Properties()
+            zip.getInputStream(entry).withCloseable { info.load(it) }
+            String fromProperties = info.getProperty('commit', '')
+            if (fromManifest != head || fromProperties != head) {
+                throw new GradleException('Jar build commit does not match HEAD ' + head
+                        + ': manifest=' + fromManifest + ' properties=' + fromProperties)
+            }
+            if (!manifest.mainAttributes.getValue('Pickleball-Build-Time')) {
+                throw new GradleException('Shadow JAR manifest has no Pickleball-Build-Time')
+            }
+        } finally {
+            zip.close()
+        }
+        logger.lifecycle("verifyBuildCommit commit=${head}")
+    }
+}
+
 tasks.register('verifySeleniumVersions') {
     group = 'verification'
     description = 'Every org.seleniumhq.selenium dependency in the published POM shares one pinned version; selenium-java is not a range.'
@@ -769,6 +817,7 @@ tasks.register('verifyPlaywrightPackaging') {
 tasks.named('test') {
     dependsOn tasks.named('verifyPlaywrightPackaging')
     dependsOn tasks.named('verifySeleniumVersions')
+    dependsOn tasks.named('verifyBuildCommit')
     testLogging {
         events 'failed'
         exceptionFormat 'full'

@@ -301,7 +301,7 @@ If a required validation cannot run, state exactly what was not run and why. Nev
 ### Release checklist
 
 1. Bump the version; never republish an existing one.
-2. Confirm `META-INF/pickleball-build.properties` in the built jar has a non-blank `commit`.
+2. Confirm `META-INF/pickleball-build.properties` and the manifest `Pickleball-Build-Commit` in the built jar have a non-blank `commit` (`verifyBuildCommit`).
 3. Publish.
 4. Before announcing, verify the new version resolves through Maven Central and its mirrors (for example `mvn -U dependency:get -Dartifact=<group>:pickleball:<version>` from a clean local repository, plus the search.maven.org listing). Do not announce or tell consumers to upgrade until it resolves.
 - Do not edit generated build output.

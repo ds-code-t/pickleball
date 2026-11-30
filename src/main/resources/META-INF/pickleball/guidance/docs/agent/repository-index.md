@@ -1335,6 +1335,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/WorkspaceLaunchForkTest.java`
 - `src/test/java/tools/dscode/optional/OptionalAddonsTest.java`
 - `src/test/java/tools/dscode/parallelutilities/ParallelCountEstimatorTest.java`
+- `src/test/java/tools/dscode/release/PackagedJarBuildIdTest.java`
 - `src/test/java/tools/dscode/release/Release217ReportedBugsTest.java`
 - `src/test/java/tools/dscode/release/WorkingTreeDiffHashTest.java`
 - `src/test/java/tools/dscode/Release216BehaviorTest.java`
