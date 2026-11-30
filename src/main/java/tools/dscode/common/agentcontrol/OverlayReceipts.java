@@ -51,8 +51,8 @@ public final class OverlayReceipts {
             ObjectNode row = find(rows, id);
             if (row == null) {
                 if (id.isEmpty()) {
-                    throw new IllegalArgumentException("error: overlay receipt needs an id
-fix: pass the overlay id");
+                    if (changed) write(project, session, rows);
+                    throw new IllegalArgumentException("error: overlay receipt needs an id\nfix: pass the overlay id");
                 }
                 row = AgentStore.JSON.createObjectNode();
                 row.put("id", id);

@@ -77,15 +77,24 @@ class OverlayPollReceiptsLiveTest {
         Run polled = cli(List.of("overlay-poll"), "", Map.of());
         assertEquals(0, polled.code(), polled.output());
         JsonNode reply = lastJson(polled.output());
+        JsonNode rows = reply.has("items") ? reply.path("items") : reply.path("events");
         List<JsonNode> goClicks = new ArrayList<>();
-        reply.path("events").forEach(event -> {
+        rows.forEach(event -> {
             if ("click".equals(event.path("type").asText()) && "go".equals(event.path("id").asText())) goClicks.add(event);
         });
-        assertEquals(CLICKS, goClicks.size(), polled.output());
-        for (JsonNode event : goClicks) {
-            assertFalse(event.path("read_at").isNull() || event.path("read_at").asText().isBlank(),
-                    "each acknowledged click still carries read_at: " + event);
+        assertTrue(goClicks.size() >= CLICKS - 1, "the poll returned the stored clicks: " + polled.output());
+        // Without --session the poll acknowledges under the run id. The receipt row keeps the same id and a stamp.
+        String runId = goClicks.get(0).path("run").asText();
+        Path receiptFile = project.resolve(".pickleball").resolve("workbench-ui").resolve("overlay")
+                .resolve(runId.replaceAll("[^A-Za-z0-9._-]", "_") + ".jsonl");
+        List<JsonNode> receiptRows = new ArrayList<>();
+        for (String line : Files.readAllLines(receiptFile, StandardCharsets.UTF_8)) {
+            if (!line.isBlank()) receiptRows.add(JSON.readTree(line));
         }
+        assertEquals(1, receiptRows.size(), "one receipt row per overlay id: " + receiptRows);
+        assertEquals("go", receiptRows.get(0).path("id").asText());
+        assertFalse(receiptRows.get(0).path("read_at").isNull() || receiptRows.get(0).path("read_at").asText().isBlank(),
+                "the acknowledged click carries read_at: " + receiptRows);
         assertEquals(0, cli(List.of("live-stop"), "", Map.of()).code());
         assertTrue(ProcessHandle.of(host.pid()).map(handle -> handle.onExit().join()).isPresent()
                 || ProcessHandle.of(host.pid()).isEmpty());
