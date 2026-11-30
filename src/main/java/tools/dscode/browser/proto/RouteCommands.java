@@ -428,12 +428,19 @@ final class RouteCommands {
                     p.put("latency", latency);
                     p.put("downloadThroughput", throttled ? down * 1024 / 8 : -1);
                     p.put("uploadThroughput", throttled ? up * 1024 / 8 : -1);
+                    // Offline also bypasses the HTTP cache: a fresh cache hit is not a network answer (r2 bug 5, HCR-56).
+                    boolean noCache = offline || "disabled".equals(host.stateMap().get("route.cache"));
                     for (CdpSession.Target t : networkTargets(host)) {
                         try {
                             host.cdp().send(t.sessionId, "Network.enable", Map.of());
                         } catch (RuntimeException workerWithoutNetwork) {
                             if ("page".equals(t.type)) throw workerWithoutNetwork;
                             continue;
+                        }
+                        try {
+                            host.cdp().send(t.sessionId, "Network.setCacheDisabled", Map.of("cacheDisabled", noCache));
+                        } catch (RuntimeException workerWithoutCache) {
+                            if ("page".equals(t.type)) throw workerWithoutCache;
                         }
                         try {
                             host.cdp().send(t.sessionId, "Network.emulateNetworkConditions", p);
@@ -463,7 +470,10 @@ final class RouteCommands {
             });
         }
         host.log("emulate --network=" + applied + " via=" + served.value());
-        return ProtoJson.obj().put("op", "emulate").put("via", served.value()).put("network", applied);
+        ObjectNode reply = ProtoJson.obj().put("op", "emulate").put("via", served.value()).put("network", applied);
+        reply.putObject("applied").put("network", served.value());
+        if (offline && "cdp".equals(served.value())) reply.put("cache", "bypassed");
+        return reply;
     }
 
     static ObjectNode security(ProtoHost host, Map<String, String> f) {

@@ -45,6 +45,7 @@ final class DialogCommands {
     // ---- dialogs ----
 
     static ObjectNode dialogs(ProtoHost host, Map<String, String> f) {
+        if (f.containsKey("answer") && !f.containsKey("policy")) return answerOpen(host, f.get("answer"));
         String policy = f.getOrDefault("policy", "");
         if (!(policy.equals("accept") || policy.equals("dismiss") || policy.startsWith("prompt:") || policy.equals("ask") || policy.equals("default"))) {
             throw new IllegalArgumentException("error: --policy is accept, dismiss, prompt:<text>, ask or default\nfix: dialogs --policy=accept");
@@ -62,10 +63,19 @@ final class DialogCommands {
                             if ("page".equals(t.type)) host.cdp().send(t.sessionId, "Page.enable", Map.of());
                         });
                         host.cdp().channel().listen((method, params, session) -> {
+                            if ("Page.javascriptDialogClosed".equals(method)) {
+                                host.stateMap().remove("dialogs.open");
+                                return;
+                            }
                             if (!"Page.javascriptDialogOpening".equals(method)) return;
                             String p = String.valueOf(host.stateMap().get("dialogs.policy"));
                             Map<String, Object> answer = answer(p, params.path("type").asText());
-                            if (answer == null) return;
+                            if (answer == null) {
+                                // ask: remember the open dialog so dialogs --answer can close it (r2 bug 8, HCR-62).
+                                host.stateMap().put("dialogs.open", new OpenDialog("cdp", session, params.path("type").asText(),
+                                        params.path("message").asText(), params.path("defaultPrompt").asText(""), null));
+                                return;
+                            }
                             keepDefault(answer, params.path("type").asText(), params.path("defaultPrompt").asText(""));
                             new Thread(() -> {
                                 try {
@@ -80,12 +90,20 @@ final class DialogCommands {
                 }
                 case BIDI -> {
                     if (host.stateMap().putIfAbsent("dialogs.bidi", true) == null) {
-                        host.bidiModules().subscribe(List.of("browsingContext.userPromptOpened"), null);
+                        host.bidiModules().subscribe(List.of("browsingContext.userPromptOpened", "browsingContext.userPromptClosed"), null);
                         host.bidi().listen((method, params, session) -> {
+                            if ("browsingContext.userPromptClosed".equals(method)) {
+                                host.stateMap().remove("dialogs.open");
+                                return;
+                            }
                             if (!"browsingContext.userPromptOpened".equals(method)) return;
                             String p = String.valueOf(host.stateMap().get("dialogs.policy"));
                             Map<String, Object> answer = answer(p, params.path("type").asText());
-                            if (answer == null) return;
+                            if (answer == null) {
+                                host.stateMap().put("dialogs.open", new OpenDialog("bidi", params.path("context").asText(), params.path("type").asText(),
+                                        params.path("message").asText(), params.path("defaultValue").asText(""), null));
+                                return;
+                            }
                             keepDefault(answer, params.path("type").asText(), params.path("defaultValue").asText(""));
                             new Thread(() -> {
                                 try {
@@ -103,7 +121,10 @@ final class DialogCommands {
                         Consumer<Dialog> handler = dialog -> {
                             String p = String.valueOf(host.stateMap().get("dialogs.policy"));
                             Map<String, Object> answer = answer(p, dialog.type());
-                            if (answer == null) return;
+                            if (answer == null) {
+                                host.stateMap().put("dialogs.open", new OpenDialog("playwright", "", dialog.type(), dialog.message(), dialog.defaultValue(), dialog));
+                                return;
+                            }
                             keepDefault(answer, dialog.type(), dialog.defaultValue());
                             if (Boolean.TRUE.equals(answer.get("accept"))) dialog.accept((String) answer.get("promptText"));
                             else dialog.dismiss();
@@ -125,6 +146,37 @@ final class DialogCommands {
         });
         host.log("dialogs policy=" + (policy.startsWith("prompt:") ? "prompt" : policy) + " via=" + served.value());
         return ProtoJson.obj().put("op", "dialogs").put("via", served.value()).put("policy", policy.startsWith("prompt:") ? "prompt" : policy);
+    }
+
+    /** A dialog left open under {@code --policy=ask}. {@code where} is the CDP session or the BiDi context. */
+    record OpenDialog(String backend, String where, String type, String message, String defaultValue, Dialog pw) { }
+
+    /** {@code dialogs --answer=accept|dismiss|prompt:<text>}: answers the dialog {@code ask} left open. */
+    static ObjectNode answerOpen(ProtoHost host, String raw) {
+        String choice = raw == null ? "" : raw.trim();
+        if (!(choice.equals("accept") || choice.equals("dismiss") || choice.startsWith("prompt:"))) {
+            throw new IllegalArgumentException("error: --answer is accept, dismiss or prompt:<text>\nfix: dialogs --answer=accept");
+        }
+        Object held = host.stateMap().get("dialogs.open");
+        if (!(held instanceof OpenDialog open)) {
+            throw new IllegalStateException("error: no open dialog\nfix: dialogs --policy=ask leaves the next dialog open; answer it with dialogs --answer=accept");
+        }
+        Map<String, Object> answer = answer(choice, open.type());
+        keepDefault(answer, open.type(), open.defaultValue());
+        boolean accept = Boolean.TRUE.equals(answer.get("accept"));
+        switch (open.backend()) {
+            case "cdp" -> host.cdp().send(open.where(), "Page.handleJavaScriptDialog", answer);
+            case "bidi" -> host.bidiModules().handleUserPrompt(open.where(), accept, (String) answer.get("promptText"));
+            default -> {
+                if (accept) open.pw().accept((String) answer.get("promptText"));
+                else open.pw().dismiss();
+            }
+        }
+        host.stateMap().remove("dialogs.open", open);
+        handled(host, open.backend(), choice, open.type(), open.message());
+        String level = choice.startsWith("prompt:") ? "prompt" : choice;
+        host.log("dialogs answer=" + level + " via=" + open.backend());
+        return ProtoJson.obj().put("op", "dialogs").put("via", open.backend()).put("answered", open.type()).put("answer", level);
     }
 
     /** The answer for a policy, or null to leave the dialog open (ask) or to the browser's own handling (default). */

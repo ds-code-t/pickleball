@@ -400,7 +400,7 @@ final class UiBatch {
         return new AgentControl.Result(0, body);
     }
 
-    private static List<Map<String, Object>> compact(Object raw) {
+    static List<Map<String, Object>> compact(Object raw) {
         List<Map<String, Object>> rows = new ArrayList<>();
         if (!(raw instanceof List<?> list)) return rows;
         for (Object item : list) {
@@ -426,11 +426,13 @@ final class UiBatch {
     /** Typed field text stays in the recording file. A compact poll keeps the identity an agent acts on. */
     private static void copyCompact(Map<String, Object> row, Map<?, ?> map) {
         boolean overlay = overlayRow(map);
+        // A checklist tick names its author as source=human, as events and the catalog do (HCR-27).
+        boolean check = "check".equals(String.valueOf(map.get("type")));
         map.forEach((key, value) -> {
             if (key == null || value == null) return;
             String name = String.valueOf(key);
             if (NOISE.contains(name)) return;
-            if (overlay && POLL_BULK.contains(name)) return;
+            if (overlay && POLL_BULK.contains(name) && !(check && "source".equals(name))) return;
             if (overlay && "text".equals(name)) return;
             row.put(name, value);
         });

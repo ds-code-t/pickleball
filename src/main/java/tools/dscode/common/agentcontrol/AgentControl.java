@@ -23,6 +23,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,9 +66,17 @@ public final class AgentControl {
         return UiState.sync(project, runId, null);
     }
 
-    /** Carries labels and pins after an explicit navigate; the runtime checks the destination scope. */
+    /** Carries labels, pins, and the panel and dock box after an explicit navigate. The runtime checks the destination origin. */
     public static void replayNavigationPlacements(JsonNode state) {
-        if (state == null || state.path("snap").path("items").isEmpty()) return;
+        if (state == null || !state.has("snap")) return;
+        JsonNode snap = state.path("snap");
+        boolean carry = !snap.path("items").isEmpty()
+                || snap.path("panel").isObject()
+                || snap.path("dock").isObject()
+                || !snap.path("origin").path("items").isEmpty()
+                || snap.path("origin").path("panel").isObject()
+                || snap.path("origin").path("dock").isObject();
+        if (!carry) return;
         try {
             PageSurfaces.runtimeCall("restoreNavigationPlacements", state, true);
         } catch (RuntimeException failure) {
@@ -168,6 +177,10 @@ public final class AgentControl {
     public static void armChatCursor(Path project, String runId) throws IOException {
         ChatCursor.arm(project, runId, "run");
         ChatCursor.arm(project, runId, "overlay");
+        String live = ChatChannel.resolve(project, null);
+        if (live != null && !live.isBlank() && !"run".equals(live) && !"overlay".equals(live)) {
+            ChatCursor.arm(project, runId, live);
+        }
         EventCursor.arm(project, runId, null);
     }
 
@@ -621,7 +634,7 @@ public final class AgentControl {
         );
         Map<String, Object> body = ok("Chat message stored for this run channel.");
         body.put("message", ChatLog.toMap(message));
-        boolean delivered = "run".equals(message.channel()) && PageSurfaces.pushChat(panelRow(message));
+        boolean delivered = PageSurfaces.pushChat(panelRow(message));
         body.put("sentId", message.id());
         body.put("status", delivered ? "delivered" : "stored");
         // The popup draws ledger rows whose op is chat. A stored ChatLog line alone is not visible.
@@ -630,6 +643,54 @@ public final class AgentControl {
                     project, runId, "chat", "chat", "", "", message.text(), "", "");
         }
         return new Result(0, body);
+    }
+
+    /**
+     * Rows the in-page chat pane and {@code snap --include=chat} show: the newest
+     * lines of the {@code run} channel and the spine session channel, after the
+     * cursor armed for this live session.
+     */
+    public static List<Map<String, Object>> sessionChatRows(Path project, String runId) throws IOException {
+        List<String> channels = new ArrayList<>();
+        channels.add("run");
+        String liveChannel = ChatChannel.resolve(project, null);
+        if (liveChannel != null && !liveChannel.isBlank() && !"run".equals(liveChannel)) channels.add(liveChannel);
+        List<ChatLog.Message> chosen = new ArrayList<>();
+        for (String channel : channels) {
+            String after = cursorFor(project, runId, channel);
+            List<ChatLog.Message> rows = after == null
+                    ? new ArrayList<>(ChatLog.history(project, runId, channel, 50))
+                    : new ArrayList<>(ChatLog.poll(project, runId, channel, after));
+            if (rows.size() > 50) rows = new ArrayList<>(rows.subList(rows.size() - 50, rows.size()));
+            chosen.addAll(rows);
+        }
+        chosen.sort(Comparator.comparing(message -> message.at() == null ? "" : message.at()));
+        if (chosen.size() > 50) chosen = new ArrayList<>(chosen.subList(chosen.size() - 50, chosen.size()));
+        List<Map<String, Object>> history = new ArrayList<>();
+        for (ChatLog.Message message : chosen) history.add(panelRow(message));
+        return history;
+    }
+
+    /** Cursor for this run, or the live consumer session when a helper run id has no file of its own. */
+    static String cursorFor(Path project, String runId, String channel) {
+        String cursor = ChatCursor.after(project, runId, channel);
+        if (cursor != null) return cursor;
+        String live = ChatLog.liveScope(project);
+        if (live == null || live.isBlank() || live.equals(runId == null ? "" : runId)) return null;
+        return ChatCursor.after(project, live, channel);
+    }
+
+    /** Draws a stored chat row in an open panel. A missing page leaves the row stored only. */
+    public static boolean showStoredChat(Map<String, Object> message) {
+        if (message == null || message.get("text") == null) return false;
+        Map<String, Object> row = new LinkedHashMap<>();
+        Object id = message.get("id");
+        row.put("id", id == null || String.valueOf(id).isBlank() ? "" : "c" + id);
+        row.put("source", message.getOrDefault("source", "agent"));
+        row.put("agent", message.getOrDefault("agent", ""));
+        row.put("text", message.get("text"));
+        row.put("at", message.getOrDefault("at", ""));
+        return PageSurfaces.pushChat(row);
     }
 
     private static Map<String, Object> panelRow(ChatLog.Message message) {
@@ -659,12 +720,12 @@ public final class AgentControl {
         return new Result(0, body);
     }
 
-    /** navigate keeps the session and, when the panel was open, opens it again on the new page with its tab. */
+    /** navigate keeps the session and, when the panel was open, opens it again with the same box, tab, and dock fold. */
     @SuppressWarnings("unchecked")
     private static Result navigate(Path project, String runId, Map<String, String> values, List<String> extraArgs, String agentId) throws Exception {
         String before = null;
         try {
-            before = PageSurfaces.runtimeCall("panelState", null, false);
+            before = PageSurfaces.runtimeCall("dockState", null, false);
         } catch (Exception ignored) {
             // No page yet: nothing to keep.
         }
@@ -676,12 +737,23 @@ public final class AgentControl {
                 ? new LinkedHashMap<>((Map<String, Object>) map) : new LinkedHashMap<>();
         if (before != null && !before.isBlank() && !"null".equals(before.trim())) {
             Map<String, Object> state = AgentStore.JSON.readValue(before, Map.class);
-            Map<String, String> open = new LinkedHashMap<>();
-            Object tab = state.get("tab");
-            if (tab != null && !String.valueOf(tab).isBlank()) open.put("tab", String.valueOf(tab));
-            if (Boolean.TRUE.equals(state.get("min"))) open.put("minimized", "true");
-            Result reopened = panelOpen(project, runId, open, extraArgs, agentId);
-            body.put("panel", reopened.exit() == 0 ? "kept" : "pending");
+            Object panelObj = state.get("panel");
+            if (panelObj instanceof Map<?, ?> panel) {
+                Map<String, String> open = new LinkedHashMap<>();
+                putWhole(open, "x", panel.get("x"));
+                putWhole(open, "y", panel.get("y"));
+                putWhole(open, "width", panel.get("w"));
+                putWhole(open, "height", panel.get("h"));
+                Object tab = panel.get("tab");
+                if (tab != null && !String.valueOf(tab).isBlank()) open.put("tab", publicTab(String.valueOf(tab)));
+                if (Boolean.TRUE.equals(panel.get("min"))) open.put("minimized", "true");
+                Object dockObj = state.get("dock");
+                if (dockObj instanceof Map<?, ?> dock && Boolean.TRUE.equals(dock.get("collapsed"))) {
+                    open.put("collapsed", "toolbar");
+                }
+                Result reopened = panelOpen(project, runId, open, extraArgs, agentId);
+                body.put("panel", reopened.exit() == 0 ? "kept" : "pending");
+            }
         }
         return new Result(0, body);
     }
@@ -730,9 +802,7 @@ public final class AgentControl {
             return popup;
         }
         PageSurfaces.drainPanelChat(project, runId);
-        List<Map<String, Object>> history = new ArrayList<>();
-        for (ChatLog.Message message : ChatLog.history(project, runId, null, 50)) history.add(panelRow(message));
-        spec.put("history", history);
+        spec.put("history", sessionChatRows(project, runId));
         String reply = PageSurfaces.runtimeCall("panelOpen", spec, true);
         if (reply == null || reply.isBlank() || "null".equals(reply)) return fail(1, "panel did not open on the page");
         CompositeLog.info("panel", "open " + reply);
@@ -2619,6 +2689,10 @@ public final class AgentControl {
         if (present(args.get("after"))) return args.get("after");
         if (present(args.get("id"))) return args.get("id");
         return ChatCursor.after(project, runId, args.get("channel"));
+    }
+
+    private static void putWhole(Map<String, String> open, String key, Object value) {
+        if (value instanceof Number number) open.put(key, Integer.toString(number.intValue()));
     }
 
     private static boolean present(String value) {

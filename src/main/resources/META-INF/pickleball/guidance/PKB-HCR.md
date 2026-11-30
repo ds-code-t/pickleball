@@ -58,7 +58,7 @@ Pass criteria come from the reply fields, events, exit codes, and page text name
 
 Run `pkb hcr run` from the consumer root (or pass `--project=<dir>`) to prepare a fresh scoreboard, notes and M0 files under `.pickleball/hcr/run-*/`. Open the `PKB-HCR.md` in that directory for the run-specific paths. Follow the printed S0 commands for the server and headed session. Copy only the extra site pages your selected cases require into the generated site directory. The steps below also support manual setup.
 
-**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the current shipped `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
+**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the M0 `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
 
 1. Use the `3.0.0-spine` worktree at the SHA being tested. Run `.\gradlew.bat publishToMavenLocal`, then `.\maven-consumer-project\mvnw.cmd -f maven-consumer-project\pom.xml -U -q test-compile`.
 2. Set `$env:PKB_AGENT_POPUP_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` in every shell, so the popup host uses Chrome.
@@ -82,7 +82,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 <label for="pw">Password</label><input id="pw" type="password">
 <label><input id="agree" type="checkbox"> Agree</label>
 <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
-<button id="go">Go</button> <p id="went">Went: none</p>
+<button id="go" style="position:absolute;top:1rem;right:10%">Go</button> <p id="went">Went: none</p>
 <button id="add">Add row</button><div id="rows"></div>
 <button id="load">Load data</button> <p id="data">Data: none</p>
 <button id="note-save">Save note</button> <p id="note">Note: none</p>
@@ -96,6 +96,50 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 <div style="position:absolute;inset:0;background:#fff;opacity:1"></div></div>
 <button id="hidden" style="display:none">Hidden</button>
 </body></html>
+```
+
+`index.html` for HCR-59:
+
+<!-- hcr-fixture: site/index.html -->
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HCR Home</title></head>
+<body><h1>HCR Home</h1><a href="manual.html">Manual collaboration page</a></body>
+</html>
+```
+
+For consumer projects, use this `loading.html` for HCR-69. The source repository's consumer site already has a `loading.html` with these cases and additional loading fixtures.
+
+<!-- hcr-fixture: site/loading.html -->
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HCR Frames and Shadow DOM</title></head>
+<body>
+<main id="fixture"></main>
+<script>
+const fixture = document.getElementById('fixture');
+const cases = {
+  frames: () => {
+    fixture.innerHTML = '<iframe id="mid" name="mid" title="Mid Frame" srcdoc="<button>Mid Only</button>"></iframe>';
+  },
+  shadow: () => {
+    const host = document.createElement('div');
+    fixture.append(host);
+    host.attachShadow({mode: 'open'}).innerHTML = '<button>Shadow Only</button>';
+  }
+};
+function showCase() {
+  fixture.replaceChildren();
+  const name = location.hash.slice(1);
+  if (Object.hasOwn(cases, name)) cases[name]();
+}
+window.addEventListener('hashchange', showCase);
+showCase();
+</script>
+</body>
+</html>
 ```
 
 `manual.js`. The line numbers matter for M-LS-06:
@@ -254,7 +298,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-16 (M-CA-03 Text, confirm, and sensitive cards (A→H))** — Covers: `ask --type=text|confirm`, `--sensitive=true`, `ui-poll --id`.
 - Steps: With the Chat panel open, A runs `pkb ask --type=text --prompt=Your-code --id=q-text --sensitive=true`. H types `1234` with `pkb act --kind=type --query=pkb-answer --value=1234` and clicks `pkb act --kind=click --query=Send --purpose=card-send`. A runs `pkb ui-poll --id=q-text --wait=30`. Repeat the text card with a fresh ID and submit with `pkb act --kind=press --query=pkb-answer --value=Enter`. Then A runs `pkb ask --type=confirm --prompt=Proceed --options=Yes,No --id=q-conf`, and H clicks Yes. The field and choice buttons also support `--purpose=card-input` and `--purpose=card-option`.
-- Assert: The card Send submits the answer while Chat stays open, Enter reports `applied:true`, and A gets a `type=answer` event for each card. The sensitive value is absent from `overlay-poll` and `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. An empty field does not submit.
+- Assert: The card Send submits the answer while Chat stays open, Enter reports `applied:true`, and A gets a `type=answer` event for each card. While the result line is showing, that card no longer matches `pkb-answer` or `card-send`. The sensitive value is absent from `overlay-poll` and `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. An empty field does not submit.
 
 **HCR-17 (M-CA-04 wait-any watch (A→H))** — Covers: `wait-any --watch=<short id>:click`.
 - Steps: H runs `pkb find --query=Go` and passes the short id to A out of band. This is the only out-of-band hand-off, standing in for "the agent points at Go". A starts `pkb wait-any --watch=<id>:click --chat=human --timeout=60s`. H clicks Go. A then clicks Go with `pkb act --kind=click --ref=<id>` using the ID H supplied. Repeat the watch with `s999999.h999999` and check for an immediate unknown-short-ID error.
@@ -312,7 +356,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: the catalog lists every component in `UiCatalog.coveredVerbs`. H sees the label before the TTL and does not see it after.
 
 **HCR-29 (M-VS-06 Placements follow layout changes (A, H check))** — Covers: `pkb-runtime.js` tracking through scroll, resize, and zoom.
-- Steps (A): place a label on Go, then `pkb emulate --viewport=900x700` (the M0 fixture must position Go from the viewport, for example `position:absolute; right:10%`, or the label has no reason to move), then `pkb ui-verify`, then `pkb emulate --reset`.
+- Steps (A): place a label on Go and run `pkb ui-verify` to record its starting rectangle. Run `pkb emulate --viewport=900x700` and `pkb ui-verify` again, then `pkb emulate --reset`. The M0 page positions Go 10% from the viewport's right edge.
 - Assert: the `rect` moves with Go. H's screenshot shows the label still on Go.
 
 ### HI — HTML injection
@@ -333,7 +377,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-33 (M-PT-01 Panel tabs, collapse, reopen (A→H→A))** — Covers: `panel-open`, `panel-close`, `panel-state`, toolbar dock, `pkb-dock`.
 - Steps: A runs `pkb panel-open --tab=guide`, then `pkb panel-open --collapsed=true`. H clicks `Open agent panel` (purpose `reopen`), then clicks the `Chat` tab, then folds the toolbar with the `Tools` handle (purpose `toolbar-handle`). A runs `pkb panel-state` after each step. A runs `pkb navigate --url=http://127.0.0.1:8765/manual.html`, then `pkb panel-state`.
-- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
+- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The panel and dock coordinates, and the dock's collapsed flag, survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
 
 **HCR-34 (M-PT-02 Close asks first (H→A))** — Covers: `confirm-close`, `cancel-close`, `panel` and `close-cancel` events.
 - Steps: H types unsent text in the composer and clicks the panel close button (purpose `close`). H clicks `Keep open`, then repeats and clicks `Discard and close`. A runs `pkb ui-poll --wait=5` after each click.
@@ -346,19 +390,20 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### RC — recording and step editor
 
 **HCR-36 (M-RC-01 Recording with the person (A→H→A))** — Covers: `record --start/--stop/--script/--pause/--resume`, noise filtering, `IframeRecording`.
-- Steps: A runs `pkb record --start`. H clicks Go, types into Email twice, hovers the recording bar, and clicks its Pause button. A runs `pkb record --script`, then `pkb record --stop`.
-- Assert: the script has the Go click and one step for Email. It has no `Pause` or hover step, and no panel or toolbar step. `record --stop` says `recording stopped`. On `URL.loading`, a click inside an iframe is recorded as `in the "<id>" IFrame` plus the inner element.
+- Steps: A runs `pkb record --start`. H clicks Go, types into Email twice, hovers the recording bar, and clicks its Pause button. H also runs `pkb act --kind=click --ref=<short id of Pause>`. A runs `pkb record --script`, then `pkb record --stop`.
+- Assert: the script has the Go click and one step for Email. It has no `Pause` or hover step, no panel, dock, or editor step, and it does not quote the Pause short id. A page control acted by short id is quoted by its accessible name, or by its role alone when it has none. `record --stop` says `recording stopped`. On `URL.loading`, a click inside an iframe is recorded as `in the "<id>" IFrame` plus the inner element.
 
 **HCR-37 (M-RC-02 Step editor edits (A, H check))** — Covers: `record --editor/--edit/--move/--nest/--outdent/--add/--delete/--save/--load/--list/--export/--run/--inject`.
 - Steps (A): `pkb record --start`, then `pkb record --editor`. Editor indexes are 0-based. Add a real step phrase, not a slug: `pkb record --add --text='click the "Go" Button'` (a leading comma is added for you), then `--edit --index=0 --text=...`, `--move --from=0 --to=1`, `--nest --index=1`, `--outdent --index=1`, and `--delete --index=1`. Then `pkb record --save --name=manual1`, `pkb record --list`, `pkb record --export --name=manual1 --format=feature --out=C:\pkb-manual\manual1.feature`, `pkb record --inject --kind=click --query=Go` (needs the recording started above), and `pkb record --run --name=manual1`.
 - Assert: each reply reflects the change. H sees the editor rows change in its `snap`. The exported feature has Gherkin steps. `record --run` clicks Go (H finds `Went:` updated).
 
 **HCR-38 (M-RC-03 Editor pop-out (A))** — Covers: `record --popout/--popin --panel=editor`.
-- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result.
+- Steps (A): while recording, `pkb record --popout --panel=editor`, then `pkb record --popin --panel=editor`. After `pkb record --stop`, run `pkb record --popin --panel=editor` again.
+- Assert: while recording, `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result. `record --stop` sets `editor` to `closed` and the step editor leaves the page. The later pop-in says `no active recording` and does not cover page controls. A paused recording is still active, so pop-in still returns the editor to the page. Chat pop-in is unchanged.
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder and event data, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop, and the step editor is closed so page controls such as Load data are not covered. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder data, events, session cards, overlay answers, and chat logs, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 
@@ -377,15 +422,15 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### NV — navigation and re-injection
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
-- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
-- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
+- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Drag the panel and the dock, then note `panel-state` x and y. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin, the coordinate of the panel and dock, and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/index.html` (that page has no Go control): the coordinate label and pin stay. Navigate back to `http://127.0.0.1:8765/manual.html`: the Go label is there again. Navigate to index once more and run `pkb page-history --back`. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel and dock stay at the noted coordinates (the collapsed flag included), chat history survives, coordinate labels and pins stay visible on another path of the same origin, and the Go label is back on `manual.html`. A `file:` page does not share that origin bag.
 
 ### LS — listeners and push
 
 **HCR-44 (M-LS-01 DOM push stream (H→A))** — Covers: `browser-events --start --dom`, `ProtocolHost`, `MutationObserver` binding, own-surface filter.
 - Steps: A runs `pkb browser-events --start --dom --selector=#rows`. H clicks `Add row`. A runs `pkb browser-events --kinds=dom --limit=5`, then `pkb browser-events --status`. A runs `pkb chat-send --text=noise`, then `pkb browser-events --kinds=dom --limit=5` again.
 - Assert: one `kind=dom subkind=mutation` row with `added` 1 and target `div#rows`. The chat bubble is not in the stream (no `--own`). The status shows events on (the 2026-11-24 note: `--start --dom` alone showed `events=off`; record).
-- Per-run check for report row 14. Use different run IDs for H and A. Start the DOM capture with A's run ID and have H click Add row. A's scoped read and spill contain the mutation with A's `run` tag. In H's scoped read the row appears only if H had also subscribed to `dom`. The combined read with `--shared` shows the mutation once.
+- Per-run check for report row 14. Use different run IDs for H and A. Start the DOM capture with A's run ID and have H click Add row. A's scoped read and spill contain the mutation with A's `run` tag. In H's scoped read the row appears only if H had also subscribed to `dom`. The combined read with `--shared` shows the mutation once and uses A's `run` tag.
 
 **HCR-45 (M-LS-02 Agent waits that wake on push (H→A))** — Covers: `watch`, `wait --until-change`, `wait --condition=new-control`, the `wake` field.
 - Steps: A starts `pkb watch --selector=#rows --until=change --duration=60000`. H clicks `Add row`. Repeat with `pkb wait --until-change --selector=#rows --timeout=60000` and `pkb wait --condition=new-control --timeout=60000`.
@@ -401,7 +446,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 **HCR-48 (M-LS-05 Event streams (A))** — Covers: `observe`, `events`, `browser-events --follow`, `chat --follow`, `record --follow`.
 - Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` for page collaboration events. Use `browser-events --follow --kinds=<kind>` for browser protocol events and `chat --follow` for chat.
 - Assert: each stream ends on its timeout. Verify that `events --follow` exits 0 with `status: "timeout"` when no event matches before the deadline. A stream leaves no process behind (`doctor`).
-- Scope: the first browser-event follow observes future page activity for A's run. Use `--shared` when inspecting the combined view or activity captured earlier by another run.
+- Scope: the first `browser-events --follow` observes later console activity for A's run. A's scoped rows and the `--shared` row for that activity use the same `run`. A DOM watch started by A uses that same `run` in both views. Use `--shared` for the combined view or for activity captured earlier by another run.
 
 **HCR-49 (M-LS-06 Page errors and logpoints (H→A))** — Covers: `errors`, `logpoint`, source location.
 - Steps: A runs `pkb browser-events --start` and `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5` under the same run, then `pkb logpoint --list` and `pkb logpoint --clear`.
@@ -465,8 +510,8 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: a completed `kind=download` row, with `maven-consumer-project\manual-dl\data.txt` present. The denied download is `canceled`.
 
 **HCR-62 (M-DT-13 JavaScript dialogs (H→A))** — Covers: `dialogs`, `DialogBlocksBindingTest` behavior.
-- Steps: A runs `pkb dialogs --policy=accept`, and H clicks `Alert`. A runs `pkb dialogs --policy=prompt:Ann`, and H clicks `Prompt`. A runs `pkb dialogs --policy=ask`, and H clicks `Alert`. Then A runs `pkb dialogs --policy=dismiss` and `pkb dialogs --policy=default`.
-- Assert: H finds `Dialog: alert closed`, then `Dialog: Ann`. Under `ask`, the alert stays open. H cannot answer it with H tools (a known gap, see the end of this page): H's `snap` either times out or reports the blocking dialog; record which. resolved: `dialogs --policy=dismiss` answers the next dialog-open event. It does not close a dialog that is already open. A later policy applies to the next opening. Every dialog is a `kind=dialog` row.
+- Steps: A runs `pkb dialogs --policy=accept`, and H clicks `Alert`. A runs `pkb dialogs --policy=prompt:Ann`, and H clicks `Prompt`. A runs `pkb dialogs --policy=ask`, and H clicks `Alert`. Then A runs `pkb dialogs --answer=accept` to close that open alert, and `pkb dialogs --policy=dismiss` and `pkb dialogs --policy=default`.
+- Assert: H finds `Dialog: alert closed`, then `Dialog: Ann`. Under `ask`, the alert stays open. H cannot answer it with H tools (a known gap, see the end of this page): H's `snap` either times out or reports the blocking dialog; record which. resolved: `dialogs --policy=dismiss` answers the next dialog-open event. It does not close a dialog that is already open. A later policy applies to the next opening. `dialogs --answer=accept` closes the alert `ask` left open, and the page answers `navigate` again. Every dialog is a `kind=dialog` row.
 
 **HCR-63 (M-DT-14 Input chains and text (A, H))** — Covers: `input --actions`, `input --text --at`, `--release`, `--via`.
 - Steps: A runs `pkb input --text=typed-by-input --at=<short id of Email>`. H runs `pkb input --actions=@C:\pkb-manual\click-go.json` (a pointer move to Go's viewport point, then down and up). A runs `pkb input --actions=@C:\pkb-manual\click-go.json --via=bidi`, then `--via=cdp`, then `--release`.

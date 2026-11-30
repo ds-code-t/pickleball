@@ -69,6 +69,54 @@ class CrossStoreTest {
         }
     }
 
+    /** Standalone finish path. The parent holds the cross-store write lock the way a batch client does. */
+    public static class QuietJournalClient {
+        public static void main(String[] args) {
+            CrossStore.journal(new String[]{"help"}, 0, System.err);
+            System.out.println("quiet-journal-done");
+        }
+    }
+
+    @Test
+    void journalFileUsesWalMode() throws Exception {
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        CrossStore.journal(new String[]{"help"}, 0, new PrintStream(err, true, StandardCharsets.UTF_8));
+        assertFalse(err.toString(StandardCharsets.UTF_8).contains("AccessDeniedException"));
+        assertTrue(CrossStore.journalBusyMillis() > 0 && CrossStore.journalBusyMillis() <= 500);
+        try (Connection connection = open(temp.resolve("cross.db"));
+             Statement statement = connection.createStatement();
+             ResultSet mode = statement.executeQuery("PRAGMA journal_mode")) {
+            assertTrue(mode.next());
+            assertEquals("wal", mode.getString(1));
+        }
+    }
+
+    @Test
+    void lockedJournalDropsTheRowWithoutStderrOrAnExitChange() throws Exception {
+        CrossStore.journal(new String[]{"help"}, 0, new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        Path db = temp.resolve("cross.db");
+        try (Connection holder = open(db);
+             Statement statement = holder.createStatement()) {
+            statement.execute("BEGIN EXCLUSIVE");
+            Invocation quiet = journalClient(db, false);
+            assertEquals(0, quiet.code, quiet.out);
+            assertTrue(quiet.out.contains("quiet-journal-done"), quiet.out);
+            assertFalse(quiet.out.contains("AccessDeniedException"), quiet.out);
+            assertFalse(quiet.out.contains("at org.sqlite"), quiet.out);
+            assertFalse(quiet.out.contains("at tools.dscode"), quiet.out);
+            assertFalse(quiet.out.contains("error: session journal was not written"), quiet.out);
+            Invocation debug = journalClient(db, true);
+            assertEquals(0, debug.code, debug.out);
+            assertTrue(debug.out.contains("quiet-journal-done"), debug.out);
+            assertTrue(debug.out.contains("journal: not written"), debug.out);
+            assertFalse(debug.out.contains("AccessDeniedException"), debug.out);
+            assertFalse(debug.out.contains("at org.sqlite"), debug.out);
+            assertFalse(debug.out.contains("at tools.dscode"), debug.out);
+            assertFalse(debug.out.contains("error:"), debug.out);
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM journal"));
+    }
+
     private String previousCross;
     private String previousJournal;
     private String previousAgent;
@@ -254,6 +302,32 @@ class CrossStoreTest {
         assertEquals(0, retained.code, retained.err);
         assertTrue(retained.out.contains("dropped=1"), retained.out);
         assertEquals(0, count("SELECT COUNT(*) FROM journal WHERE verb = 'store'"));
+    }
+
+    private Invocation journalClient(Path db, boolean debug) throws Exception {
+        Path output = temp.resolve(debug ? "debug-journal.log" : "quiet-journal.log");
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        args.add("-Dpkb_cross_store=" + db.toAbsolutePath());
+        args.add("-Dpkb_journal=on");
+        if (debug) args.add("-Dpkb_journal_log=on");
+        args.add("-cp");
+        args.add(System.getProperty("java.class.path"));
+        args.add(QuietJournalClient.class.getName());
+        long started = System.nanoTime();
+        Process client = new ProcessBuilder(tools.dscode.store.StoreTestProcesses.java(args))
+                .redirectErrorStream(true)
+                .redirectOutput(output.toFile())
+                .start();
+        try {
+            boolean finished = client.waitFor(25, TimeUnit.SECONDS);
+            String log = Files.exists(output) ? Files.readString(output) : "";
+            long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            System.out.println((debug ? "debug" : "quiet") + "-journal-ms=" + ms);
+            assertTrue(finished, log);
+            return new Invocation(client.exitValue(), log, "");
+        } finally {
+            if (client.isAlive()) client.destroyForcibly();
+        }
     }
 
     private Invocation cross(String... args) {

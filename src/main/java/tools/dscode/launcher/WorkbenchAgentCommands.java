@@ -674,6 +674,7 @@ public final class WorkbenchAgentCommands {
                 }
                 Map<String, Object> message = tools.dscode.common.agentcontrol.ChatChannel.send(
                         parsed.project(), runId, channel, text, flag(parsed, "--ref"), flag(parsed, "--action"), agent);
+                AgentControl.showStoredChat(message);
                 Map<String, Object> body = new LinkedHashMap<>();
                 body.put("channel", message.get("channel"));
                 body.put("ref", message.get("ref"));
@@ -691,21 +692,27 @@ public final class WorkbenchAgentCommands {
                 long end = System.nanoTime() + wait * 1_000_000L;
                 String resolved = tools.dscode.common.agentcontrol.ChatChannel.resolve(parsed.project(), channel);
                 java.util.Set<String> seen = new java.util.HashSet<>();
+                boolean replay = "0".equals(flag(parsed, "--after"));
+                boolean primed = replay;
+                int printed = 0;
                 while (true) {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new InterruptedException("chat follow interrupted");
                     }
                     List<Map<String, Object>> messages = tools.dscode.common.agentcontrol.ChatChannel.list(
                             parsed.project(), runId, channel);
+                    if (!primed) {
+                        for (Map<String, Object> message : messages) seen.add(chatKey(resolved, message));
+                        primed = true;
+                    }
                     for (Map<String, Object> message : messages) {
-                        Object id = message.get("id");
-                        String key = resolved + "\n" + (id == null ? "" : id.toString());
-                        if (!seen.add(key)) continue;
+                        if (!seen.add(chatKey(resolved, message))) continue;
                         Map<String, Object> one = new LinkedHashMap<>();
                         one.put("channel", resolved);
                         one.put("message", message);
                         printEnvelope(parsed.project(), runId, agent, "chat", one, out);
                         if (out != null) out.flush();
+                        printed++;
                     }
                     long remaining = end - System.nanoTime();
                     if (remaining <= 0) break;
@@ -714,7 +721,7 @@ public final class WorkbenchAgentCommands {
                 Map<String, Object> done = new LinkedHashMap<>();
                 done.put("channel", resolved);
                 done.put("follow", "end");
-                done.put("printed", seen.size());
+                done.put("printed", printed);
                 return printEnvelope(parsed.project(), runId, agent, "chat", done, out);
             }
             List<Map<String, Object>> messages = tools.dscode.common.agentcontrol.ChatChannel.list(
@@ -2198,6 +2205,10 @@ public final class WorkbenchAgentCommands {
                         tools.dscode.control.protocol.AgentEvents.clear(project);
                         out.println("event-log-cleared=true");
                     }
+                    for (Path path : sessionHistoryFiles(project)) {
+                        if (dryRun) out.println("would-remove=" + path);
+                        else if (Files.deleteIfExists(path)) out.println("removed=" + path);
+                    }
                 }
             } catch (java.io.IOException failure) {
                 err.println("error: recorder cleanup failed: " + failure.getMessage());
@@ -2213,6 +2224,88 @@ public final class WorkbenchAgentCommands {
         out.println("payloads-removed=" + sweep.payloadsRemoved());
         if (dryRun) out.println("deleted=false");
         return 0;
+    }
+
+    /**
+     * Card store, overlay answers and receipts, and chat logs that a later session was still reading.
+     * Cursor files and lock files stay. {@code --dry-run} lists these paths and does not delete them.
+     */
+    private static List<Path> sessionHistoryFiles(Path project) throws IOException {
+        List<Path> found = new ArrayList<>();
+        Path root = (project == null ? Path.of("") : project).resolve(".pickleball");
+        collectJson(found, root.resolve("workbench-ui").resolve("cards"));
+        collectJsonl(found, root.resolve("workbench-ui").resolve("overlay"));
+        collectAgentHistory(found, root.resolve("agent"));
+        Path runs = root.resolve("runs");
+        if (Files.isDirectory(runs)) {
+            try (var stream = Files.list(runs)) {
+                for (Path run : stream.toList()) {
+                    if (Files.isDirectory(run)) collectAgentHistory(found, run.resolve("agent"));
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void collectAgentHistory(List<Path> found, Path agent) throws IOException {
+        if (!Files.isDirectory(agent)) return;
+        String overlay = "overlay-events.jsonl";
+        try (var stream = Files.list(agent)) {
+            for (Path path : stream.toList()) {
+                if (!Files.isRegularFile(path)) continue;
+                String name = path.getFileName().toString();
+                if (overlay.equals(name) || rolled(overlay, name)) found.add(path);
+            }
+        }
+        collectJsonl(found, agent.resolve("chat"));
+    }
+
+    private static void collectJson(List<Path> found, Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) return;
+        try (var stream = Files.list(dir)) {
+            for (Path path : stream.toList()) {
+                if (!Files.isRegularFile(path)) continue;
+                String name = path.getFileName().toString();
+                if (name.endsWith(".json") && !name.endsWith(".cursor.json") && !name.endsWith(".lock")) found.add(path);
+            }
+        }
+    }
+
+    private static void collectJsonl(List<Path> found, Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) return;
+        try (var stream = Files.list(dir)) {
+            for (Path path : stream.toList()) {
+                if (!Files.isRegularFile(path)) continue;
+                String name = path.getFileName().toString();
+                if (name.endsWith(".jsonl") || rolledJsonl(name)) found.add(path);
+            }
+        }
+    }
+
+    private static boolean rolled(String base, String name) {
+        if (!name.startsWith(base + ".")) return false;
+        String suffix = name.substring(base.length() + 1);
+        if (suffix.isEmpty()) return false;
+        for (int i = 0; i < suffix.length(); i++) {
+            if (!Character.isDigit(suffix.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private static boolean rolledJsonl(String name) {
+        int marker = name.lastIndexOf(".jsonl.");
+        if (marker < 0) return false;
+        String suffix = name.substring(marker + ".jsonl.".length());
+        if (suffix.isEmpty()) return false;
+        for (int i = 0; i < suffix.length(); i++) {
+            if (!Character.isDigit(suffix.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private static String chatKey(String channel, Map<String, Object> message) {
+        Object id = message == null ? null : message.get("id");
+        return channel + "\n" + (id == null ? "" : id.toString());
     }
 
     private static int gcVersions(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {

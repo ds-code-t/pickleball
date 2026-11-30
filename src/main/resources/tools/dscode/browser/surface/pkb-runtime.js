@@ -188,11 +188,14 @@
       pushCount = 0;
       pushDropped = 0;
     }
-    if (pushCount >= PUSH_CAP) {
+    // Guide steps, guide-done, answers and checklist ticks are never shed by the noise cap: typing
+    // bursts filled the window and dropped the input step's row (r2 bug 2, HCR-20).
+    var kept = ev.type === 'step' || ev.type === 'guide' || ev.type === 'check' || ev.type === 'answer';
+    if (!kept && pushCount >= PUSH_CAP) {
       pushDropped++;
       return false;
     }
-    pushCount++;
+    if (!kept) pushCount++;
     if (!ev.eid) ev.eid = nextEid('e');
     // Queue as well as bind. A binding that does not reach the host is still drained.
     // The host drops the second copy when the eid matches.
@@ -1725,6 +1728,16 @@
       var note = el('div', 'pkb-confirm');
       note.appendChild(document.createTextNode(spec.sensitive ? 'Answer sent' : 'Answer sent: ' + picked));
       node.appendChild(note);
+      // The result line stays. The field, Send, and choice buttons must not match the next card.
+      node.querySelectorAll('input, button').forEach(function (control) {
+        control.removeAttribute('aria-label');
+        control.removeAttribute('name');
+        control.removeAttribute('data-pkb-purpose');
+        control.setAttribute('aria-hidden', 'true');
+        control.style.display = 'none';
+        if ('disabled' in control) control.disabled = true;
+        if (control.tagName === 'BUTTON') control.textContent = '';
+      });
       if (btn) setFeedback(btn, 'sending');
       var ev = {type: 'answer', id: id, choice: picked, value: picked,
         cardToken: spec.cardToken, cardSession: spec.cardSession};
@@ -2769,6 +2782,7 @@
   // value a person typed; restoreWhenReady(state) brings it back after a reload or route change.
   var restoreState = null;
   var restoreApplied = false;
+  var originApplied = false;
   var restoreHref = '';
   var restoreTimer = 0;
   var pendingItems = [];
@@ -2816,7 +2830,66 @@
       var cur = g.steps[g.current];
       out.guides.push({spec: g.spec, at: cur ? cur.n : (g.steps.length ? g.steps[g.steps.length - 1].n + 1 : 1)});
     });
+    out.origin = originBag(out);
     return out;
+  }
+
+  // Labels and pins are per origin. The bag unions what is on this document with what an earlier
+  // page of the same origin still holds, so a page without the anchor does not drop it.
+  function takeCarry(list, seen, rec) {
+    if (!rec || (rec.kind !== 'label' && rec.kind !== 'pin') || !rec.id || seen[rec.id]) return;
+    seen[rec.id] = true;
+    list.push(rec);
+  }
+
+  function originRecords(snap) {
+    var list = [];
+    var seen = {};
+    if (!snap) return list;
+    ((snap.origin && snap.origin.items) || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+    (snap.items || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+    return list;
+  }
+
+  function originBag(out) {
+    var list = [];
+    var seen = {};
+    (out.items || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+    pendingItems.forEach(function (rec) { takeCarry(list, seen, rec); });
+    var prev = restoreState && restoreState.snap;
+    if (prev) {
+      ((prev.origin && prev.origin.items) || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+      (prev.items || []).forEach(function (rec) { takeCarry(list, seen, rec); });
+    }
+    var panelGeom = panel && window.__pkbPanelState
+      ? {x: panel.state.x, y: panel.state.y, w: panel.state.w, h: panel.state.h, min: !!panel.state.min, tab: panel.state.tab}
+      : (prev && prev.origin && prev.origin.panel) || (prev && prev.panel) || null;
+    var dockGeom = dock
+      ? {x: dock.state.x, y: dock.state.y, collapsed: !!dock.state.collapsed}
+      : (prev && prev.origin && prev.origin.dock) || (prev && prev.dock) || null;
+    return {items: list, panel: panelGeom, dock: dockGeom};
+  }
+
+  function applyGeometry(panelGeom, dockGeom) {
+    if (panelGeom && (panelGeom.x != null || panelGeom.w != null)) {
+      if (!panel || !panel.card.isConnected) {
+        panelOpen({x: panelGeom.x, y: panelGeom.y, w: panelGeom.w, h: panelGeom.h, min: !!panelGeom.min, tab: panelGeom.tab, focus: false});
+      } else {
+        var st = panel.state;
+        ['x', 'y', 'w', 'h'].forEach(function (k) { if (panelGeom[k] != null && isFinite(+panelGeom[k])) st[k] = +panelGeom[k]; });
+        if (panelGeom.min != null) st.min = !!panelGeom.min;
+        st.closed = false;
+        if (panelGeom.tab && st.tab !== panelGeom.tab) panelTab(panelGeom.tab);
+        else panelPlace();
+      }
+    }
+    if (dockGeom && (dockGeom.x != null || dockGeom.collapsed != null)) {
+      if (!dock) ensureDock(ensureLayer());
+      if (dockGeom.x != null && isFinite(+dockGeom.x)) { dock.state.x = +dockGeom.x; dock.state.y = +dockGeom.y; }
+      if (dockGeom.collapsed != null) dock.state.collapsed = !!dockGeom.collapsed;
+      dockPlace();
+      dockSave();
+    }
   }
 
   function empty(snap) {
@@ -2852,7 +2925,13 @@
 
   function applyRestore() {
     var snap = restoreState.snap;
-    pendingItems = (snap.items || []).filter(function (rec) { return !placeItem(rec); });
+    var records = (snap.items || []).slice();
+    originRecords(snap).forEach(function (rec) {
+      var known = false;
+      records.forEach(function (row) { if (row.id === rec.id) known = true; });
+      if (!known) records.push(rec);
+    });
+    pendingItems = records.filter(function (rec) { return !placeItem(rec); });
     (snap.guides || []).forEach(function (rec) {
       if (!guides.has(rec.spec.id)) guide({id: rec.spec.id, steps: rec.spec.steps, scroll: false, at: rec.at, tab: false});
     });
@@ -2878,29 +2957,68 @@
     restoreApplied = false;
   }
 
+  function originWanted() {
+    if (!restoreState || !restoreState.snap || location.origin === 'null') return false;
+    if (inScope(restoreState)) return false;
+    return inScope({scope: 'origin', snap: restoreState.snap, expires: restoreState.expires});
+  }
+
+  // Page-scoped placements leave. Labels, pins, the panel, and the dock stay for this origin.
+  function withdrawPageScoped() {
+    Array.from(items.keys()).forEach(function (id) {
+      var item = items.get(id);
+      if (!item || item.kind === 'label' || item.kind === 'pin') return;
+      if (item.host && item.host.isConnected) item.host.remove();
+      untrack(id);
+    });
+    Array.from(guides.keys()).forEach(guideClose);
+    restoreApplied = false;
+  }
+
+  function applyOriginCarry() {
+    if (!restoreState || !restoreState.snap) return false;
+    var snap = restoreState.snap;
+    var records = originRecords(snap);
+    pendingItems = records.filter(function (rec) { return !placeItem(rec); });
+    var bag = snap.origin || {};
+    applyGeometry(bag.panel || snap.panel, bag.dock || snap.dock);
+    originApplied = true;
+    return records.length > 0 || !!(bag.panel || snap.panel || bag.dock || snap.dock);
+  }
+
   function restoreCheck() {
     if (!restoreState || !document.body) return;
     var href = location.href;
     var want = inScope(restoreState);
-    if (want && !restoreApplied) applyRestore();
-    else if (!want && restoreApplied) withdraw();
-    else if (want && pendingItems.length) pendingItems = pendingItems.filter(function (rec) { return !placeItem(rec); });
+    var origin = originWanted();
+    if (want && !restoreApplied) {
+      applyRestore();
+      originApplied = false;
+    } else if (origin && !originApplied) {
+      if (restoreApplied) withdrawPageScoped();
+      applyOriginCarry();
+    } else if (!want && !origin && (restoreApplied || originApplied)) {
+      withdraw();
+      originApplied = false;
+    } else if ((want || origin) && pendingItems.length) {
+      pendingItems = pendingItems.filter(function (rec) { return !placeItem(rec); });
+    }
     restoreHref = href;
   }
 
   function restoreNavigationPlacements(st) {
     if (!st || !st.snap || inScope(st) || location.origin === 'null'
         || !inScope({scope: 'origin', snap: st.snap, expires: st.expires})) return false;
-    var carried = st.snap.items.filter(function (rec) { return rec.kind === 'label' || rec.kind === 'pin'; });
-    if (!carried.length) return false;
-    restoreCheck();
-    return restoreWhenReady({scope: 'page', expires: st.expires, pageState: st.pageState,
-      snap: {url: location.href, items: carried}});
+    restoreState = st;
+    var placed = applyOriginCarry();
+    restoreHref = location.href;
+    return placed;
   }
 
   function restoreWhenReady(st) {
     restoreState = st;
     restoreApplied = false;
+    originApplied = false;
     try {
       if (st && st.snap && st.snap.panel && inScope(st)) document.documentElement.setAttribute('data-pkb-panel-want', 'open');
     } catch (ignored) { /* attribute refused */ }
@@ -2920,6 +3038,7 @@
 
   function forget() {
     restoreState = null;
+    originApplied = false;
     if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; }
     try { sessionStorage.removeItem('pkb-ui'); } catch (ignored) { /* storage blocked */ }
     items.forEach(function (item) { if (item.host && item.host.isConnected) item.host.remove(); });
@@ -2954,6 +3073,10 @@
   }
 
   var recordBar = null;
+  var recordStatus = 'stopped';
+  function editorLive() {
+    return recordStatus === 'recording' || recordStatus === 'paused';
+  }
   function record(spec) {
     spec = spec || {};
     if (spec.on === true || spec.on === 'true') window.__pkbRecord = true;
@@ -2961,12 +3084,19 @@
     if (window.__pkbRecord === true) armSense();
     publishRecord(window.__pkbRecord === true);
     var status = spec.status || (window.__pkbRecord ? 'recording' : 'stopped');
+    recordStatus = status;
     if (status === 'stopped') {
       if (recordBar && recordBar.parentNode) recordBar.parentNode.removeChild(recordBar);
       recordBar = null;
       recordDock();
-      editorSync(spec);
-      return {on: !!window.__pkbRecord, status: status, editor: window.__pkbEditorState || null};
+      editorDismissed = true;
+      editorClose();
+      try { sessionStorage.removeItem('pkb-pop-editor'); } catch (ignored) { /* storage blocked */ }
+      if (pops.editor && !pops.editor.closed) {
+        try { pops.editor.close(); } catch (ignored) { /* already closed */ }
+      }
+      pops.editor = null;
+      return {on: !!window.__pkbRecord, status: status, editor: null};
     }
     if (!recordBar || !recordBar.isConnected) {
       recordBar = document.createElement('div');
@@ -3087,9 +3217,7 @@
     if (!spec) return false;
     if (spec.editor === false || spec.editor === 'false') return false;
     var status = spec.status || '';
-    if (status === 'recording' || status === 'paused') return true;
-    if (spec.script) return true;
-    return !!(steps && steps.length);
+    return status === 'recording' || status === 'paused';
   }
 
   function editorDefaults() {
@@ -3510,6 +3638,7 @@
     if (panels.editor === 'page' && editor && editor.state.pop) popIn('editor', true);
     if (panels.chat === 'window' && (!panel || !panel.state.pop)) popOut('chat', true);
     if (panels.chat === 'page' && panel && panel.state.pop) popIn('chat', true);
+    if (spec && Array.isArray(spec.chatHistory)) applySessionChat(spec.chatHistory);
   }
 
   function popName(kind) {
@@ -3518,6 +3647,7 @@
 
   function popOut(kind, silent) {
     kind = kind === 'chat' ? 'chat' : 'editor';
+    if (kind === 'editor' && !editorLive()) return {ok: false, panel: kind, reason: 'no active recording'};
     if (kind === 'chat' && !panel) panelOpen({focus: false});
     if (kind === 'editor' && !editor) editorOpen({steps: []});
     var win = pops[kind] && !pops[kind].closed ? pops[kind] : window.open('', popName(kind), 'popup=yes,width=440,height=720');
@@ -3539,6 +3669,7 @@
 
   function popIn(kind, silent) {
     kind = kind === 'chat' ? 'chat' : 'editor';
+    if (kind === 'editor' && !editorLive()) return {ok: false, panel: kind, reason: 'no active recording'};
     var win = pops[kind];
     if (win && !win.closed) { try { win.close(); } catch (ignored) { /* already closed */ } }
     pops[kind] = null;
@@ -3546,8 +3677,9 @@
     if (kind === 'editor' && editor) { editor.state.pop = false; editorPlace(); }
     if (kind === 'chat' && panel) {
       panel.state.pop = false;
-      reapplyChat();
       panelPlace();
+      reapplyChat();
+      if (panel.chatPane) panel.chatPane.scrollTop = panel.chatPane.scrollHeight;
     }
     if (!silent) pushEvent({type: 'record', event: 'record', action: 'popin', panel: kind, source: 'human'});
     return {ok: true, panel: kind, where: 'page'};
@@ -3564,6 +3696,43 @@
       if (!row || row.text == null) return;
       chat({id: row.id, from: row.from, source: row.from, text: row.text, state: row.state || '', at: row.at || ''});
     });
+    recountUnread();
+  }
+
+  function applySessionChat(rows) {
+    if (!Array.isArray(rows)) return;
+    if (!panel) panelOpen({focus: false});
+    var prior = {};
+    chatMirror.forEach(function (row) { if (row && row.id) prior[String(row.id)] = row; });
+    var pending = chatMirror.filter(function (row) {
+      return row && (row.state === 'sending' || row.state === 'pending');
+    });
+    var have = {};
+    var incoming = rows.map(function (row) {
+      if (!row) return row;
+      var copy = {id: row.id, from: row.from || row.source, source: row.source || row.from, text: row.text, state: row.state || '', at: row.at || ''};
+      var old = copy.id ? prior[String(copy.id)] : null;
+      if (old && old.state === 'read') copy.state = 'read';
+      if (copy.id) have[String(copy.id)] = true;
+      return copy;
+    });
+    pending.forEach(function (row) {
+      if (row && (!row.id || !have[String(row.id)])) incoming.push(row);
+    });
+    panel.chatPane.textContent = '';
+    panel.seen = {};
+    if (panel.empty) { panel.empty.remove(); panel.empty = null; }
+    chatMirror = [];
+    incoming.forEach(function (row) {
+      if (!row || row.text == null) return;
+      chat({id: row.id, from: row.from, source: row.source || row.from, text: row.text, state: row.state || '', at: row.at || ''});
+    });
+    chatMirror.forEach(function (row) {
+      var old = prior[String(row.id)];
+      if (old && old.seen) row.seen = true;
+    });
+    if (panel.chatPane) panel.chatPane.scrollTop = panel.chatPane.scrollHeight;
+    syncPop('chat');
     recountUnread();
   }
 

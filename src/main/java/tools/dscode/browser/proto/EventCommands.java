@@ -193,8 +193,8 @@ final class EventCommands {
         Set<String> requested = kinds(f);
         String owner = f.containsKey("shared") ? null : ContextCommands.callerRun(f, host.run());
         if (owner != null) {
-            // Read filters are independent of the run's capture settings.
-            host.hub().subscribe(owner, null, false);
+            // --kinds filters this reply. A run without --start also starts observing those kinds.
+            host.hub().observe(owner, requested);
         }
         String via = ensureStarted(host, f).path("via").asText();
         int limit = parseInt(f.get("limit"), 200);

@@ -50,4 +50,24 @@ class UiBatchTest {
         assertThrows(IllegalArgumentException.class, () -> UiBatch.parse(null, "not json"));
         assertFalse(UiBatch.parse(null, "[{\"c\":\"chat\",\"text\":\"hi\"}]").isEmpty());
     }
+
+    @Test
+    void uiPollCheckRowSaysSourceHumanLikeEvents() {
+        // HCR-27 (r2 bug 15): the page posts type=check source=human; ui-poll dropped source and showed only by=human.
+        Map<String, Object> tick = new java.util.LinkedHashMap<>();
+        tick.put("type", "check");
+        tick.put("source", "human");
+        tick.put("by", "human");
+        tick.put("id", "cl1");
+        tick.put("check", "Three");
+        tick.put("checked", "true");
+        Map<String, Object> row = UiBatch.compact(List.of(tick)).get(0);
+        assertEquals("human", row.get("source"), String.valueOf(row));
+        assertEquals("check", row.get("type"));
+        Map<String, Object> click = new java.util.LinkedHashMap<>();
+        click.put("type", "click");
+        click.put("source", "human");
+        click.put("by", "human");
+        assertFalse(UiBatch.compact(List.of(click)).get(0).containsKey("source"), "other overlay rows stay compact");
+    }
 }
