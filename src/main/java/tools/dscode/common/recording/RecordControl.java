@@ -190,6 +190,7 @@ public final class RecordControl {
         body.put("status", state.get("status"));
         body.put("count", script.steps().size());
         body.put("script", script.gherkin());
+        body.put("editor", "closed");
         body.put("sentence", "recording stopped");
         return new Outcome(0, body);
     }
@@ -272,6 +273,14 @@ public final class RecordControl {
     }
 
     private static Outcome pop(Path project, Map<String, String> flags, String where) {
+        String panel = flags.get("panel") == null ? "" : flags.get("panel").trim();
+        if ("editor".equalsIgnoreCase(panel) && !editorLive(project)) {
+            Map<String, Object> body = ok("no active recording");
+            body.put("op", "record");
+            body.put("panel", "editor");
+            body.put("sentence", "no active recording");
+            return new Outcome(0, body);
+        }
         Map<String, Object> state = RecordingSession.read(project);
         try {
             EditorDraft.place(state, flags.get("panel"), where);
@@ -754,6 +763,12 @@ public final class RecordControl {
         } catch (RuntimeException ignored) {
             // No live page. The state file is still the record mode.
         }
+    }
+
+    /** A paused recording still shows the step editor. Stopped does not. */
+    private static boolean editorLive(Path project) {
+        Object status = RecordingSession.read(project).get("status");
+        return "recording".equals(status) || "paused".equals(status);
     }
 
     private static boolean truth(Map<String, String> flags, String name) {

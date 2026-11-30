@@ -3060,6 +3060,10 @@
   }
 
   var recordBar = null;
+  var recordStatus = 'stopped';
+  function editorLive() {
+    return recordStatus === 'recording' || recordStatus === 'paused';
+  }
   function record(spec) {
     spec = spec || {};
     if (spec.on === true || spec.on === 'true') window.__pkbRecord = true;
@@ -3067,12 +3071,19 @@
     if (window.__pkbRecord === true) armSense();
     publishRecord(window.__pkbRecord === true);
     var status = spec.status || (window.__pkbRecord ? 'recording' : 'stopped');
+    recordStatus = status;
     if (status === 'stopped') {
       if (recordBar && recordBar.parentNode) recordBar.parentNode.removeChild(recordBar);
       recordBar = null;
       recordDock();
-      editorSync(spec);
-      return {on: !!window.__pkbRecord, status: status, editor: window.__pkbEditorState || null};
+      editorDismissed = true;
+      editorClose();
+      try { sessionStorage.removeItem('pkb-pop-editor'); } catch (ignored) { /* storage blocked */ }
+      if (pops.editor && !pops.editor.closed) {
+        try { pops.editor.close(); } catch (ignored) { /* already closed */ }
+      }
+      pops.editor = null;
+      return {on: !!window.__pkbRecord, status: status, editor: null};
     }
     if (!recordBar || !recordBar.isConnected) {
       recordBar = document.createElement('div');
@@ -3193,9 +3204,7 @@
     if (!spec) return false;
     if (spec.editor === false || spec.editor === 'false') return false;
     var status = spec.status || '';
-    if (status === 'recording' || status === 'paused') return true;
-    if (spec.script) return true;
-    return !!(steps && steps.length);
+    return status === 'recording' || status === 'paused';
   }
 
   function editorDefaults() {
@@ -3624,6 +3633,7 @@
 
   function popOut(kind, silent) {
     kind = kind === 'chat' ? 'chat' : 'editor';
+    if (kind === 'editor' && !editorLive()) return {ok: false, panel: kind, reason: 'no active recording'};
     if (kind === 'chat' && !panel) panelOpen({focus: false});
     if (kind === 'editor' && !editor) editorOpen({steps: []});
     var win = pops[kind] && !pops[kind].closed ? pops[kind] : window.open('', popName(kind), 'popup=yes,width=440,height=720');
@@ -3645,6 +3655,7 @@
 
   function popIn(kind, silent) {
     kind = kind === 'chat' ? 'chat' : 'editor';
+    if (kind === 'editor' && !editorLive()) return {ok: false, panel: kind, reason: 'no active recording'};
     var win = pops[kind];
     if (win && !win.closed) { try { win.close(); } catch (ignored) { /* already closed */ } }
     pops[kind] = null;

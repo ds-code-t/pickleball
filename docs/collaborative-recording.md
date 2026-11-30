@@ -78,7 +78,7 @@ The in-page bar (`window.__pkbUi.record`) shows the script while recording. A qu
 
 ## Step editor
 
-`record --start` opens a floating step editor (`data-pkb-editor`, `window.__pkbUi.editor`). It lists each generated step with a short id (`s1`, or `m1` for a step you added). The panel matches the chat panel: drag the header to move it, drag an edge or corner to resize, and collapse it to a Steps pill docked at the bottom-left. Closing it leaves that pill, and the pill reopens the editor. The agent panel tabs are Chat, Guide, and Recorder. Closing that panel leaves a pill at the bottom-right that reopens it. Light, dark, and reduced motion follow `panel.css`.
+`record --start` opens a floating step editor (`data-pkb-editor`, `window.__pkbUi.editor`). `record --stop` closes that editor and its popped-out window, and a later arm of the stopped script does not open it again. A paused recording keeps the editor. It lists each generated step with a short id (`s1`, or `m1` for a step you added). The panel matches the chat panel: drag the header to move it, drag an edge or corner to resize, and collapse it to a Steps pill docked at the bottom-left. Closing it leaves that pill, and the pill reopens the editor. The agent panel tabs are Chat, Guide, and Recorder. Closing that panel leaves a pill at the bottom-right that reopens it. Light, dark, and reduced motion follow `panel.css`.
 
 The list stays live. A new human or agent interaction appends. A desktop `act` (`surface=desktop`) is the same kind of row.
 
@@ -106,7 +106,7 @@ The page pushes the same actions as `type:record` events (`edit`, `move`, `nest`
 
 ## Pop out and pop in
 
-`record --popout --panel=editor` and `record --popout --panel=chat` mark that panel as its own browser window. `record --popin --panel=editor|chat` puts it back on the page. The editor keeps the position and size it had. The chat window keeps the message list and the `sending` / `delivered` / `read` marks.
+`record --popout --panel=editor` and `record --popout --panel=chat` mark that panel as its own browser window while a recording is active (`recording` or `paused`). `record --popin --panel=editor|chat` puts it back on the page. The editor keeps the position and size it had. The chat window keeps the message list and the `sending` / `delivered` / `read` marks. After `record --stop`, `record --popin --panel=editor` and `record --popout --panel=editor` report `no active recording`, leave the panel map unchanged, and do not show the editor. Chat pop-out and pop-in stay available.
 
 The page opens a named window (`pkb-step-editor` or `pkb-chat-panel`) and syncs it with `postMessage`. Pop in is on that window and on the pill left on the page. If the original page is refreshed or navigated, the runtime looks for the named window and reattaches. If the window is already gone, it closes the blank leftover and shows the panel on the page again.
 

@@ -151,6 +151,51 @@ class StepEditorTest {
     }
 
     @Test
+    void stopClosesTheEditorAndALaterPopInDoesNotReopenIt() throws Exception {
+        assertEquals(0, run("record", temp.toString(), "--start").code);
+        InteractionLog.accept(temp, row("click", "Go", "button", "", "human"));
+        Capture paused = run("record", temp.toString(), "--pause");
+        assertEquals(0, paused.code, paused.out + paused.err);
+        Capture pausedIn = run("record", temp.toString(), "--popin", "--panel=editor");
+        assertEquals(0, pausedIn.code, pausedIn.out + pausedIn.err);
+        assertTrue(pausedIn.out.contains("\"where\":\"page\""), pausedIn.out);
+        assertTrue(pausedIn.out.contains("popped in"), pausedIn.out);
+
+        Capture stopped = run("record", temp.toString(), "--stop");
+        assertEquals(0, stopped.code, stopped.out + stopped.err);
+        assertTrue(stopped.out.contains("recording stopped"), stopped.out);
+        assertTrue(stopped.out.contains("\"editor\":\"closed\""), stopped.out);
+
+        Capture again = run("record", temp.toString(), "--popin", "--panel=editor");
+        assertEquals(0, again.code, again.out + again.err);
+        assertTrue(again.out.contains("no active recording"), again.out);
+        assertFalse(again.out.contains("\"where\":\"page\""), again.out);
+        assertFalse(again.out.contains("\"editor\":\"page\""), again.out);
+        Capture poppedOut = run("record", temp.toString(), "--popout", "--panel=editor");
+        assertEquals(0, poppedOut.code, poppedOut.out + poppedOut.err);
+        assertTrue(poppedOut.out.contains("no active recording"), poppedOut.out);
+        assertFalse(poppedOut.out.contains("\"where\":\"window\""), poppedOut.out);
+
+        Capture chat = run("record", temp.toString(), "--popin", "--panel=chat");
+        assertEquals(0, chat.code, chat.out + chat.err);
+        assertTrue(chat.out.contains("popped in"), chat.out);
+        assertTrue(chat.out.contains("\"chat\":\"page\""), chat.out);
+
+        String js = Files.readString(Path.of("src/main/resources/tools/dscode/browser/surface/pkb-runtime.js"));
+        int stoppedAt = js.indexOf("if (status === 'stopped')");
+        assertTrue(stoppedAt > 0);
+        String stoppedBody = js.substring(stoppedAt, js.indexOf("if (!recordBar", stoppedAt));
+        assertTrue(stoppedBody.contains("editorClose()"), stoppedBody);
+        int wanted = js.indexOf("function editorWanted");
+        String wantedBody = js.substring(wanted, js.indexOf("function editorDefaults", wanted));
+        assertFalse(wantedBody.contains("spec.script"), wantedBody);
+        int pop = js.indexOf("function popIn");
+        assertTrue(js.substring(pop, pop + 700).contains("no active recording"), js.substring(pop, pop + 700));
+        int out = js.indexOf("function popOut");
+        assertTrue(js.substring(out, out + 500).contains("no active recording"));
+    }
+
+    @Test
     void popOutAndPopInEditorAndChat() throws Exception {
         assertEquals(0, run("record", temp.toString(), "--start").code);
         Capture editorOut = run("record", temp.toString(), "--popout", "--panel=editor");
