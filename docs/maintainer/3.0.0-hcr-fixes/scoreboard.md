@@ -183,7 +183,7 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 
 | Bug | Status | Commit | Tests | Headed check |
 |---|---|---|---|---|
-| 3, 9 | Open | | | |
+| 3, 9 | Fixed | `6d51ba815` | `:testLive` `HcrLiveFixesTest` 5 passed (`navigateToIndexKeepsLabelsPinsDockAndPanel`, `navigateKeepsLabelsPinsAndCollaborationUi`, `panelOpenTabNamesUnminimizeAndNavigateKeepsPanelAndDock`, `pageHistoryReloadRestoresTheLayer`, `pageHistoryHardReloadRestoresTheLayer`). `CollabFixesLiveTest.covers_command_panel_state` 1 passed. `:test` `UiStateTest` 5 passed. Before the fix the new case failed: panel x 80 to 388, dock x 36 to 114. | Headed: HCR-43 and HCR-33. Drag the panel and dock, note `panel-state`, label Go, add a pin, `navigate` to `index.html`, back to `manual.html`, then `page-history --back`. Coordinates stay. The pin and coordinate label stay on index. The Go label returns on manual. |
 | 4 | Open | | | |
 | 11 | Open | | | |
 | 8, HCR-62 note | Open | | | |
