@@ -57,8 +57,9 @@ class BrowserLostRunIdTest {
         Files.createDirectories(project);
         String runId = "lost-" + command;
         Capture started = run(
-                "start", "--url=about:blank", "--browser=chrome-headless",
-                "--run-id=" + runId, project.toString());
+                "start", "--url=about:blank", "--browser=chrome-headless", project.toString());
+        // Owner decision OD2 (2026-11-28): start --run-id=X names the live session X. Start without a run id so
+        // the host session (live<hex>) differs from the run id the polls pass, which is the case this test covers.
         assertEquals(0, started.code, started.err + started.out);
         JsonNode node = JSON.readTree(project.resolve(".pickleball/live-browser/current.json").toFile());
         String hostSession = node.path("sessionId").asText("");

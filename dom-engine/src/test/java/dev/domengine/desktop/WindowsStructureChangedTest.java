@@ -3,6 +3,8 @@ package dev.domengine.desktop;
 import dev.domengine.tree.DomNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -39,6 +41,8 @@ class WindowsStructureChangedTest {
     }
 
     @Test
+    // Windows only: the structure listener is a PowerShell UI Automation subscription.
+    @EnabledOnOs(OS.WINDOWS)
     void subscribeAndCloseDoNotFailOffTheEvent() {
         WindowsStructureEvents.start("win-1");
         assertTrue(WindowsStructureEvents.listening("win-1"));
