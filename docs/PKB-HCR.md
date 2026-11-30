@@ -10,6 +10,10 @@ For a batch client, run `help batch` to check command coverage before submitting
 
 For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit.
 
+For session-local UI polling, take the overlay baseline with `ui-poll` at the start of the session and continue with its cursor. An explicit zero cursor can replay older retained events.
+
 For HCR-27, click a checklist item by name and check its state with `snap --include=placements`. For HCR-60, check that clearing local storage removes the page note and preserves the Pickleball dock key.
 
 For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.
+
+For HCR-38 and HCR-39, close the live session before running `pkb gc-runs --recordings --events` to clear stale recorder and collaboration event data. Use the current shipped `loading.html` for HCR-69. It provides the `mid` frame on `#frames` and the open shadow root on `#shadow`. HCR-47 and HCR-72 run without a project `URL.*` key.

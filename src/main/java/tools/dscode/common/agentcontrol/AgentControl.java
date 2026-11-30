@@ -1915,7 +1915,9 @@ public final class AgentControl {
             failed.body().put("fix", "run start --url= --browser=");
             return failed;
         }
-        List<Map<String, Object>> boxes = liveBoxes();
+        List<Map<String, Object>> boxes = liveBoxes().stream()
+                .filter(box -> !Boolean.TRUE.equals(box.get("control")))
+                .toList();
         List<Map<String, Object>> lines = new ArrayList<>();
         for (int index = 0; index < boxes.size(); index++) {
             Map<String, Object> box = boxes.get(index);

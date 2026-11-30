@@ -26,6 +26,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * (web.dev/articles/lcp, /cls, /inp, /fcp, /ttfb) with pickleball's own PerformanceObserver script, no library.
  */
 final class PerfCommands {
+    private static String outputPath(Path project, Path file) {
+        Path root = project.toAbsolutePath().normalize();
+        Path absolute = file.toAbsolutePath().normalize();
+        return (absolute.startsWith(root) ? root.relativize(absolute) : absolute).toString();
+    }
+
     static final String WORLD = "pkb-perf";
 
     /**
@@ -215,7 +221,7 @@ final class PerfCommands {
         }
         host.log("perf trace-stop bytes=" + Files.size(out));
         return ProtoJson.obj().put("op", "perf").put("mode", "trace-stop").put("format", "playwright".equals(running) ? "playwright" : "chrome")
-                .put("out", host.project().relativize(out.toAbsolutePath().normalize()).toString()).put("bytes", Files.size(out));
+                .put("out", outputPath(host.project(), out)).put("bytes", Files.size(out));
     }
 
     // ---- memory ----
@@ -274,7 +280,7 @@ final class PerfCommands {
         }
         host.log("memory snapshot bytes=" + written.get() + (truncated.get() ? " truncated" : ""));
         return ProtoJson.obj().put("op", "memory").put("mode", "snapshot").put("via", "cdp")
-                .put("out", host.project().relativize(out.toAbsolutePath().normalize()).toString()).put("bytes", written.get())
+                .put("out", outputPath(host.project(), out)).put("bytes", written.get())
                 .put("truncated", truncated.get()).put("maxMb", cap / 1024 / 1024);
     }
 }

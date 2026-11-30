@@ -1030,7 +1030,7 @@ public final class WorkbenchSessionCommands {
 
     /**
      * Tails {@code .pickleball/agent-events.jsonl}. No Workbench session is required.
-     * Exits 0 on the first match and 1 on timeout. Own {@code source=agent} lines stay hidden
+     * Exits 0 on the first match or a completed timeout. Own {@code source=agent} lines stay hidden
      * unless {@code --echo} or {@code --from=any}.
      */
     private static int followEvents(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {
@@ -1078,12 +1078,19 @@ public final class WorkbenchSessionCommands {
         else body.put("events", List.of(new LinkedHashMap<String, Object>(hit.event())));
         body.put("nextCursor", Integer.toString(hit.next()));
         body.put("elapsedMs", Math.max(0L, (System.nanoTime() - started) / 1_000_000L));
-        if (hit.exit() != 0) body.put("error", "timeout");
+        boolean interrupted = hit.exit() != 0 && Thread.currentThread().isInterrupted();
+        int exit = interrupted ? 1 : 0;
+        if (interrupted) {
+            body.put("error", "events follow interrupted");
+        } else if (hit.exit() != 0) {
+            body.put("status", "timeout");
+            body.put("sentence", "events follow timed out");
+        }
         Map<String, String> view = viewArgs(parsed);
         try {
             body = tools.dscode.common.agentfast.StandardView.applyBody(body, view);
             Map<String, Object> stamped = tools.dscode.common.agentfast.AgentEnvelope.apply(
-                    body, hit.exit(), "events", project, parsed.coordination().runId());
+                    body, exit, "events", project, parsed.coordination().runId());
             String printed = JSON.writeValueAsString(stamped);
             if ("lines".equals(view.get("format"))) {
                 printed = tools.dscode.common.agentfast.AgentEnvelope.renderLines(printed);
@@ -1096,7 +1103,7 @@ public final class WorkbenchSessionCommands {
             err.println("Workbench events failed: " + failure.getMessage());
             return 1;
         }
-        return hit.exit();
+        return exit;
     }
 
     private static Map<String, String> viewArgs(WorkbenchCommandLine.Parsed parsed) {

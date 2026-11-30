@@ -707,7 +707,9 @@ public final class TargetVerb {
     private static Outcome navigate(Path project, String runId, TargetSelector.Parsed target, Map<String, String> args) {
         String url = blank(args.get("url"));
         if (url.isBlank()) return fail("navigate", "navigate needs --url=<url|fixture:name|URL.key>");
-        if (FixturePages.isFixture(url)) url = FixturePages.resolve(url);
+        String fixture = FixturePages.isFixture(url) ? url.trim() : null;
+        boolean includeDataUrl = Boolean.parseBoolean(args.get("include-data-url"));
+        if (fixture != null) url = FixturePages.resolve(fixture);
         String lower = url.toLowerCase(Locale.ROOT);
         if (!(lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:")
                 || lower.startsWith("data:") || lower.startsWith("about:"))) {
@@ -731,7 +733,7 @@ public final class TargetVerb {
             String error = sent.path("errorText").asText("");
             if (!error.isBlank()) {
                 Outcome failed = fail("navigate", error);
-                failed.body().put("url", url.length() > 200 ? url.substring(0, 200) : url);
+                failed.body().put("url", navigationReplyUrl(url, fixture, includeDataUrl));
                 return failed;
             }
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(1000, timeoutMs(args)));
@@ -746,7 +748,7 @@ public final class TargetVerb {
             if (applied) tools.dscode.common.agentcontrol.AgentControl.replayNavigationPlacements(uiState);
             body.put("applied", applied);
             String now = href(cdp, "");
-            body.put("url", now.length() > 200 ? now.substring(0, 200) : now);
+            body.put("url", navigationReplyUrl(now, fixture, includeDataUrl));
             body.put("title", title(cdp));
             body.put("docVersion", docVersion(cdp));
             stamp(body, cdp, null);
@@ -755,6 +757,11 @@ public final class TargetVerb {
         } finally {
             page.release();
         }
+    }
+
+    private static String navigationReplyUrl(String url, String fixture, boolean includeDataUrl) {
+        if (fixture != null && url.startsWith("data:")) return includeDataUrl ? url : fixture;
+        return url.length() > 200 ? url.substring(0, 200) : url;
     }
 
     /** {@code upload --ref= --file=}: the same act, kind attach. */

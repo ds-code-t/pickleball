@@ -210,9 +210,11 @@ class PerfLiveTest {
         assertTrue(vitals.path("vitals").path("ttfb").isNumber(), vitals.toString());
         ok(p, "perf", "--trace-start", "--format=playwright", "--aria-snapshots");
         go(p);
-        JsonNode stopped = ok(p, "perf", "--trace-stop", "--out=out/trace.zip");
+        Path trace = temp.resolve("external-trace.zip").toAbsolutePath();
+        JsonNode stopped = ok(p, "perf", "--trace-stop", "--out=" + trace);
+        assertEquals(trace, Path.of(stopped.path("out").asText()), stopped.toString());
         assertEquals("playwright", stopped.path("format").asText());
-        assertTrue(Files.size(p.resolve("out/trace.zip")) > 0);
+        assertTrue(Files.size(trace) > 0);
     }
 
     @Test
@@ -224,9 +226,11 @@ class PerfLiveTest {
         JsonNode capped = ok(p, "memory", "--snapshot", "--out=out/capped.heapsnapshot", "--max-mb=1");
         assertTrue(capped.path("truncated").asBoolean(), capped.toString());
         assertEquals(1024 * 1024, Files.size(p.resolve("out/capped.heapsnapshot")));
-        JsonNode full = ok(p, "memory", "--snapshot", "--out=out/full.heapsnapshot");
+        Path heap = temp.resolve("external.heapsnapshot").toAbsolutePath();
+        JsonNode full = ok(p, "memory", "--snapshot", "--out=" + heap);
+        assertEquals(heap, Path.of(full.path("out").asText()), full.toString());
         assertFalse(full.path("truncated").asBoolean(), full.toString());
-        assertTrue(Files.readString(p.resolve("out/full.heapsnapshot")).startsWith("{\"snapshot\":"), "a V8 heap snapshot");
+        assertTrue(Files.readString(heap).startsWith("{\"snapshot\":"), "a V8 heap snapshot");
     }
 
     @Test

@@ -105,7 +105,9 @@ class WorkbenchSessionQueryTest {
 
         Capture usage = run("session", "info");
         assertEquals(2, usage.code);
-        assertTrue(usage.err.contains("Usage: session info <sessionId> [--json]"));
+        assertEquals(List.of("error: missing sessionId", "fix: help session-info"),
+                usage.err.stripTrailing().lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("session-info").contains("Usage: session info <sessionId> [--json]"));
 
         WorkbenchCommandLine.Parsed session = WorkbenchCommandLine.parse(
                 new String[]{"session", temp.toString()}
@@ -156,7 +158,9 @@ class WorkbenchSessionQueryTest {
 
         Capture usage = run("session", "hold");
         assertEquals(2, usage.code);
-        assertTrue(usage.err.contains("Usage: session hold <sessionId> [--json]"));
+        assertEquals(List.of("error: missing sessionId", "fix: help session-hold"),
+                usage.err.stripTrailing().lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("session-hold").contains("Usage: session hold <sessionId> [--json]"));
 
         Capture missing = run("session", "release", "missing", temp.toString());
         assertEquals(1, missing.code);

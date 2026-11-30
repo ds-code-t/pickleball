@@ -147,7 +147,9 @@ class WorkbenchCliProcessCoverageTest {
 
         Run missingInfo = launch("session", "info", "--json", consumer.toString());
         assertEquals(2, missingInfo.exit, missingInfo.err);
-        assertTrue(missingInfo.err.contains("Usage: session info"), missingInfo.err);
+        assertEquals(List.of("error: missing sessionId", "fix: help session-info"),
+                missingInfo.err.stripTrailing().lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("session-info").contains("Usage: session info"));
 
         for (String verb : List.of("play", "from-here", "pause")) {
             Run player = launch(verb, consumer.toString());

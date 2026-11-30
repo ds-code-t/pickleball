@@ -305,7 +305,8 @@ class WorkbenchCliSurfaceCoverageTest {
     void covers_command_note() throws Exception {
         Capture missing = agent("note", temp.toString());
         assertEquals(2, missing.code);
-        assertTrue(missing.err.contains("Usage: note"));
+        assertEquals(List.of("error: missing --text", "fix: help note"), missing.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("note").contains("Usage: note"));
         Capture capture = agent("note", temp.toString(), "--text=one line", "--agent=ada", "--run-id=note-1");
         assertEquals(0, capture.code, capture.err);
         String log = Files.readString(temp.resolve(".pickleball/agent-log"));
@@ -478,7 +479,8 @@ class WorkbenchCliSurfaceCoverageTest {
     void covers_command_execute_step() {
         Capture usage = session((launch) -> PortableProcess.exited(0), "execute-step", temp.toString());
         assertEquals(2, usage.code);
-        assertTrue(usage.err.contains("Usage: execute-step"), usage.err);
+        assertEquals(List.of("error: missing gherkin", "fix: help execute-step"), usage.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("execute-step").contains("Usage: execute-step"));
         Capture missing = session((launch) -> PortableProcess.exited(0),
                 "execute-step", temp.toString(), "--text=Given a step", "--ack-only");
         assertEquals(1, missing.code);
@@ -524,14 +526,16 @@ class WorkbenchCliSurfaceCoverageTest {
     void covers_command_open_scenario() {
         Capture capture = session((launch) -> PortableProcess.exited(0), "open-scenario", temp.toString());
         assertEquals(2, capture.code);
-        assertTrue(capture.err.contains("Usage: open-scenario"), capture.err);
+        assertEquals(List.of("error: missing --feature and --name", "fix: help open-scenario"), capture.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("open-scenario").contains("Usage: open-scenario"));
     }
 
     @Test
     void covers_command_example() {
         Capture capture = session((launch) -> PortableProcess.exited(0), "example", temp.toString());
         assertEquals(2, capture.code);
-        assertTrue(capture.err.contains("Usage: example"), capture.err);
+        assertEquals(List.of("error: missing --example", "fix: help example"), capture.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("example").contains("Usage: example"));
     }
 
     @Test
@@ -556,7 +560,8 @@ class WorkbenchCliSurfaceCoverageTest {
     void covers_command_insert_step() {
         Capture capture = session((launch) -> PortableProcess.exited(0), "insert-step", temp.toString());
         assertEquals(2, capture.code);
-        assertTrue(capture.err.contains("Usage: insert-step"), capture.err);
+        assertEquals(List.of("error: missing gherkin", "fix: help insert-step"), capture.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("insert-step").contains("Usage: insert-step"));
     }
 
     @Test
@@ -571,7 +576,10 @@ class WorkbenchCliSurfaceCoverageTest {
     void covers_command_diagnostic_run() {
         Capture capture = session((launch) -> PortableProcess.exited(0), "diagnostic-run", temp.toString());
         assertEquals(2, capture.code);
-        assertTrue(capture.err.contains("Usage: diagnostic-run"), capture.err);
+        assertEquals(List.of("error: missing --run", "fix: help diagnostic-run",
+                "--run is the diagnostic pack. --run-id selects the live session and is the pack when --run is omitted."),
+                capture.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("diagnostic-run").contains("Usage: diagnostic-run"));
     }
 
     @Test
@@ -1074,7 +1082,8 @@ class WorkbenchCliSurfaceCoverageTest {
         assertEquals("2.1.18", parse("use-version", "--version=2.1.18").version());
         Capture missing = agent("use-version", temp.toString());
         assertEquals(2, missing.code, missing.err);
-        assertTrue(missing.err.contains("Usage: use-version --version=<safe-version>"), missing.err);
+        assertEquals(List.of("error: missing --version", "fix: help use-version"), missing.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("use-version").contains("Usage: use-version --version=<safe-version>"));
         Path version = tools.dscode.control.protocol.PickleballLocalLayout.versionRootForProject(temp, "2.1.18");
         Files.createDirectories(version);
         Files.writeString(version.resolve("AGENT-GUIDE.md"), "guide\n");
@@ -1655,7 +1664,8 @@ class WorkbenchCliSurfaceCoverageTest {
         writeQueryFixture();
         Capture missing = agent("query", temp.toString());
         assertEquals(2, missing.code);
-        assertTrue(missing.err.contains("Usage: query"), missing.err);
+        assertEquals(List.of("error: missing op", "fix: help query"), missing.err.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("query").contains("Usage: query"));
         assertTrue(missing.out.contains("\"error\":\"missing op\""), missing.out);
         Capture runs = agent("query", "runs", temp.toString());
         assertEquals(0, runs.code, runs.err);

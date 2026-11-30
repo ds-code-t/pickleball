@@ -486,7 +486,7 @@ Tier: control.
 
 # help events
 Usage: events [--hooks] [--json] [--cursor=<token>] [--run-id=<id>] [--follow] [--until=<type|text=...>] [--timeout=<seconds>] [--type=<name>] [--echo] [--from=any] [--format=lines|json] [--fields=<a,b>] [--where=<k=v>] [--limit=<n>] [--budget=<bytes>] [--group=type|role] [--priority=on]
---follow tails .pickleball/agent-events.jsonl from the end of the file unless --cursor is set, so earlier lines are not returned. --until=human is a chat message, an answer, or an agent-UI click, not a keystroke. It exits on the first match in this process. It does not hop and it does not leave a child process. No Workbench session is required. --timeout default 30, max 120. 0 checks once. Own source=agent lines are hidden unless --echo or --from=any.
+--follow tails .pickleball/agent-events.jsonl from the end of the file unless --cursor is set, so earlier lines are not returned. --until=human is a chat message, an answer, or an agent-UI click, not a keystroke. It exits on the first match in this process. It does not hop and it does not leave a child process. No Workbench session is required. --timeout default 30, max 120. 0 checks once. A completed timeout exits 0 with status=timeout and nextCursor. Own source=agent lines are hidden unless --echo or --from=any.
 Tier: control.
 
 # help example
@@ -806,8 +806,8 @@ A short id (s1.h18) names that element and is not expanded to its accessible nam
 Tier: control.
 
 # help start
-Usage: start --url=<page> | --url-key=<URL.key> --browser=<chrome|edge|chrome-headless> [--headed] [--human] [--hold=<seconds|forever>] [--panel] [--size=1600x1000] [--env=KEY=VALUE]
-Opens the browser, navigates, and waits until GET /health is ok. fixture: names a built-in page. --panel opens the page panel. live-start is start. The reply includes the agent envelope. The page engine is Chrome DevTools. --engine=selenium is rejected. A start that does not become healthy names the stage, stops the partial Chrome, and prints the log tail. A bare --headed is true, including when the next token is another flag (--headed --panel, or --headed last). --human (or pkb_human_mode=on) locks the new session after a successful start. The owner is --agent (the same value as --agent-id). The child is LiveBrowserHost. Its classpath is this JVM's java.class.path when that path contains LiveBrowserHost, otherwise the versioned or .pickleball/workbench/classpath.cache when that file does, otherwise the classes that loaded this program. A Maven exec:java classpath that is only the classworlds launcher is not used. When none of those contain LiveBrowserHost, start fails and does not spawn.
+Usage: start --url=<page> | --url-key=<URL.key> --browser=<chrome|edge|chrome-headless> [--headed] [--human] [--hold=<seconds|forever>] [--panel] [--size=1600x1000] [--env=KEY=VALUE] [--include-data-url]
+Opens the browser, navigates, and waits until GET /health is ok. fixture: names a built-in page. The reply shows the fixture token; --include-data-url returns the full data URL. --panel opens the page panel. live-start is start. The reply includes the agent envelope. The page engine is Chrome DevTools. --engine=selenium is rejected. A start that does not become healthy names the stage, stops the partial Chrome, and prints the log tail. A bare --headed is true, including when the next token is another flag (--headed --panel, or --headed last). --human (or pkb_human_mode=on) locks the new session after a successful start. The owner is --agent (the same value as --agent-id). The child is LiveBrowserHost. Its classpath is this JVM's java.class.path when that path contains LiveBrowserHost, otherwise the versioned or .pickleball/workbench/classpath.cache when that file does, otherwise the classes that loaded this program. A Maven exec:java classpath that is only the classworlds launcher is not used. When none of those contain LiveBrowserHost, start fails and does not spawn.
 Tier: control.
 
 # help status

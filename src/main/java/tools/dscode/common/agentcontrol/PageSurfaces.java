@@ -113,7 +113,7 @@ public final class PageSurfaces {
                 var box = control.getBoundingClientRect();
                 if (box.width < 1 || box.height < 1) continue;
                 var snippet = ((control.getAttribute('aria-label') || control.innerText || control.tagName || '') + '').replace(/\\s+/g, ' ').trim().slice(0, 24);
-                out.push({id: 'control:' + String(control.tagName || 'el').toLowerCase() + ':' + (snippet || String(c)), x: box.left, y: box.top, w: box.width, h: box.height, card: false});
+                out.push({id: 'control:' + String(control.tagName || 'el').toLowerCase() + ':' + (snippet || String(c)), x: box.left, y: box.top, w: box.width, h: box.height, card: false, control: true});
               }
             }
             addRoot(document);

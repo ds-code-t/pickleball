@@ -778,9 +778,7 @@ final class WorkbenchCommandLine {
                 rewritten.add("--id=" + args[2].substring(args[2].indexOf('=') + 1));
                 index = 3;
             } else if (args.length < 3 || isFlag(args[2])) {
-                String fix = WorkbenchCliHelp.usage("session-" + verb);
-                if (fix == null) fix = "Usage: session " + verb + " <sessionId> [--json]";
-                throw new IllegalArgumentException(WorkbenchCliHelp.structured("missing sessionId", fix.strip()));
+                throw new IllegalArgumentException(WorkbenchCliHelp.usageError("missing sessionId", "session-" + verb));
             } else {
                 rewritten.add("--id=" + args[2]);
                 index = 3;

@@ -56,7 +56,7 @@ Pass criteria come from the reply fields, events, exit codes, and page text name
 
 ### S0 — once per run
 
-**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` and skip the tests that need them (HCR-36 iframe clause, HCR-47, HCR-52, HCR-72), or record them as not run.
+**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the current shipped `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
 
 1. Use the `3.0.0-spine` worktree at the SHA being tested. Run `.\gradlew.bat publishToMavenLocal`, then `.\maven-consumer-project\mvnw.cmd -f maven-consumer-project\pom.xml -U -q test-compile`.
 2. Set `$env:PKB_AGENT_POPUP_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` in every shell, so the popup host uses Chrome.
@@ -154,7 +154,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-04 (M-HL-04 start --human locks a new session)** — Role: A, then H. Covers: `start --human`, `humanRequested`. Run this after teardown, or in a second scratch project, never beside the main `start`.
 - Steps: `pkb start --url=fixture:form --browser=chrome --headed=true --human --run-id=solo`, then `pkb eval --expr=1 --run-id=solo`, then `pkb live-stop --all`.
-- Assert: `start` prints `human=on`, and `eval` exits 2 with the control-tier refusal.
+- Assert: `start` prints `human=on` and `url=fixture:form`, and `eval` exits 2 with the control-tier refusal.
 
 ### HV — human view and composite views
 
@@ -334,7 +334,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
 - Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
-- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
 
 ### LS — listeners and push
 
@@ -355,8 +355,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: in M-CA-01 and M-CH-01, the replies show `wake=push` and a `wakeMs`. Record the values.
 
 **HCR-48 (M-LS-05 Event streams (A))** — Covers: `observe`, `events`, `browser-events --follow`, `chat --follow`, `record --follow`.
-- Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` only on a Workbench worker session: on a `start` session `events --follow --type=...` fails `No healthy Workbench session`. On a `start` session use `pkb browser-events --follow --kinds=<kind>` for page events and `pkb chat --follow` for chat.
-- Assert: each stream returns those rows and ends on its timeout. A stream leaves no process behind (`doctor`).
+- Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` for page collaboration events. Use `browser-events --follow --kinds=<kind>` for browser protocol events and `chat --follow` for chat.
+- Assert: each stream ends on its timeout. Verify that `events --follow` exits 0 with `status: "timeout"` when no event matches before the deadline. A stream leaves no process behind (`doctor`).
 - Scope: the first browser-event follow observes future page activity for A's run. Use `--shared` when inspecting the combined view or activity captured earlier by another run.
 
 **HCR-49 (M-LS-06 Page errors and logpoints (H→A))** — Covers: `errors`, `logpoint`, source location.
@@ -434,7 +434,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-65 (M-DT-16 Performance, memory, screencast (A))** — Covers: `perf`, `memory`, `screencast`.
 - Steps (A): `pkb perf --metrics`, then `pkb perf --vitals`, `pkb perf --trace-start`, then H clicks Go, then `pkb perf --trace-stop --out=C:\pkb-manual\trace.json` and `pkb perf --report --slowest=3`. Then `pkb memory --gc`, `pkb memory --snapshot --out=C:\pkb-manual\h.heapsnapshot --max-mb=200`, `pkb screencast --start --frames-dir=C:\pkb-manual\frames --fps=2`, then H clicks Go, then `pkb screencast --stop`.
-- Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0.
+- Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0. The trace and heap replies show the absolute output paths under `C:\pkb-manual`.
 - Per-run check. On the browser started by helper, run `browser-events --start --run-id=agent`, then `perf --vitals --run-id=agent` and have H click Load data. `browser-events --status --run-id=agent` reports `run=agent`. `perf --report --run-id=agent` shows the vitals and completed request from the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample and request.
 
 **HCR-66 (M-DT-17 Audits, service workers, security, CSP, auth (A))** — Covers: `audits`, `sw`, `security`, `csp`, `net-auth`.

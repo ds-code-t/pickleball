@@ -960,7 +960,7 @@ public final class WorkbenchAgentCommands {
                 body.put("configs", RunConfigs.files(parsed.project(), runId));
             } else {
                 body.put("error", "No workspace for " + runId);
-                body.put("fix", WorkbenchCliHelp.usage("workspace-seed").strip());
+                body.put("fix", "help workspace-seed");
             }
             out.println(writeJson(body));
         } else {
@@ -1904,12 +1904,11 @@ public final class WorkbenchAgentCommands {
     private static int query(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {
         String op = queryOp(parsed.forwarded());
         if (op == null) {
-            String usage = WorkbenchCliHelp.usage("query");
             err.print(WorkbenchCliHelp.usageError("missing op", "query"));
             out.println(tools.dscode.control.protocol.JsonLite.write(Map.of(
                     "v", 1,
                     "error", "missing op",
-                    "fix", usage.strip()
+                    "fix", "help query"
             )));
             return 2;
         }
@@ -2282,7 +2281,7 @@ public final class WorkbenchAgentCommands {
             if (!KNOWN_FINISH_STATUSES.contains(status)) {
                 err.println(WorkbenchCliHelp.structured(
                         "finish --status must be one of PASSED, FAILED, EMPTY, TIMEOUT, STOPPED: " + status,
-                        WorkbenchCliHelp.usage("finish").strip()
+                        "help finish"
                 ));
                 return 2;
             }
@@ -2841,7 +2840,10 @@ public final class WorkbenchAgentCommands {
             // The Gherkin navigate rules: a URL.* config key, a literal http(s)/file/data/about URL, or fixture:<name>.
             String url = args.get("url");
             if ((url == null || url.isBlank()) && flag(parsed, "--url-key") != null) url = flag(parsed, "--url-key");
-            String resolved = url == null ? null : UrlKeys.resolve(parsed.project(), url);
+            String resolved = tools.dscode.common.agentfast.FixturePages.isFixture(url)
+                    ? url.trim() : UrlKeys.resolve(parsed.project(), url);
+            if (hasFlag(parsed, "--include-data-url")) args.put("include-data-url", "true");
+            copyFlag(args, parsed, "include-data-url");
             if (resolved != null && !resolved.isBlank()) args.put("url", resolved);
             else if (url != null) args.put("url", url);
             if (!args.containsKey("target")) args.put("target", "browser:auto");
