@@ -34,9 +34,14 @@ Usage: answer-wait --id=<question> [--timeout=<ms>] [--choices=a,b]
 Reads the choice for a question opened with ask or ask-and-wait --async. Same fields as ask-and-wait: id, value, choice, applied. Missing --id exits 2. Timeout exits 1 with error timeout and closes the card. The wait does not hold the command lane.
 Tier: control.
 
+# help aria-snap
+Usage: aria-snap [--boxes] [--depth=<n>] [--mode=ai] [--page=<url substring>]
+Prints Playwright's aria snapshot of the page (YAML of roles and names); --boxes adds element boxes, --depth limits nesting, --mode=ai adds [ref=eN] refs that act --aria-ref=eN --kind=click|type|hover|press|select acts on. snap --aria is the same view. Needs Playwright on the session.
+Tier: human.
+
 # help ask
 Usage: ask --say=<question>|@file [--choices=Yes,No] [--handle=<target>] [--id=<question>] [--sensitive=true] [--min-show=<ms>] [--run-id=<id>] [--type=text|choice|confirm] [--prompt=<question>|@file] [--options=<a,b>]
---min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a field targetable with --query=pkb-answer and a Send button with --purpose=card-send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
+--min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a field targetable with --query=pkb-answer and a Send button with --purpose=card-send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. An answered card drops the field name and the Send button while it shows the result. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
 Tier: control.
 
 # help ask-and-wait
@@ -389,6 +394,11 @@ Usage: call <tool> [--args-file=<json>] [--args-b64=<base64>] [--args=<json>|-] 
 Forwards one MCP tool to the shell. The controller is .pickleball/agent-controller.json. The reply is the agent envelope. An unmapped tool is error unavailable. An outer --human-override=<reason> is forwarded to the inner verb unless the JSON already has a human-override key. It stays owner-only and is logged.
 Tier: control.
 
+# help capture
+Usage: capture --target=<selector> --out=<file>
+--out is required. The file is the whole browser page PNG, or the desktop window PNG when --target is desktop. --query is not a capture flag and does not crop the image. An element crop is pw screenshot --out=<file> --selector=<selector>.
+Tier: human.
+
 # help capture-scenario
 Usage: capture-scenario [--url=<substring>] [--since=<epoch-ms>] [--until=<epoch-ms>] [--events=<file>] [--har=<file>] [--out=<feature>] [--run-id=<id>]
 --har reads HAR 1.2 entries (from har --stop or any browser) as the request events.
@@ -505,6 +515,11 @@ Usage: execute-steps --file=<steps.json> [--stop-on-fail]
 Runs a JSON array of {op,args} or one verb per line. A line whose first token is pw runs through PwCommand. A Given, When, Then, And, But, or * line stays on the Gherkin runner. Other lines stay verbs. Page verbs post to the live worker when it is up. doctor runs in this process. stopped is true only with --stop-on-fail. A failure without that flag says steps failed.
 Tier: control.
 
+# help explain
+Usage: explain --target=<selector> [--query=<text>]
+visible matches act: the element is shown, or it is not. A cover is not visible.
+Tier: human.
+
 # help export-guidance
 Usage: export-guidance [output-directory] [--warm]
 --warm writes classpath.cache, starts the controller, and prints warm=true, classpath=, pingMs=, and pingExit=. pingMs is the second ping.
@@ -615,6 +630,11 @@ Tier: control.
 Usage: inbox --write --to=<agent-id|any> --text=<one line> [--from=<agent-id>] [--run-id=<id>] | inbox --list|--take --agent=<id>
 Tier: control.
 
+# help input
+Usage: input --actions=<json>|@chain.json [--release] [--tab=<id> | --page=<url substring>] [--via=auto|bidi|cdp|playwright] | input --text=<s> --at=<short id>
+--text with --at and no --actions sends one Input.insertText. Otherwise runs a W3C action chain: sources of type key (keyDown/keyUp, W3C key code points such as \uE007 for Enter), pointer (mouse, pen or touch: pointerMove x/y with origin viewport or pointer, pointerDown/pointerUp button), wheel (scroll x/y deltaX/deltaY) and none (pause duration), tick by tick. BiDi input.performActions, then CDP Input.dispatch*, then Playwright mouse/keyboard/touchscreen. --release lets go of held keys and buttons. Human tier when every action is at coordinates or a key (an element origin needs BiDi and control).
+Tier: human.
+
 # help insert-step
 Usage: insert-step --text=<gherkin>
 Tier: control.
@@ -661,6 +681,15 @@ Usage: magnifier [--text=<caption>] [--zoom=<1-8>] [--handle=<id>] [--x=<px>] [-
 A short id (s1.h18) names that element and is not expanded to its accessible name. The live oval scales the copied target around its center so the label stays visible.
 Tier: control.
 
+# help mcp
+Usage: mcp
+Tier: control.
+
+# help navigate
+Usage: navigate (--url=<url|fixture:name|URL.key> | --url-key=<URL.key>) [--target=browser:auto] [--timeout=<ms>] [--run-id=<id>] [--include-data-url]
+Opens that address in the live start-host page with the Gherkin navigate rules (a URL.* config key, a literal http(s), file, data, or about URL, or fixture:<name>). Same-origin navigation restores labels and pins. The session, panel, and guide stay; the reply has url, title, and applied when the load completed. Fixture replies use fixture:<name>; --include-data-url returns the full data URL.
+Tier: control.
+
 # help note
 Usage: note --text=<one line> [--agent=<id>] [--run-id=<id>]
 Tier: control.
@@ -689,6 +718,11 @@ Tier: control.
 
 # help overlay-remove
 Usage: overlay-remove --id=<id> [--html=<page>]
+Tier: control.
+
+# help panel-open
+Usage: panel-open [--target=auto|page|popup] [--x=<px>] [--y=<px>] [--width=<px>] [--height=<px>] [--tab=chat|guide|recorder] [--title=<text>] [--theme=auto|light|dark] [--minimized=true|false] [--collapsed=true|panel|toolbar|false] [--run-id=<id>]
+The panel lives in the page's toolbar dock. --collapsed=true (or panel) opens it on its toolbar button; toolbar folds the whole dock to its handle; false expands both.
 Tier: control.
 
 # help pause
@@ -768,6 +802,11 @@ Tier: control.
 # help save
 Usage: save
 Tier: control.
+
+# help screenshot
+Usage: screenshot --out=<file> [--run-id=<id>]
+The PNG is closed before the reply, so the file can be opened immediately.
+Tier: human.
 
 # help selftest
 Usage: selftest ui --cpu [--component=panel]
@@ -863,10 +902,19 @@ Usage: validate [--tags=<expr>] [--name=<regex>] [--run-id=<id>] [--max-steps=<n
 Reports undefined steps, ambiguous glue, and unresolved RUN SCENARIO targets. Outline rows are expanded. Core steps count as defined. A long suite prints progress and stops at a step cap unless --max-steps or --all is set, and reports how many scenarios were skipped. Plain validate lists empty consumer step definitions (noop:true) and exits 1 when any are found. --noop is accepted. --noop with --tags still filters the feature scan and lists those noops. A non-empty body is not listed. Runs nothing. A flag this command does not use, including --quiet, is rejected with error: and fix:.
 Tier: control.
 
+# help wait
+Usage: wait --target=<selector> [--ref=<ref>] [--condition=mutation|network|load|navigation|mask|visible|hidden|enabled|detached|new-control|new-message|text=<text>|<text>] [--from=agent|human|any] [--since=<cursor>] [--timeout=<ms>] [--until-change [--selector=<css>] [--kinds=childList,attributes,text] [--attributes=a,b] [--contains=<text>] [--debounce=<ms>]]
+--until-change returns the first pushed DOM change batch in scope (wake=push). --condition=new-control wakes on pushed DOM changes instead of a 100 ms poll and reports mode=push and wake=push, or mode=poll and wake=poll when the page refuses the binding. --condition=new-message returns the first matching panel or chat message stored after the wait began. Use --since=<cursor> with a chat-read message id from the same channel (0 for empty history) to include retained messages with higher ids. --from: agent is agent messages only; human (the default) is that source and ignores agent; any and all are every source, including agent. The wait uses wake=push and does not move the chat cursor. --selector is CSS only: pass a snap id or ref as --ref. With neither, --until-change watches the whole document (pickleball's own UI is left out).
+Tier: human.
+
 # help wait-any
 Usage: wait-any [--answer=<question>] [--chat=human|agent|any] [--watch=<short id>:click] [--timeout=<ms>]
 Returns whichever condition comes first and names it in fired (answer, chat, or watch). At least one condition is required. Events already stored are ignored. --chat does not treat source=system as a message. A click for another id does not fire --watch. Run ids on the same live target share short ids. An unknown short id exits 1 with its id and a fix. An equal at prefers answer, then chat, then watch. Timeout exits 1 with error timeout. A bare timeout is milliseconds. A trailing s or ms wins. The wait does not hold the command lane.
 Tier: control.
+
+# help wait-for
+Usage: wait-for --target=<selector> --condition=<text> [--timeout=<ms>]
+Tier: human.
 
 # help watch
 Usage: watch --target=<selector> [--ref=<ref>] [--until=mutation|change|visible|hidden|text=<text>|click] [--kinds=<kinds>] [--duration=<ms, up to 120000>] [--selector=<css>] [--debounce=<ms>] [--attributes=a,b] [--contains=<text>] [--own]

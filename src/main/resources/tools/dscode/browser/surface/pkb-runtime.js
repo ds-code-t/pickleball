@@ -1725,6 +1725,16 @@
       var note = el('div', 'pkb-confirm');
       note.appendChild(document.createTextNode(spec.sensitive ? 'Answer sent' : 'Answer sent: ' + picked));
       node.appendChild(note);
+      // The result line stays. The field, Send, and choice buttons must not match the next card.
+      node.querySelectorAll('input, button').forEach(function (control) {
+        control.removeAttribute('aria-label');
+        control.removeAttribute('name');
+        control.removeAttribute('data-pkb-purpose');
+        control.setAttribute('aria-hidden', 'true');
+        control.style.display = 'none';
+        if ('disabled' in control) control.disabled = true;
+        if (control.tagName === 'BUTTON') control.textContent = '';
+      });
       if (btn) setFeedback(btn, 'sending');
       var ev = {type: 'answer', id: id, choice: picked, value: picked,
         cardToken: spec.cardToken, cardSession: spec.cardSession};

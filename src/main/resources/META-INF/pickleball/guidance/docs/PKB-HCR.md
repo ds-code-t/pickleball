@@ -10,7 +10,7 @@ From the consumer project, run `pkb hcr run` to create the M0 fixtures, a scoreb
 
 For a batch client, run `help batch` to check command coverage before submitting rows. The finite `aria-snap` (HCR-07), `drop` (HCR-42), `emulate` (HCR-56), and `page-history` (HCR-59) calls can each be sent as a JSON argument array.
 
-For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit.
+For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit. An answered card keeps the result line for about 1.5 seconds and no longer matches that field or Send button.
 
 For session-local UI polling, take the overlay baseline with `ui-poll` at the start of the session and continue with its cursor. An explicit zero cursor can replay older retained events.
 

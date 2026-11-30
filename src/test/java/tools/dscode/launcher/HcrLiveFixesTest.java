@@ -177,6 +177,34 @@ class HcrLiveFixesTest {
         assertTextQuestionAnswered();
     }
 
+    /** HCR-16 r2: an answered card still matched pkb-answer while it showed Answer sent, so the next field was ambiguous. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void answeredCardLeavesTheNextPkbAnswerUnambiguous() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=chat", "--minimized=false"));
+        JsonNode first = reply(agent("ask", "--type=text", "--prompt=First-code", "--id=q-one"));
+        assertTrue(first.path("shown").asBoolean(), first.toString());
+        reply(helper("act", "--kind=type", "--query=pkb-answer", "--value=one"));
+        reply(helper("act", "--kind=press", "--query=pkb-answer", "--value=Enter"));
+        assertTrue(mainValue("(() => { const card = document.querySelector('pkb-layer')?.shadowRoot"
+                + "?.querySelector('[data-pkb-card-id=\"ask-q-one\"]');"
+                + " return !!card && card.getAttribute('data-pkb-card-state') === 'answered'"
+                + " && card.textContent.includes('Answer sent'); })()"),
+                "the answered card must still be showing its result");
+        JsonNode second = reply(agent("ask", "--type=text", "--prompt=Second-code", "--id=q-two"));
+        assertTrue(second.path("shown").asBoolean(), second.toString());
+        JsonNode send = reply(helper("find", "--query=Send", "--purpose=card-send"));
+        assertEquals(1, send.path("items").size(), send.toString());
+        JsonNode typed = reply(helper("act", "--kind=type", "--query=pkb-answer", "--value=two"));
+        assertFalse(typed.toString().contains("ambiguous"), typed.toString());
+        reply(helper("act", "--kind=press", "--query=pkb-answer", "--value=Enter"));
+        JsonNode polled = reply(agent("ui-poll", "--id=q-two", "--after=0", "--wait=3"));
+        assertEquals("two", polled.path("value").asText(), polled.toString());
+        JsonNode firstPoll = reply(agent("ui-poll", "--id=q-one", "--after=0", "--wait=3"));
+        assertEquals("one", firstPoll.path("value").asText(), firstPoll.toString());
+    }
+
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
     void enterInPageFieldRunsKeydownAndSubmitsWithoutVisibleChange() throws Exception {
