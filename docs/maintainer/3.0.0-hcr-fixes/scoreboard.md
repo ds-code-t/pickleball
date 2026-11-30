@@ -162,3 +162,46 @@ Playwright batch and upload design and regression details are in [hcr-1129-pw-up
 Card polling, override audit and journal diagnostics are documented in [hcr-1129-poll-override-stderr.md](hcr-1129-poll-override-stderr.md).
 
 Checklist query, placement state, storage clear, find bounds and wait mode are documented in [hcr-1129-checklist-storage-find.md](hcr-1129-checklist-storage-find.md).
+
+
+## Consumer retest 2026-11-29 r2 (branch `3.0.0-hcr-1129b`, build `6ac7644`)
+
+Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only its own table.
+
+### Group A
+
+| Bug | Status | Commit | Tests | Headed check |
+|---|---|---|---|---|
+| 1, 14 | Open | | | |
+| 6, HCR-48 note | Open | | | |
+| 12 | Open | | | |
+| 15 | Open | | | |
+| 13 | Open | | | |
+| 2 | Open | | | |
+
+### Group B
+
+| Bug | Status | Commit | Tests | Headed check |
+|---|---|---|---|---|
+| 3, 9 | Open | | | |
+| 4 | Open | | | |
+| 11 | Open | | | |
+| 8, HCR-62 note | Open | | | |
+| 16 | Open | | | |
+| 5, HCR-56 note | Open | | | |
+
+### Group C
+
+| Item | Status | Commit | Tests | Before / after |
+|---|---|---|---|---|
+| 7 | Open | | | |
+| 10 | Open | | | |
+| Slowdowns | Open | | | |
+
+### Group D
+
+| Gap | Status | Commit | Tests | Headed check |
+|---|---|---|---|---|
+| HCR-29 Go placement | Open | | | |
+| hcr run `index.html`, `loading.html` | Open | | | |
+| `help mcp` `--tier=human` | Open | | | |
