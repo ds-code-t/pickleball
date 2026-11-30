@@ -125,7 +125,7 @@ final class BrowserAttach {
         public String jsonVersion(String httpBase) {
             try {
                 String base = httpBase.endsWith("/") ? httpBase : httpBase + "/";
-                HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+                HttpClient client = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
                 HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(base + "json/version"))
                         .timeout(Duration.ofSeconds(2)).GET().build(), HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() != 200) return null;

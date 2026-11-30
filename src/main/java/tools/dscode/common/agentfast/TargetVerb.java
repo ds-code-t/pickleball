@@ -4251,7 +4251,7 @@ public final class TargetVerb {
                     .GET()
                     .timeout(Duration.ofSeconds(5))
                     .build();
-            HttpResponse<String> body = HttpClient.newHttpClient().send(list, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> body = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newHttpClient()).send(list, HttpResponse.BodyHandlers.ofString());
             JsonNode pages = Jsons.MAPPER.readTree(body.body());
             if (!pages.isArray()) return "";
             for (JsonNode page : pages) {

@@ -18,7 +18,7 @@ import java.util.Optional;
  * {@code start} host is used. A session id selects that one process.
  */
 public final class LiveSessionAttach {
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private static final HttpClient HTTP = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
 
     /** {@code kind} is {@code worker} or {@code start}. */
     public record Attached(String kind, LiveBridgeFile.Bridge bridge) {

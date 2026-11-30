@@ -22,7 +22,7 @@ final class JdkWebSocket implements ProtocolSocket {
         if (uri == null) {
             throw new IllegalArgumentException("error: websocket URI is null.\nfix: Pass ws:// or wss://.");
         }
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+        HttpClient client = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         Holder holder = new Holder();
         try {
             WebSocket opened = client.newWebSocketBuilder()

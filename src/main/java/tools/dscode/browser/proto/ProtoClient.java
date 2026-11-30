@@ -22,7 +22,7 @@ import java.util.Objects;
  * (a child JVM on this classpath, detached, logging to {@code .pickleball/proto/host.log}) and sends one command.
  */
 public final class ProtoClient {
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private static final HttpClient HTTP = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
 
     private ProtoClient() {
     }

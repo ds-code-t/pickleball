@@ -67,7 +67,7 @@ public final class CdpSession implements AutoCloseable {
         if (trimmed.startsWith("ws://") || trimmed.startsWith("wss://")) return trimmed;
         try {
             String base = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
-            HttpResponse<String> response = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+            HttpResponse<String> response = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build())
                     .send(HttpRequest.newBuilder(URI.create(base + "/json/version")).timeout(Duration.ofSeconds(5)).build(),
                             HttpResponse.BodyHandlers.ofString());
             return ProtoJson.MAPPER.readTree(response.body()).path("webSocketDebuggerUrl").asText();

@@ -246,7 +246,7 @@ public final class PopupHost {
                     .timeout(Duration.ofSeconds(2))
                     .GET()
                     .build();
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newHttpClient()).send(request, HttpResponse.BodyHandlers.ofString());
             return response.statusCode() == 200;
         } catch (Exception failure) {
             return false;

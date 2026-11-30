@@ -66,7 +66,7 @@ public final class BrowserPorts {
             var host = tools.dscode.control.protocol.LiveHostFile.read(project).orElse(null);
             if (host == null || host.url() == null || host.url().isBlank()) return null;
             String base = host.url().endsWith("/") ? host.url().substring(0, host.url().length() - 1) : host.url();
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+            HttpClient client = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
             HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/health"))
                     .timeout(Duration.ofSeconds(3))
                     .header("Authorization", "Bearer " + host.token())
