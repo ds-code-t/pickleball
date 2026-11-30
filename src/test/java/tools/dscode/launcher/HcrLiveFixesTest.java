@@ -326,6 +326,31 @@ class HcrLiveFixesTest {
         assertTrue(mainValue("document.querySelector('#go').textContent === 'New row'"));
     }
 
+    /** HCR-46 r2 bug 13: title, script, style, and untagged pkb-* elements are not page text. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void waitForPageTextIgnoresTitleScriptStyleAndPkbElements() throws Exception {
+        start("<!DOCTYPE html><html><head><title>What is new</title><style>/* new look */</style></head><body>"
+                + "<button id=\"go\">Go</button>"
+                + "<script>window.started = new Date().getTime(); // new page</script>"
+                + "<noscript>new browser needed</noscript>"
+                + "<template><p>New template row</p></template>"
+                + "<pkb-note><span>New hint</span></pkb-note></body></html>");
+        Capture early = helper("wait-for", "--condition=New", "--timeout=400");
+        assertEquals(1, early.code, early.out + early.err);
+        assertTrue((early.out + early.err).contains("timeout"), early.out + early.err);
+
+        assertTrue(mainValue("(() => {setTimeout(() => document.querySelector('#go').textContent = 'New row', 500);"
+                + "return true;})()"));
+        JsonNode met = reply(helper("wait-for", "--condition=New", "--timeout=5000"));
+        JsonNode matched = met.path("items").isArray() && met.path("items").size() > 0
+                ? met.path("items").get(0).path("matched") : met.path("matched");
+        if (matched.isMissingNode()) matched = met.findPath("matched");
+        assertEquals("button", matched.path("tag").asText(), met.toString());
+        assertTrue(matched.path("text").asText().contains("New row"), met.toString());
+        assertFalse(matched.path("own").asBoolean(true), met.toString());
+    }
+
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
     void exactPageTextWaitIgnoresTaggedLightDom() throws Exception {

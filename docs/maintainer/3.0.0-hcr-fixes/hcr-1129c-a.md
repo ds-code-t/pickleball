@@ -45,8 +45,22 @@ Not reproduced, and no code change. Each hypothesis below was tried live on head
 
 Still open: the reply from the 62 ms run was not kept. The next consumer run should save the full `wait-for` reply and run `find --query=New --fields=role,name,tag,frame` right after an early return. That names the node that matched.
 
+### Second pass: a confirmed early-return path, and the matched node in the reply
+
+The exact 62 ms consumer cause is still not proven, because that reply was lost. But a code read found a matching path that does return early, and a live test reproduced it.
+
+A bare-text wait (`wait-for --condition=New`) polls `locate`. When no hit is a page hit, `locate` adds `namedWords`, which matches a word anywhere in `HtmlTree.textOf(node)`. That text includes `<script>`, `<style>`, `<noscript>` and `<head>`/`<title>` text, and `excludeInjectedUi` only removed nodes with a `data-pkb-*` marker. So any `new` in an inline script (`new Date()`), a style comment, or the title made `html` or `body` match on the first poll. `waitForPageTextIgnoresTitleScriptStyleAndPkbElements` failed before the fix: `ok:true` after 184 ms with title `What is new` and no "New" text in the body. The `text=` path already skipped script, style and head, so the two forms disagreed.
+
+Fix (`TargetVerb`):
+
+- `excludeNonPageText` replaces `excludeInjectedUi` for page text conditions. It also drops any `pkb-*` element and `head`, `title`, `script`, `style`, `noscript` and `template` before matching.
+- A met bare-text wait adds `matched` to the reply: `tag`, `role`, `name`, `text` (120 chars), `id`, `own`, `displayed`, `frame`. The next unexpected early return names its node from the reply itself.
+- `act --condition` keeps its existing scope (`pageTextOnly=false`), and title, url and ref conditions are unchanged.
+
+Compatibility: a bare-text wait no longer matches unrendered text. A wait on a document title uses `title=`, which is unchanged.
+
 ## STATUS
 
 - Bug 2: fixed (`RetestFixesLiveTest.inputStepRowReachesTheAgentAfterTheHelperSnapsBetweenSteps`).
-- Bug 13: not reproduced. No code change. The ruled-out list is above.
-- Docs: `docs/dynamic-control-api.md` (`ui-poll` shared overlay stream) and `docs/agent/feature-map.md`.
+- Bug 13: the consumer run is still not reproduced. A confirmed early-return path (unrendered head, script and style text) is fixed, and the reply now carries `matched` (`HcrLiveFixesTest.waitForPageTextIgnoresTitleScriptStyleAndPkbElements`).
+- Docs: `docs/dynamic-control-api.md` (`ui-poll` shared overlay stream; `wait` page text scope and `matched`) and `docs/agent/feature-map.md`.

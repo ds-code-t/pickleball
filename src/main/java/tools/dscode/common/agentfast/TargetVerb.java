@@ -1134,7 +1134,8 @@ public final class TargetVerb {
                         timeoutMs(args),
                         scopedFrame(runId, target),
                         enteredSession(page.session.connection(), runId),
-                        false);
+                        false,
+                        null);
                 String titleAfter = title(page.session.connection());
                 String after = docVersion(page.session.connection());
                 if (wantDiff) {
@@ -1934,6 +1935,7 @@ public final class TargetVerb {
             String newControl = null;
             String wake = null;
             Map<String, Object> change = null;
+            DomNode[] textHit = new DomNode[1];
             if ("true".equals(args.get("until-change"))) {
                 change = waitUntilChange(page.session.connection(), args, ref, timeout);
                 met = change != null;
@@ -1950,7 +1952,7 @@ public final class TargetVerb {
             } else if ("event".equals(mode)) {
                 met = waitEvent(project, runId, page.session.connection(), condition, timeout, session);
             } else {
-                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session, true);
+                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session, true, textHit);
             }
             if (!met) {
                 Outcome failed = fail("wait", "timeout");
@@ -1971,6 +1973,7 @@ public final class TargetVerb {
             if (newControl != null) body.put("control", newControl);
             if (wake != null) body.put("wake", wake);
             if (change != null) body.put("change", change);
+            if (textHit[0] != null) body.put("matched", matchedNode(textHit[0]));
             body.put("docVersion", after);
             body.put("title", titleAfter);
             List<SnapRow> rowsAfter = wantDiff
@@ -3658,11 +3661,12 @@ public final class TargetVerb {
             long timeout,
             Map<String, String> flags,
             String sessionId,
-            boolean pageTextOnly
+            boolean pageTextOnly,
+            DomNode[] matched
     ) {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeout));
         while (true) {
-            if (conditionMet(cdp, condition, query, flags, sessionId, pageTextOnly)) return true;
+            if (conditionMet(cdp, condition, query, flags, sessionId, pageTextOnly, matched)) return true;
             if (System.nanoTime() >= deadline) return false;
             sleep(50);
         }
@@ -3675,7 +3679,8 @@ public final class TargetVerb {
             String query,
             Map<String, String> flags,
             String sessionId,
-            boolean pageTextOnly
+            boolean pageTextOnly,
+            DomNode[] matched
     ) {
         if (condition.startsWith("title=")) {
             return condition.substring("title=".length()).equals(title(cdp, sessionId));
@@ -3696,7 +3701,7 @@ public final class TargetVerb {
             }
             try {
                 DomNode root = tree(cdp);
-                if (pageTextOnly) excludeInjectedUi(root);
+                if (pageTextOnly) excludeNonPageText(root);
                 if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                     root = Frames.scope(root, flags);
                 }
@@ -3710,22 +3715,62 @@ public final class TargetVerb {
         if (text.isBlank() || EVENT_CONDITIONS.contains(text)) return !title(cdp, sessionId).isBlank();
         try {
             DomNode root = tree(cdp);
-            if (pageTextOnly) excludeInjectedUi(root);
+            if (pageTextOnly) excludeNonPageText(root);
             if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                 root = Frames.scope(root, flags);
             }
-            return !locate(root, text, Map.of()).isEmpty();
+            List<DomNode> hits = locate(root, text, Map.of());
+            if (hits.isEmpty()) return false;
+            if (matched != null && matched.length > 0) matched[0] = hits.get(0);
+            return true;
         } catch (RuntimeException failure) {
             return false;
         }
     }
 
-    /** Drop the subtrees before matching so parent text cannot include injected descendants. */
-    private static void excludeInjectedUi(DomNode node) {
+    /**
+     * Page text is rendered body text. Drop Pickleball's injected UI, any {@code pkb-*} element, and text the page
+     * never renders ({@code head} and its {@code title}, {@code script}, {@code style}, {@code noscript},
+     * {@code template}) before matching, so a parent's text cannot include them either.
+     */
+    private static void excludeNonPageText(DomNode node) {
         if (node == null) return;
-        node.children.removeIf(TargetVerb::isInjectedUi);
-        for (DomNode child : node.children) excludeInjectedUi(child);
-        for (DomNode shadow : node.shadowRoots) excludeInjectedUi(shadow);
+        node.children.removeIf(TargetVerb::notPageText);
+        for (DomNode child : node.children) excludeNonPageText(child);
+        for (DomNode shadow : node.shadowRoots) excludeNonPageText(shadow);
+    }
+
+    private static boolean notPageText(DomNode node) {
+        if (node == null || node.nodeType != 1) return false;
+        if (isInjectedUi(node)) return true;
+        String tag = node.tag();
+        if (tag.startsWith("pkb-")) return true;
+        return switch (tag) {
+            case "head", "title", "script", "style", "noscript", "template" -> true;
+            default -> false;
+        };
+    }
+
+    /** The node a page text wait matched, so an unexpected early return names it. */
+    private static Map<String, Object> matchedNode(DomNode node) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tag", node.tag());
+        String role = role(node);
+        if (role != null && !role.isBlank()) out.put("role", role);
+        String name = name(node);
+        if (name != null && !name.isBlank()) out.put("name", clipText(name));
+        out.put("text", clipText(HtmlTree.textOf(node)));
+        String id = attr(node, "id");
+        if (!id.isBlank()) out.put("id", id);
+        out.put("own", pkbOwned(node));
+        out.put("displayed", node.displayed);
+        out.put("frame", node.frameId == null ? "" : node.frameId);
+        return out;
+    }
+
+    private static String clipText(String text) {
+        String flat = text == null ? "" : text.replaceAll("\\s+", " ").trim();
+        return flat.length() > 120 ? flat.substring(0, 120) : flat;
     }
 
     /** Direct visible text in the entered frame. Script and style text and another document's name do not match. */
