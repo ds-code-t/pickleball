@@ -3,6 +3,8 @@ package dev.domengine.desktop;
 import dev.domengine.tree.DomNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Live Windows attach. A structure change on a real window drops the cached tree
  * through the UI Automation listener, and close stops that listener.
  */
+// Windows only: both methods watch a real window through the PowerShell UI Automation listener.
+@EnabledOnOs(OS.WINDOWS)
 class WindowsStructureLiveTest {
     private Process window;
     private Path stopFile;

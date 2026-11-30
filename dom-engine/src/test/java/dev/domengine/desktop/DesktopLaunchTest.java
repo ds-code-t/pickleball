@@ -5,6 +5,8 @@ import dev.domengine.cli.CliResult;
 import dev.domengine.cli.DomEngineMain;
 import dev.domengine.json.Jsons;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -24,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DesktopLaunchTest {
     @Test
+    // Windows only: desktop launch drives a Swing frame through Windows UI Automation; other OSes refuse (otherOperatingSystemsRefuse).
+    @EnabledOnOs(OS.WINDOWS)
     void windowsLaunchAttachesToTheFrame() throws Exception {
         assertTrue(DesktopLaunch.supportedOs(System.getProperty("os.name")), System.getProperty("os.name"));
         try (Held held = open()) {

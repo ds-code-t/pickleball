@@ -3,6 +3,8 @@ package dev.domengine.desktop;
 import dev.domengine.cli.CliResult;
 import dev.domengine.cli.DomEngineMain;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DesktopScreenshotVerbTest {
     @Test
+    // Windows only: it captures the frame opened by the Windows-only desktop launch.
+    @EnabledOnOs(OS.WINDOWS)
     void capturesTheLaunchFrameAndSourceDoesNotNameGrim() throws Exception {
         String source = Files.readString(sourceFile());
         assertFalse(source.contains("grim"), "DesktopScreenshot must not mention grim");
