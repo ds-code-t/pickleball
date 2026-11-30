@@ -159,6 +159,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-slowdowns.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-for-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-client-journal.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-desktop-notepad-snap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
