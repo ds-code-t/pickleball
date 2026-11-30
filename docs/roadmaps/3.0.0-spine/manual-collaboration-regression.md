@@ -358,7 +358,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder and event data, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder data, events, session cards, overlay answers, and chat logs, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 

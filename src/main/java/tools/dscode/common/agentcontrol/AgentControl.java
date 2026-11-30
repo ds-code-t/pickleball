@@ -23,6 +23,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -168,6 +169,10 @@ public final class AgentControl {
     public static void armChatCursor(Path project, String runId) throws IOException {
         ChatCursor.arm(project, runId, "run");
         ChatCursor.arm(project, runId, "overlay");
+        String live = ChatChannel.resolve(project, null);
+        if (live != null && !live.isBlank() && !"run".equals(live) && !"overlay".equals(live)) {
+            ChatCursor.arm(project, runId, live);
+        }
         EventCursor.arm(project, runId, null);
     }
 
@@ -621,7 +626,7 @@ public final class AgentControl {
         );
         Map<String, Object> body = ok("Chat message stored for this run channel.");
         body.put("message", ChatLog.toMap(message));
-        boolean delivered = "run".equals(message.channel()) && PageSurfaces.pushChat(panelRow(message));
+        boolean delivered = PageSurfaces.pushChat(panelRow(message));
         body.put("sentId", message.id());
         body.put("status", delivered ? "delivered" : "stored");
         // The popup draws ledger rows whose op is chat. A stored ChatLog line alone is not visible.
@@ -630,6 +635,54 @@ public final class AgentControl {
                     project, runId, "chat", "chat", "", "", message.text(), "", "");
         }
         return new Result(0, body);
+    }
+
+    /**
+     * Rows the in-page chat pane and {@code snap --include=chat} show: the newest
+     * lines of the {@code run} channel and the spine session channel, after the
+     * cursor armed for this live session.
+     */
+    public static List<Map<String, Object>> sessionChatRows(Path project, String runId) throws IOException {
+        List<String> channels = new ArrayList<>();
+        channels.add("run");
+        String liveChannel = ChatChannel.resolve(project, null);
+        if (liveChannel != null && !liveChannel.isBlank() && !"run".equals(liveChannel)) channels.add(liveChannel);
+        List<ChatLog.Message> chosen = new ArrayList<>();
+        for (String channel : channels) {
+            String after = cursorFor(project, runId, channel);
+            List<ChatLog.Message> rows = after == null
+                    ? new ArrayList<>(ChatLog.history(project, runId, channel, 50))
+                    : new ArrayList<>(ChatLog.poll(project, runId, channel, after));
+            if (rows.size() > 50) rows = new ArrayList<>(rows.subList(rows.size() - 50, rows.size()));
+            chosen.addAll(rows);
+        }
+        chosen.sort(Comparator.comparing(message -> message.at() == null ? "" : message.at()));
+        if (chosen.size() > 50) chosen = new ArrayList<>(chosen.subList(chosen.size() - 50, chosen.size()));
+        List<Map<String, Object>> history = new ArrayList<>();
+        for (ChatLog.Message message : chosen) history.add(panelRow(message));
+        return history;
+    }
+
+    /** Cursor for this run, or the live consumer session when a helper run id has no file of its own. */
+    static String cursorFor(Path project, String runId, String channel) {
+        String cursor = ChatCursor.after(project, runId, channel);
+        if (cursor != null) return cursor;
+        String live = ChatLog.liveScope(project);
+        if (live == null || live.isBlank() || live.equals(runId == null ? "" : runId)) return null;
+        return ChatCursor.after(project, live, channel);
+    }
+
+    /** Draws a stored chat row in an open panel. A missing page leaves the row stored only. */
+    public static boolean showStoredChat(Map<String, Object> message) {
+        if (message == null || message.get("text") == null) return false;
+        Map<String, Object> row = new LinkedHashMap<>();
+        Object id = message.get("id");
+        row.put("id", id == null || String.valueOf(id).isBlank() ? "" : "c" + id);
+        row.put("source", message.getOrDefault("source", "agent"));
+        row.put("agent", message.getOrDefault("agent", ""));
+        row.put("text", message.get("text"));
+        row.put("at", message.getOrDefault("at", ""));
+        return PageSurfaces.pushChat(row);
     }
 
     private static Map<String, Object> panelRow(ChatLog.Message message) {
@@ -730,9 +783,7 @@ public final class AgentControl {
             return popup;
         }
         PageSurfaces.drainPanelChat(project, runId);
-        List<Map<String, Object>> history = new ArrayList<>();
-        for (ChatLog.Message message : ChatLog.history(project, runId, null, 50)) history.add(panelRow(message));
-        spec.put("history", history);
+        spec.put("history", sessionChatRows(project, runId));
         String reply = PageSurfaces.runtimeCall("panelOpen", spec, true);
         if (reply == null || reply.isBlank() || "null".equals(reply)) return fail(1, "panel did not open on the page");
         CompositeLog.info("panel", "open " + reply);

@@ -159,6 +159,8 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-slowdowns.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-for-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-chat-history.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`
 - `docs/maintainer/3.0.0-hcr-fixes/placements-in-h-views.md`
@@ -1132,6 +1134,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/common/agentcontrol/ChatChannelTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ChatCursorTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ChatLockChild.java`
+- `src/test/java/tools/dscode/common/agentcontrol/ChatPaneHistoryTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ConsumerFixesP2WaitTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/ConsumerFixesP4WaitTest.java`
 - `src/test/java/tools/dscode/common/agentcontrol/DialogBlocksBindingTest.java`
@@ -1469,6 +1472,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/SecretRedactionTest.java`
 - `src/test/java/tools/dscode/launcher/SessionExemptTest.java`
 - `src/test/java/tools/dscode/launcher/SessionHealthWaitTest.java`
+- `src/test/java/tools/dscode/launcher/SessionHistoryGcTest.java`
 - `src/test/java/tools/dscode/launcher/SessionRequiredTest.java`
 - `src/test/java/tools/dscode/launcher/SharedSessionCliTest.java`
 - `src/test/java/tools/dscode/launcher/ShortIdPlacementTest.java`

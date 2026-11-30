@@ -406,8 +406,8 @@ Sends one raw Chrome DevTools Protocol command to the current page through a Pla
 Tier: control.
 
 # help chat
-Usage: chat send --text=<message> [--channel=<name>] [--ref=<handle>] [--action=<name>] [--session=<id>] | chat list [--channel=<name>] [--session=<id>] | chat --follow [--timeout=<seconds>]
-The default channel is the spine session id. pkb_chat_channel=run shares the run channel. chat --follow is the stream. chat list is one shot.
+Usage: chat send --text=<message> [--channel=<name>] [--ref=<handle>] [--action=<name>] [--session=<id>] | chat list [--channel=<name>] [--session=<id>] | chat --follow [--timeout=<seconds>] [--after=0]
+The default channel is the spine session id. pkb_chat_channel=run shares the run channel. chat --follow starts at now and prints messages that arrive after it. chat --follow --after=0 replays the stored channel. chat list is one shot.
 Tier: control.
 
 # help chat-history
@@ -540,7 +540,7 @@ Tier: control.
 
 # help gc-runs
 Usage: gc-runs [--dry-run] [--recordings] [--events]
-Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings or --events, cleans only the selected recorder state and stream or shared event journal. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
+Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings, cleans the recorder draft and interaction stream. With --events, cleans the shared event journal, the session card store, overlay answers, and chat logs. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
 Tier: control.
 
 # help gc-versions
