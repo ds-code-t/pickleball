@@ -1227,6 +1227,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/NodeStepHostTest.java`
 - `src/test/java/tools/dscode/launcher/NodeStepHostTsTest.java`
 - `src/test/java/tools/dscode/launcher/NoopGlueModeTest.java`
+- `src/test/java/tools/dscode/launcher/NotepadSnapLiveTest.java`
 - `src/test/java/tools/dscode/launcher/OffsetFrameClickTest.java`
 - `src/test/java/tools/dscode/launcher/OneCallActTest.java`
 - `src/test/java/tools/dscode/launcher/OopifAutoAttachTest.java`
