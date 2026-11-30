@@ -6,6 +6,8 @@ After a successful `export-guidance`, load `.pickleball/AGENT-GUIDE.md` first, t
 
 Invoke with `Run PKB-HCR` (the whole catalog), `Run PKB-HCR HCR-12` (one test), or `Run PKB-HCR paired only`. The whole catalog runs only when the project owner explicitly asks.
 
+From the consumer project, run `pkb hcr run` to create the M0 fixtures, a scoreboard skeleton and both notes files in a fresh `.pickleball/hcr/run-*/` directory. Follow the printed S0 commands for the local server and headed session. If `python` on PATH is a Windows Store alias, use the full path to your installed Python executable for the server command. Open the run's `PKB-HCR.md` for paths to its fixtures. See `pkb help hcr`.
+
 For a batch client, run `help batch` to check command coverage before submitting rows. The finite `aria-snap` (HCR-07), `drop` (HCR-42), `emulate` (HCR-56), and `page-history` (HCR-59) calls can each be sent as a JSON argument array.
 
 For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit.

@@ -18,6 +18,8 @@ PKB-HCR fixes (2026-11-28 run on a consumer project). `aria-snap` and `snap --ar
 
 PKB-HCR teardown timing (2026-11-29 consumer retest). On Windows, `live-stop --all` skips `taskkill` for Chrome processes that have already exited.
 
+PKB-HCR setup (2026-11-29 consumer retest). `pkb hcr run` prepares M0 fixtures, notes and a scoreboard in a fresh project-local folder and prints the S0 headed setup.
+
 PKB-HCR reply and catalog cleanup (2026-11-29 consumer retest). Usage fixes point to help in one line, `ui-verify` counts placements, fixture replies opt in to full data URLs, event follow reports a successful timeout, and trace and heap replies use absolute paths for external files. The catalog explains explicit UI history replay, capture scope and recorder cleanup.
 
 PKB-HCR-18/02/49 (2026-11-29 consumer retest). Card-scoped `ui-poll` returns only matching event IDs. Each accepted owner override generates one audit row. Cross-store startup filters Windows SQLite DLL cleanup stacks with Logback and JUL while failed journal writes still report an error and fix.

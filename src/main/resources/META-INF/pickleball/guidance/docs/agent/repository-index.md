@@ -684,6 +684,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/CompositeCommands.java`
 - `src/main/java/tools/dscode/launcher/ConsumerReadyCommands.java`
 - `src/main/java/tools/dscode/launcher/CrossStore.java`
+- `src/main/java/tools/dscode/launcher/HcrCli.java`
 - `src/main/java/tools/dscode/launcher/LeaseHold.java`
 - `src/main/java/tools/dscode/launcher/NodeStepHost.java`
 - `src/main/java/tools/dscode/launcher/OcrSetup.java`

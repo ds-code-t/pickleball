@@ -56,6 +56,8 @@ Pass criteria come from the reply fields, events, exit codes, and page text name
 
 ### S0 — once per run
 
+Run `pkb hcr run` from the consumer root (or pass `--project=<dir>`) to prepare a fresh scoreboard, notes and M0 files under `.pickleball/hcr/run-*/`. Open the `PKB-HCR.md` in that directory for the run-specific paths. Follow the printed S0 commands for the server and headed session. Copy only the extra site pages your selected cases require into the generated site directory. The steps below also support manual setup.
+
 **Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the current shipped `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
 
 1. Use the `3.0.0-spine` worktree at the SHA being tested. Run `.\gradlew.bat publishToMavenLocal`, then `.\maven-consumer-project\mvnw.cmd -f maven-consumer-project\pom.xml -U -q test-compile`.
@@ -72,6 +74,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 
 `manual.html`:
 
+<!-- hcr-fixture: site/manual.html -->
 ```html
 <!DOCTYPE html><html><head><title>Manual</title><script src="manual.js" defer></script></head><body>
 <h1>Manual collaboration page</h1>
@@ -97,6 +100,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 
 `manual.js`. The line numbers matter for M-LS-06:
 
+<!-- hcr-fixture: site/manual.js -->
 ```js
 function boom() {
   throw new Error('manual-boom');
@@ -125,8 +129,48 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ```
 
-Also write `data.json` (`{"v":"real"}`), `data.txt` (`manual download`), `sw.js` (`self.addEventListener('fetch', () => {});`), `C:\pkb-manual\a.txt` and `C:\pkb-manual\b.txt` (one line each), and `C:\pkb-manual\guide-steps.json`:
+Add these files to the site directory.
 
+`data.json`
+
+<!-- hcr-fixture: site/data.json -->
+```json
+{"v":"real"}
+```
+
+`data.txt`
+
+<!-- hcr-fixture: site/data.txt -->
+```text
+manual download
+```
+
+`sw.js`
+
+<!-- hcr-fixture: site/sw.js -->
+```js
+self.addEventListener('fetch', () => {});
+```
+
+Add these files alongside the site directory.
+
+`C:\pkb-manual\a.txt`
+
+<!-- hcr-fixture: a.txt -->
+```text
+manual attachment A
+```
+
+`C:\pkb-manual\b.txt`
+
+<!-- hcr-fixture: b.txt -->
+```text
+manual attachment B
+```
+
+`C:\pkb-manual\guide-steps.json`
+
+<!-- hcr-fixture: guide-steps.json -->
 ```json
 [{"t":"#email","say":"Enter \"abc\" in this textbox","do":"input","expect":"abc"},{"t":"#go","say":"Now click Go","do":"click"}]
 ```

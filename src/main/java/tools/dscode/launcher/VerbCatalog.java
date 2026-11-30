@@ -203,6 +203,8 @@ public final class VerbCatalog {
             add(rows, name, workbenchSource(name), workbenchEntry(name));
         }
         add(rows, "batch", "workbench", "tools.dscode.launcher.BatchClient.run");
+        add(rows, "hcr", "workbench", "tools.dscode.launcher.HcrCli.run");
+        add(rows, "hcr run", "workbench", "tools.dscode.launcher.HcrCli.run");
         add(rows, "store", "store", STORE);
         for (String command : StoreCli.COMMANDS) {
             add(rows, "store " + command, "store", STORE);

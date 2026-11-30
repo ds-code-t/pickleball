@@ -143,6 +143,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-dialog-policy.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-event-run-tagging.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-frame-tabs.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-hcr-run.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-human-lock-order.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-navigate-labels.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-noise-docs.md`
@@ -890,6 +891,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/CompositeCommands.java`
 - `src/main/java/tools/dscode/launcher/ConsumerReadyCommands.java`
 - `src/main/java/tools/dscode/launcher/CrossStore.java`
+- `src/main/java/tools/dscode/launcher/HcrCli.java`
 - `src/main/java/tools/dscode/launcher/LeaseHold.java`
 - `src/main/java/tools/dscode/launcher/NodeStepHost.java`
 - `src/main/java/tools/dscode/launcher/OcrSetup.java`

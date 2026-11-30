@@ -8,6 +8,10 @@ All consumers, including tooling that uses dynamic control, depend only on Pickl
 
 Installing Pickleball with no control handler and never invoking the bundled control API preserves normal execution behavior. Dynamic execution, Mapping interception, bridge startup, browser/service evidence, breakpoints, and Step Overrides are opt-in.
 
+## Manual collaboration retest setup
+
+Run `pkb hcr run [--project=<dir>]` to prepare a fresh `.pickleball/hcr/run-*/` directory with the M0 fixtures, run-specific catalog, scoreboard and both notes files. The command prints the S0 steps for serving the site and starting a headed session. It runs before a spine session exists and requires no credentials. See [PKB-HCR](PKB-HCR.md) and `pkb help hcr`.
+
 ## Map edits on a fork
 
 `engine map show --run=<id> --step=<ord> [--json]` prints the map for that step: name, value, and parent name. JSON includes `boundRun` and `boundStep`. A secret value is `~MASK;`. `engine map set` writes a `kind=map` delta on the current fork and refuses a cleartext secret. It does not modify the original run. `PreStepHook` applies those deltas immediately before the step. The step and its children see the keys. Earlier steps and later steps that are not descendants do not.

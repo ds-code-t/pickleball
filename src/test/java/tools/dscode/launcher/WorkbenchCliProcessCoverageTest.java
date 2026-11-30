@@ -34,6 +34,51 @@ class WorkbenchCliProcessCoverageTest {
     Path temp;
 
     @Test
+    void hcrRunPreparesAnIndependentConsumerRetest() throws Exception {
+        Path project = Files.createDirectory(temp.resolve("consumer project"));
+        Run run = launch("hcr", "run", "--project=" + project);
+        assertEquals(0, run.exit, run.err);
+        assertTrue(run.out.contains("## S0 \u2014") && run.out.contains("## M0 \u2014"), run.out);
+        assertTrue(run.out.contains("http://127.0.0.1:8765/manual.html"), run.out);
+        Path runs = project.resolve(".pickleball/hcr");
+        Path prepared;
+        try (var entries = Files.list(runs)) {
+            prepared = entries.findFirst().orElseThrow();
+        }
+        assertTrue(run.out.contains("--directory '" + prepared.resolve("site") + "'"), run.out);
+        assertTrue(run.out.contains(prepared.resolve("scoreboard.md").toString()), run.out);
+        assertTrue(Files.readString(prepared.resolve("PKB-HCR.md")).contains(prepared.toString()));
+        String scoreboard = Files.readString(prepared.resolve("scoreboard.md"));
+        for (String expected : List.of("## S0", "## M0", "## Run", "## Results", "HCR-01", "HCR-75")) {
+            assertTrue(scoreboard.contains(expected), expected);
+        }
+        for (String name : List.of("manual.html", "manual.js", "data.json", "data.txt", "sw.js")) {
+            assertTrue(Files.size(prepared.resolve("site").resolve(name)) > 0, name);
+        }
+        for (String name : List.of("a.txt", "b.txt", "guide-steps.json", "helper-notes.md")) {
+            assertTrue(Files.isRegularFile(prepared.resolve(name)), name);
+        }
+        Path notes = prepared.resolve("agent-notes.md");
+        Files.writeString(notes, "evidence");
+        Run rerun = launchFrom(project, "hcr", "run");
+        assertEquals(0, rerun.exit, rerun.err);
+        try (var entries = Files.list(runs)) {
+            assertEquals(2, entries.count());
+        }
+        assertEquals("evidence", Files.readString(notes));
+    }
+
+    @Test
+    void hcrRunIsDiscoverableInHelp() throws Exception {
+        Run help = launch("help", "hcr");
+        assertEquals(0, help.exit, help.err);
+        assertTrue(help.out.contains("hcr run"), help.out);
+        Run catalog = launch("help");
+        assertEquals(0, catalog.exit, catalog.err);
+        assertTrue(catalog.out.contains("hcr run"), catalog.out);
+    }
+
+    @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void hintResolveAndQuotingRunAsProcesses() throws Exception {
         Path resources = temp.resolve("src/test/resources");
@@ -325,12 +370,17 @@ class WorkbenchCliProcessCoverageTest {
     }
 
     private static Run launch(String... args) throws Exception {
+        return launchFrom(null, args);
+    }
+
+    private static Run launchFrom(Path directory, String... args) throws Exception {
         List<String> command = new ArrayList<>();
         command.add("-cp");
         command.add(System.getProperty("java.class.path"));
         command.add("tools.dscode.launcher.PickleballWorkbenchLauncher");
         command.addAll(List.of(args));
         Process process = new ProcessBuilder(StoreTestProcesses.java(command))
+                .directory(directory == null ? null : directory.toFile())
                 .redirectErrorStream(false)
                 .start();
         ByteArrayOutputStream out = new ByteArrayOutputStream();

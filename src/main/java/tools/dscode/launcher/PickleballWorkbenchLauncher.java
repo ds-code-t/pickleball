@@ -56,6 +56,11 @@ public final class PickleballWorkbenchLauncher {
 
     public static void main(String[] args) {
         QuietSlf4j.init();
+        if (args != null && args.length > 0 && "hcr".equals(args[0])) {
+            int exit = HcrCli.run(args, System.out, System.err);
+            if (exit != 0) exitProcess(exit);
+            return;
+        }
         if (args != null && args.length > 0 && "batch".equals(args[0])) {
             int exit = BatchClient.run(args, System.in, System.out, System.err);
             if (exit != 0) exitProcess(exit);

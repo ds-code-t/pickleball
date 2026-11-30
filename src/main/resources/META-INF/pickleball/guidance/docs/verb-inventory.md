@@ -149,6 +149,8 @@ MCP-only count: 0
 | guide-done | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | available |
 | guide-next | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | available |
 | har | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | available |
+| hcr | workbench | cli | tools.dscode.launcher.HcrCli.run | unavailable (uses a standalone CLI route) |
+| hcr run | workbench | cli | tools.dscode.launcher.HcrCli.run | unavailable (uses a standalone CLI route) |
 | help | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | available |
 | highlight | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | available |
 | hint | workbench | cli | tools.dscode.launcher.WorkbenchAgentCommands.run | unavailable (uses a standalone CLI route) |
