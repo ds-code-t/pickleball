@@ -205,3 +205,14 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 | HCR-29 Go placement | Fixed | `fdd8645c7` | WorkbenchCliProcessCoverageTest HCR methods 2 passed; GuidanceCommandGoldenTest 1 passed. Repro 1 failed on Go markup. | Label Go in the generated page, resize to 900x700, and compare the two placement rectangles. |
 | hcr run `index.html`, `loading.html` | Fixed | `bad1d2863` | WorkbenchCliProcessCoverageTest HCR methods 2 passed; GuidanceCommandGoldenTest 1 passed. Repro 1 failed on missing index. | Serve the generated site and rerun HCR-59 and HCR-69. |
 | `help mcp` `--tier=human` | Fixed | `dfbfa6175` | WorkbenchCliProcessCoverageTest selected methods 3 passed; GuidanceCommandGoldenTest 1 passed; WorkbenchAgentUsabilityTest 10 passed; HumanTierMcpTest 1 passed. Repro 1 failed on generic help. | Run help mcp and connect a human-tier MCP client for HCR-75; verify listing and refusal. |
+
+### Follow-up `3.0.0-hcr-1129c` (Claude Code)
+
+| Item | Status | Commit | Tests | Headed check |
+|---|---|---|---|---|
+| CI: `StoreFoundationTest.schemaCreateAndMigrateUsesWalAndBusyTimeout` | Fixed | `3c9fd92bc` | The expectation now lists `run_logs.status`, which `69070b7e1` added through `SqlConnections.addOptionalColumn`. The comparison is a `Set`, so column order never mattered. Store tests on Windows passed. | None. |
+| Slowdown: standalone journal open (every CLI verb, incl. `cdp`/`pw`) | Partly fixed | `a6086727d` | `JournalDriverLoadTest` 1 (failed before), `CrossStoreTest` 9, `StoreDriverMissingTest` 3, `StoreFoundationTest` 8, `StoreQueryCliTest` 8 passed. Standalone `cdp --method=Browser.getVersion` 1,440–1,483 ms to 1,280–1,312 ms; bare SQLite open 326–338 ms to 158–166 ms. | Time a standalone `cdp` on MyQ. |
+| Slowdown: `live-stop --all` | Partly fixed | `49291fd70` | `LiveStopVerbTest` 6 (`standaloneStopDoesNotQueryWindowsProcessesAfterChromeExits` failed before), `ChromeProcessTest` 6 (3 skipped off Linux) passed. Headed fixture 3,014–3,081 ms to 2,402–2,563 ms. | Rerun `live-stop --all` on headed MyQ. |
+| 2 (HCR-20) | In progress, not merged | WIP `c7eff59f3` on `3.0.0-hcr-1129c-a` | Cause found: an H `snap` between Enter and Go drains the `s=1` row into H's run. New `RetestFixesLiveTest.inputStepRowReachesTheAgentAfterTheHelperSnapsBetweenSteps` failed before. Verification of a `BrowserLostRunIdTest` failure was interrupted by the Claude usage limit. | HCR-20 with H's `snap --include=guide` after Enter. |
+| 13 (HCR-46) | Not reproduced | WIP `c7eff59f3` (note only) | Pre-reload document and same-URL navigate ruled out live; no code change. | HCR-46. |
+| Other slowdowns (start, first `aria-snap`, popup, batch creep) | Not done | WIP `381c136d0` on `3.0.0-hcr-1129c-b` | Interrupted by the Claude usage limit. | |

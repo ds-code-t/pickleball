@@ -132,6 +132,66 @@ class LiveStopVerbTest {
         }
     }
 
+    /**
+     * HCR-1129c slowdowns: after the host killed Chrome, profile release on Windows still started PowerShell and a
+     * CIM process query (about 0.5 s here, more on a loaded consumer PC) because Java cannot read Windows command
+     * lines. Chrome's delete-on-close {@code lockfile} is gone once the browser exits, so the query is skipped.
+     * The live host records its own process starts, so the check does not depend on catching a short process.
+     * No Chrome or Edge process may still name the profile afterward.
+     */
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void standaloneStopDoesNotQueryWindowsProcessesAfterChromeExits() throws Exception {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "Windows profile release");
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        newSession();
+        Path page = project.resolve("stop-query.html");
+        Files.writeString(page, "<!doctype html><title>stop query</title><button>Go</button>");
+        Path recordings = Files.createDirectories(project.resolve("process-starts"));
+        Path settings = recordings.resolve("process-start.jfc");
+        Files.writeString(settings, """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <configuration version="2.0">
+                  <event name="jdk.ProcessStart"><setting name="enabled">true</setting></event>
+                </configuration>
+                """);
+        String recordStarts = "-XX:StartFlightRecording=settings=" + settings.toAbsolutePath()
+                + ",filename=" + recordings.toAbsolutePath().resolve("jvm-%p.jfr") + ",dumponexit=true";
+        cli(new String[]{"start", "--url=" + page.toUri(), "--browser=chrome-headless"},
+                Map.of("JAVA_TOOL_OPTIONS", recordStarts));
+        var host = LiveHostFile.read(project).orElseThrow();
+        Path profile = project.resolve(".pickleball/live-browser").resolve(host.sessionId()).resolve("profile");
+        var hostProcess = ProcessHandle.of(host.pid()).orElseThrow();
+        var chromeProcess = ProcessHandle.of(host.chromePid()).orElseThrow();
+        long stopMs = cli(new String[]{"live-stop", "--all"});
+        assertTrue(hostProcess.onExit().get(10, TimeUnit.SECONDS) != null);
+        assertFalse(chromeProcess.isAlive());
+        Path hostRecording = recordings.resolve("jvm-" + host.pid() + ".jfr");
+        assertTrue(Files.size(hostRecording) > 0, "the host wrote its recording on exit");
+        java.util.List<String> started = jdk.jfr.consumer.RecordingFile.readAllEvents(hostRecording).stream()
+                .map(event -> event.getString("command")).toList();
+        assertTrue(started.stream().anyMatch(command -> command.contains("taskkill")), "the host stopped Chrome: " + started);
+        java.util.List<String> powershell = started.stream()
+                .filter(command -> command.toLowerCase(java.util.Locale.ROOT).startsWith("powershell")).toList();
+        System.out.println("Headless CLI live-stop --all wall: " + stopMs + " ms; host PowerShell starts: " + powershell.size());
+        assertTrue(powershell.isEmpty(), "the host started PowerShell after Chrome exited: " + powershell);
+        assertTrue(chromeNaming(profile).isEmpty(), "a Chrome process still names the profile");
+    }
+
+    /** The CIM query the old release path ran, from the test, to prove nothing still names the profile. */
+    private static java.util.List<String> chromeNaming(Path profile) throws Exception {
+        String script = "$n=$env:PKB_PROFILE; Get-CimInstance Win32_Process -Filter 'Name = ''chrome.exe'' OR Name = ''msedge.exe''' | "
+                + "Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($n.ToLowerInvariant()) } | "
+                + "ForEach-Object { $_.ProcessId }";
+        ProcessBuilder builder = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.environment().put("PKB_PROFILE", profile.toAbsolutePath().toString());
+        Process query = builder.start();
+        String text = new String(query.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(query.waitFor(20, TimeUnit.SECONDS), "process query timed out");
+        return text.lines().map(String::trim).filter(line -> !line.isEmpty()).toList();
+    }
+
     @Test
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     void separateCdpAndPwClientsReuseTheLiveConnectionUntilStop() throws Exception {
@@ -170,6 +230,10 @@ class LiveStopVerbTest {
     }
 
     private long cli(String[] argv) throws Exception {
+        return cli(argv, Map.of());
+    }
+
+    private long cli(String[] argv, Map<String, String> env) throws Exception {
         var args = new java.util.ArrayList<>(java.util.List.of("-cp", System.getProperty("java.class.path"),
                 PickleballWorkbenchLauncher.class.getName()));
         args.addAll(java.util.List.of(argv));
@@ -180,6 +244,7 @@ class LiveStopVerbTest {
         builder.environment().put("PKB_BROWSER_LOG", "playwright");
         builder.environment().put("PKB_BROWSER_LOG_DIR", project.resolve("browser-logs").toString());
         builder.environment().put("PKB_JOURNAL", "off");
+        builder.environment().putAll(env);
         long start = System.nanoTime();
         Process child = builder.start();
         try {
