@@ -55,6 +55,9 @@ class WorkbenchCliProcessCoverageTest {
         for (String name : List.of("manual.html", "manual.js", "data.json", "data.txt", "sw.js")) {
             assertTrue(Files.size(prepared.resolve("site").resolve(name)) > 0, name);
         }
+        String manual = Files.readString(prepared.resolve("site/manual.html"));
+        assertTrue(manual.contains("<button id=\"go\" style=\"position:absolute;top:1rem;right:10%\">Go</button>"),
+                "Go must move horizontally when the viewport is resized");
         String index = Files.readString(prepared.resolve("site/index.html"));
         assertTrue(index.contains("<title>HCR Home</title>"), index);
         assertTrue(index.contains("href=\"manual.html\""), index);

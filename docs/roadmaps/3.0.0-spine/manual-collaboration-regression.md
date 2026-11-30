@@ -82,7 +82,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 <label for="pw">Password</label><input id="pw" type="password">
 <label><input id="agree" type="checkbox"> Agree</label>
 <label for="size">Size</label><select id="size"><option>Small</option><option>Large</option></select>
-<button id="go">Go</button> <p id="went">Went: none</p>
+<button id="go" style="position:absolute;top:1rem;right:10%">Go</button> <p id="went">Went: none</p>
 <button id="add">Add row</button><div id="rows"></div>
 <button id="load">Load data</button> <p id="data">Data: none</p>
 <button id="note-save">Save note</button> <p id="note">Note: none</p>
@@ -356,7 +356,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: the catalog lists every component in `UiCatalog.coveredVerbs`. H sees the label before the TTL and does not see it after.
 
 **HCR-29 (M-VS-06 Placements follow layout changes (A, H check))** — Covers: `pkb-runtime.js` tracking through scroll, resize, and zoom.
-- Steps (A): place a label on Go, then `pkb emulate --viewport=900x700` (the M0 fixture must position Go from the viewport, for example `position:absolute; right:10%`, or the label has no reason to move), then `pkb ui-verify`, then `pkb emulate --reset`.
+- Steps (A): place a label on Go and run `pkb ui-verify` to record its starting rectangle. Run `pkb emulate --viewport=900x700` and `pkb ui-verify` again, then `pkb emulate --reset`. The M0 page positions Go 10% from the viewport's right edge.
 - Assert: the `rect` moves with Go. H's screenshot shows the label still on Go.
 
 ### HI — HTML injection
