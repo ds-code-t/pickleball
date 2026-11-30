@@ -99,6 +99,7 @@ When implementation, tests, examples, and documentation disagree:
 - `src/test` — reserved for tests that must run inside the framework build
 - `docs` — detailed user-facing documentation
 - `maven-consumer-project` — executable Maven consumer example
+- `gradle-consumer-project` — small Gradle consumer example (dependency, Selenium pin, JUnit Platform test task); `maven-consumer-project` stays the complete example
 - `maven-consumer-project/src/test/resources/features` — consumer acceptance scenarios
 - `maven-consumer-project/src/test/resources/calls` — service-call definitions
 - `maven-consumer-project/src/test/resources/configs` — example configuration

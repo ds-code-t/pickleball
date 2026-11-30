@@ -1335,6 +1335,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/WorkspaceLaunchForkTest.java`
 - `src/test/java/tools/dscode/optional/OptionalAddonsTest.java`
 - `src/test/java/tools/dscode/parallelutilities/ParallelCountEstimatorTest.java`
+- `src/test/java/tools/dscode/release/GradleConsumerExampleTest.java`
 - `src/test/java/tools/dscode/release/PackagedJarBuildIdTest.java`
 - `src/test/java/tools/dscode/release/Release217ReportedBugsTest.java`
 - `src/test/java/tools/dscode/release/WorkingTreeDiffHashTest.java`
@@ -2543,6 +2544,14 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `maven-consumer-project/src/test/resources/site/window-actions.html`
 - `maven-consumer-project/src/test/resources/site/window-child.html`
 - `maven-consumer-project/src/test/resources/site/workflow.html`
+
+## Gradle consumer example
+
+- `gradle-consumer-project/build.gradle`
+- `gradle-consumer-project/README.md`
+- `gradle-consumer-project/settings.gradle`
+- `gradle-consumer-project/src/test/java/com/example/pickleball/PickleballTests.java`
+- `gradle-consumer-project/src/test/resources/features/smoke.feature`
 
 ## Agent contract and automation
 

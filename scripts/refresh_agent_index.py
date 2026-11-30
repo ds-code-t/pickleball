@@ -98,6 +98,12 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Maven consumer test site", (
         "maven-consumer-project/src/test/resources/site/**/*",
     )),
+    ("Gradle consumer example", (
+        "gradle-consumer-project/README.md",
+        "gradle-consumer-project/build.gradle",
+        "gradle-consumer-project/settings.gradle",
+        "gradle-consumer-project/src/test/**/*",
+    )),
     ("Agent contract and automation", (
         "AGENTS.md",
         "CLAUDE.md",
