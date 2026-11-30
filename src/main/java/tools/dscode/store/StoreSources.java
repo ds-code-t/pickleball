@@ -69,6 +69,7 @@ public final class StoreSources {
         if (only == null || only.isEmpty()) {
             if (discovery.defaultIncludes()) {
                 for (String relative : DEFAULT_DIRECTORIES) addTree(root, relative, seen, found);
+                for (String relative : StorePaths.SPEC_ROOTS) addSpecTree(root, relative, seen, found);
                 for (String relative : DEFAULT_FILES) addFile(root, relative, seen, found);
             } else {
                 addIncluded(root, discovery.includes(), seen, found);
@@ -167,6 +168,19 @@ public final class StoreSources {
         try (Stream<Path> walk = Files.walk(directory)) {
             for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
                 if (skip(file)) continue;
+                add(root, file, seen, found);
+            }
+        }
+    }
+
+    /** Only {@code *.spec.ts} and {@code *.spec.js} files, outside {@code node_modules} and build output. */
+    private static void addSpecTree(Path root, String relative, Set<String> seen, List<Found> found) throws IOException {
+        Path directory = root.resolve(relative);
+        if (!Files.isDirectory(directory)) return;
+        try (Stream<Path> walk = Files.walk(directory)) {
+            for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                if (skip(file) || descentSkipped(root, file)) continue;
+                if (!StorePaths.isSpec(file.getFileName().toString())) continue;
                 add(root, file, seen, found);
             }
         }

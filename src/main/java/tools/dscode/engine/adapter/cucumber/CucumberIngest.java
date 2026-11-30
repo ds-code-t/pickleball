@@ -282,6 +282,8 @@ public final class CucumberIngest {
             while (rows.next()) {
                 String path = rows.getString(1);
                 if (StorePaths.inFeatureOrGlueRoot(path)) continue;
+                // A spec keeps the flag store enable wrote; StoreFiles.upsert set its default.
+                if (StorePaths.isSpec(path)) continue;
                 off.setString(1, path);
                 off.executeUpdate();
             }

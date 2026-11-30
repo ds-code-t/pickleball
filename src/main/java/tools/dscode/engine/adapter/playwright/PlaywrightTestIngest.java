@@ -69,6 +69,48 @@ public final class PlaywrightTestIngest {
         }
     }
 
+    /**
+     * Turns one stored spec file on or off without a Gherkin rewrite: the
+     * {@code files} row, its {@code Playwright} scenario rows, and its
+     * {@code playwright} step definitions. False when that path is not a stored spec.
+     */
+    public static boolean setEnabled(Connection connection, String path, boolean enabled) throws SQLException {
+        if (!isSpec(path)) return false;
+        String stored = StorePaths.normalizeRelative(path);
+        int flag = enabled ? 1 : 0;
+        try (PreparedStatement file = connection.prepareStatement("UPDATE files SET enabled = ? WHERE path = ?")) {
+            file.setInt(1, flag);
+            file.setString(2, stored);
+            if (file.executeUpdate() == 0) return false;
+        }
+        try (PreparedStatement scenarios = connection.prepareStatement(
+                "UPDATE scenarios SET enabled = ? WHERE file_path = ? AND keyword = ?")) {
+            scenarios.setInt(1, flag);
+            scenarios.setString(2, stored);
+            scenarios.setString(3, KEYWORD);
+            scenarios.executeUpdate();
+        }
+        try (PreparedStatement definitions = connection.prepareStatement(
+                "UPDATE step_definitions SET enabled = ? WHERE source_path = ? AND host = ?")) {
+            definitions.setInt(1, flag);
+            definitions.setString(2, stored);
+            definitions.setString(3, HOST);
+            definitions.executeUpdate();
+        }
+        return true;
+    }
+
+    /** Stored spec paths equal to {@code folder} or under {@code folder/}. */
+    public static List<String> storedSpecsUnder(Connection connection, String folder) throws SQLException {
+        String prefix = StorePaths.normalizeRelative(folder);
+        while (prefix.endsWith("/")) prefix = prefix.substring(0, prefix.length() - 1);
+        List<String> paths = new ArrayList<>();
+        for (SpecFile spec : specFiles(connection)) {
+            if (spec.path().startsWith(prefix + "/")) paths.add(spec.path());
+        }
+        return paths;
+    }
+
     /** Stored spec files whose {@code files.enabled} is 0. */
     public static List<String> disabledSpecPaths(java.nio.file.Path project) throws SQLException {
         if (project == null || !StorePaths.ready(project)) return List.of();

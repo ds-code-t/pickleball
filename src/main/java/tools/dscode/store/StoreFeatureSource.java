@@ -134,6 +134,7 @@ public final class StoreFeatureSource {
         if (discovery.defaultIncludes()) {
             roots.addAll(StoreSources.DEFAULT_DIRECTORIES);
             roots.addAll(StoreSources.DEFAULT_FILES);
+            if (StorePaths.isSpec(norm)) roots.addAll(StorePaths.SPEC_ROOTS);
         } else {
             roots.addAll(discovery.includes());
         }

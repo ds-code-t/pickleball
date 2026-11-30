@@ -1403,6 +1403,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/store/StoreEdgeTest.java`
 - `src/test/java/tools/dscode/store/StoreEditContractTest.java`
 - `src/test/java/tools/dscode/store/StoreEditTest.java`
+- `src/test/java/tools/dscode/store/StoreEnableSpecTest.java`
 - `src/test/java/tools/dscode/store/StoreEntityTest.java`
 - `src/test/java/tools/dscode/store/StoreEntityUsageTest.java`
 - `src/test/java/tools/dscode/store/StoreExecutionRecordingTest.java`
