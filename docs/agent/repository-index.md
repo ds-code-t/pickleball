@@ -161,6 +161,8 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-card-answer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-chat-history.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-client-journal.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-desktop-notepad-snap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-editor-lifecycle.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-event-attribution.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-hcr-go-placement.md`
@@ -1447,6 +1449,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/NodeStepHostTest.java`
 - `src/test/java/tools/dscode/launcher/NodeStepHostTsTest.java`
 - `src/test/java/tools/dscode/launcher/NoopGlueModeTest.java`
+- `src/test/java/tools/dscode/launcher/NotepadSnapLiveTest.java`
 - `src/test/java/tools/dscode/launcher/OffsetFrameClickTest.java`
 - `src/test/java/tools/dscode/launcher/OneCallActTest.java`
 - `src/test/java/tools/dscode/launcher/OopifAutoAttachTest.java`

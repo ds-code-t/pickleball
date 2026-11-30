@@ -119,6 +119,28 @@ class CompactSnapshotTest {
         assertEquals("desktop:1", act.path("docVersion").asText(), acted.out);
     }
 
+    /** HCR-72 r2: {@code snap --target=desktop:app=Notepad} lists the document and its text. */
+    @Test
+    void desktopSnapListsTheDocumentAndItsText() throws Exception {
+        Path fixture = temp.resolve("notepad.json");
+        Files.writeString(fixture, """
+                {"role":"window","name":"Notepad","x":0,"y":0,"width":400,"height":300,"children":[
+                  {"role":"document","name":"Text editor","value":"desktop-typed","x":8,"y":40,"width":380,"height":240},
+                  {"role":"edit","name":"Password","value":"secret1","x":8,"y":8,"width":80,"height":20},
+                  {"role":"button","name":"Close","x":360,"y":8,"width":24,"height":24}
+                ]}
+                """);
+        Capture shot = run(
+                "snap", "--target=desktop:app=Notepad", "--fixture=" + fixture, "--run-id=snap-note");
+        assertEquals(0, shot.code, shot.err + shot.out);
+        assertTrue(shot.out.contains("document"), shot.out);
+        assertTrue(shot.out.contains("Text editor"), shot.out);
+        assertTrue(shot.out.contains("desktop-typed"), shot.out);
+        assertTrue(shot.out.contains("value=redacted"), shot.out);
+        assertFalse(shot.out.contains("secret1"), shot.out);
+        assertTrue(shot.out.contains("Close"), shot.out);
+    }
+
     private Capture run(String... args) {
         String[] command = new String[args.length + 1];
         command[0] = args[0];

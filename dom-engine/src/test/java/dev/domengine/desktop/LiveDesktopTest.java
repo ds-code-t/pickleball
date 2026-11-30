@@ -99,6 +99,9 @@ class LiveDesktopTest {
         assertTrue(WindowsUia.captureScript().contains("EnumWindows"));
         assertTrue(WindowsUia.captureScript().contains("not found:"));
         assertTrue(WindowsUia.captureScript().contains("edit-class-is-textbox"));
+        assertTrue(WindowsUia.captureScript().contains("TextPattern"));
+        assertTrue(WindowsUia.captureScript().contains("VALUE"));
+        assertTrue(WindowsUia.captureScript().contains("IsPassword"));
         assertTrue(WindowsUia.clickScript().contains("InvokePattern"));
         assertTrue(WindowsUia.typeScript().contains("ValuePattern"));
         assertTrue(WindowsUia.typeScript().contains("TextPattern"));
@@ -184,6 +187,23 @@ class LiveDesktopTest {
                 """;
         DomNode form = NativeDesktop.parseLines(winForms, "uia");
         DesktopAnnotations.apply(form, winForms, "uia-runtime-id");
+        String notepad = """
+                NODE\t0\twindow\t0\t0\t200\t100\t1\tNotepad
+                NODE\t1\tdocument\t8\t40\t180\t50\t1.2\tText editor
+                VALUE\t1.2\tdesktop-typed
+                ATTR\t1.2\tclass-name\tRichEditD2DPT
+                NODE\t1\tdocument\t8\t8\t80\t16\t1.3\tPassword
+                VALUE\t1.3\tsecret1
+                ATTR\t1.3\tpassword\ttrue
+                """;
+        DomNode notes = NativeDesktop.parseLines(notepad, "uia");
+        DesktopAnnotations.apply(notes, notepad, "uia-runtime-id");
+        assertEquals("document", notes.children.get(0).role);
+        assertEquals("Text editor", notes.children.get(0).accessibleName);
+        assertEquals("desktop-typed", notes.children.get(0).nodeValue);
+        assertEquals("RichEditD2DPT", notes.children.get(0).attributes.get("class-name"));
+        assertEquals("secret1", notes.children.get(1).nodeValue);
+        assertEquals("true", notes.children.get(1).attributes.get("password"));
         assertEquals("window", form.role);
         assertEquals("textbox", form.children.get(0).role);
         assertEquals("TEXTBOX", form.children.get(0).nodeName);

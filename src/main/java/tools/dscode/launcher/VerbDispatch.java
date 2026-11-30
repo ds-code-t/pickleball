@@ -23,7 +23,8 @@ import java.util.Set;
  * verb runs, so that call returns. There is no socket transport.</p>
  *
  * <p>After each verb, {@link CrossStore#journal} writes one session-journal row (verb and
- * args hash) unless {@code pkb_journal=off}. A journal failure does not change the exit code.</p>
+ * args hash) unless {@code pkb_journal=off}. A locked journal file is skipped. That skip
+ * does not change the exit code. {@code pkb_journal_log=on} prints one line.</p>
  *
  * <p>Every call needs {@code --session=<id>} or the default session written by
  * {@code spine session new}, except the keys in {@link #SESSION_EXEMPT}. A missing file
