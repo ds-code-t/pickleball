@@ -28,18 +28,20 @@ public final class PopupHost {
         Path dir = PopupLog.popupDir(project, runId);
         Files.createDirectories(dir);
         Path argFile = dir.resolve("host.argfile");
+        // Every line is quoted: an unquoted argument file splits a path that contains a space.
         StringBuilder arguments = new StringBuilder();
-        arguments.append("-cp\n").append(System.getProperty("java.class.path")).append('\n');
+        argument(arguments, "-cp");
+        argument(arguments, System.getProperty("java.class.path"));
         for (String key : System.getProperties().stringPropertyNames()) {
             if (key.startsWith("pkb_agent_popup")) {
-                arguments.append("-D").append(key).append('=').append(System.getProperty(key)).append('\n');
+                argument(arguments, "-D" + key + "=" + System.getProperty(key));
             }
         }
-        arguments.append("tools.dscode.common.agentsurface.PopupHostMain\n");
-        arguments.append("--project=").append(project.toAbsolutePath()).append('\n');
-        arguments.append("--run-id=").append(runId).append('\n');
-        arguments.append("--owner-kind=cli\n");
-        arguments.append("--owner-pid=").append(ProcessHandle.current().pid()).append('\n');
+        argument(arguments, "tools.dscode.common.agentsurface.PopupHostMain");
+        argument(arguments, "--project=" + project.toAbsolutePath());
+        argument(arguments, "--run-id=" + runId);
+        argument(arguments, "--owner-kind=cli");
+        argument(arguments, "--owner-pid=" + ProcessHandle.current().pid());
         Files.writeString(argFile, arguments.toString());
         java.util.List<String> command = new ArrayList<>();
         command.add(java);
@@ -60,22 +62,36 @@ public final class PopupHost {
         Process process = builder.start();
         process.getOutputStream().close();
         long budget = windows() ? Duration.ofSeconds(20).toNanos() : Duration.ofSeconds(8).toNanos();
-        long deadline = System.nanoTime() + budget;
+        Map<String, Object> status = awaitOpen(project, runId, process, budget);
+        status.put("reused", false);
+        status.put("ok", true);
+        return status;
+    }
+
+    private static void argument(StringBuilder arguments, String value) {
+        arguments.append(tools.dscode.control.protocol.speed.JavaArguments.quote(value)).append('\n');
+    }
+
+    /**
+     * Waits until the host reports {@code open}, or until no host is left to report it: the spawned host exited
+     * and no recorded host pid is alive. A host that dies before writing {@code host.json} no longer costs the
+     * whole budget.
+     */
+    static Map<String, Object> awaitOpen(Path project, String runId, Process process, long budgetNanos) throws InterruptedException {
+        long deadline = System.nanoTime() + budgetNanos;
         Map<String, Object> status = PopupStatus.read(project, runId);
         while (System.nanoTime() < deadline) {
+            boolean spawnedUp = alive(process.pid());
             status = PopupStatus.read(project, runId);
             Object state = status.get("state");
             boolean open = "open".equals(state)
                     && alive(status.get("browserPid"))
                     && alive(status.get("pid"));
             if (open) break;
-            Path hostFile = PopupLog.popupDir(project, runId).resolve("host.json");
-            boolean hostUp = alive(process.pid()) || alive(status.get("pid"));
-            if (Files.isRegularFile(hostFile) && ("closed".equals(state) || "closed-by-user".equals(state)) && !hostUp) break;
+            boolean hostUp = spawnedUp || alive(status.get("pid"));
+            if (!hostUp) break;
             Thread.sleep(50);
         }
-        status.put("reused", false);
-        status.put("ok", true);
         return status;
     }
 
