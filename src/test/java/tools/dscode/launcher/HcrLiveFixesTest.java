@@ -347,7 +347,9 @@ class HcrLiveFixesTest {
                 ? met.path("items").get(0).path("matched") : met.path("matched");
         if (matched.isMissingNode()) matched = met.findPath("matched");
         assertEquals("button", matched.path("tag").asText(), met.toString());
-        assertTrue(matched.path("text").asText().contains("New row"), met.toString());
+        // The wait matches on the accessible name or the text. The name can update before the cached text node.
+        assertTrue(matched.path("name").asText().contains("New row") || matched.path("text").asText().contains("New row"),
+                met.toString());
         assertFalse(matched.path("own").asBoolean(true), met.toString());
     }
 

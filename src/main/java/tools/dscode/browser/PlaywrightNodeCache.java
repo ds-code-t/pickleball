@@ -83,7 +83,7 @@ public final class PlaywrightNodeCache {
         String crc;
         if (connection instanceof JarURLConnection jar) {
             JarEntry entry = jar.getJarEntry();
-            size = entry.getSize();
+            size = jar.getContentLengthLong(); // the entry's uncompressed size
             crc = Long.toHexString(entry.getCrc());
             if (size <= 0 || entry.getCrc() < 0) return null;
         } else {
