@@ -268,7 +268,11 @@ final class ProtoVerbs {
         if (flags.containsKey("target") || flags.containsKey("cdp-endpoint")) cdp = PwCommand.endpoint(project, flags);
         if (cdp == null) cdp = BrowserProtocols.setting("pkb_cdp_endpoint");
         String bidi = flags.getOrDefault("bidi-endpoint", BrowserProtocols.setting("pkb_bidi_endpoint"));
-        if (cdp == null && bidi == null && ProtoClient.running(project) == null) cdp = PwCommand.liveEndpoint(project);
+        if (cdp == null && bidi == null) {
+            JsonNode host = ProtoClient.running(project);
+            // A host whose loopback browser is gone (live-stop, then start) is replaced on the live start browser.
+            if (host == null || ProtoClient.browserGone(host)) cdp = PwCommand.liveEndpoint(project);
+        }
         String run = flags.getOrDefault("run-id", System.getenv("PKB_RUN_ID"));
         Map<String, String> sent = new LinkedHashMap<>(payload);
         for (String endpointFlag : List.of("target", "cdp-endpoint", "bidi-endpoint")) sent.remove(endpointFlag);

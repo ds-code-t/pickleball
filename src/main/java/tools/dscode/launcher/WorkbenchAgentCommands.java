@@ -2582,7 +2582,7 @@ public final class WorkbenchAgentCommands {
             PrintStream err
     ) {
         long startedNs = System.nanoTime();
-        HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
+        HttpClient http = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build());
         java.util.Optional<WorkbenchSessionCommands.SessionState> session;
         try {
             session = WorkbenchSessionCommands.resolveSession(parsed, http);

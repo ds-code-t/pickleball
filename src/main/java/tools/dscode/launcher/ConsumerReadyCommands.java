@@ -54,7 +54,7 @@ final class ConsumerReadyCommands {
     static final String HOST_CLASS_ENTRY = "tools/dscode/common/agentfast/LiveBrowserHost.class";
     private static final Pattern CACHE_VERSION = Pattern.compile("\"pickleballVersion\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern CACHE_COMPLETE = Pattern.compile("\"complete\"\\s*:\\s*(true|false)");
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(HEALTH_TIMEOUT).build();
+    private static final HttpClient HTTP = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(HEALTH_TIMEOUT).build());
 
     private ConsumerReadyCommands() {
     }
@@ -1341,7 +1341,7 @@ final class ConsumerReadyCommands {
             err.print(WorkbenchCliHelp.usageError("bridge-health --url is not a URL", "bridge-health"));
             return 2;
         }
-        HttpClient http = HttpClient.newBuilder().connectTimeout(HEALTH_TIMEOUT).build();
+        HttpClient http = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(HEALTH_TIMEOUT).build());
         HttpRequest request = HttpRequest.newBuilder(uri).timeout(HEALTH_TIMEOUT).GET().build();
         try {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

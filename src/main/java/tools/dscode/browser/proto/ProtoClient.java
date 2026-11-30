@@ -22,7 +22,7 @@ import java.util.Objects;
  * (a child JVM on this classpath, detached, logging to {@code .pickleball/proto/host.log}) and sends one command.
  */
 public final class ProtoClient {
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private static final HttpClient HTTP = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
 
     private ProtoClient() {
     }
@@ -39,6 +39,30 @@ public final class ProtoClient {
             return null;
         }
         return null;
+    }
+
+    /**
+     * True when the host is attached to a loopback CDP endpoint whose port no longer accepts connections (the browser
+     * exited). A remote endpoint, a BiDi-only host, or an unparsable URL is never reported gone.
+     */
+    public static boolean browserGone(JsonNode info) {
+        String cdp = info == null ? null : text(info, "cdp");
+        if (cdp == null || cdp.isBlank()) return false;
+        try {
+            URI uri = URI.create(cdp.trim());
+            String host = uri.getHost();
+            int port = uri.getPort();
+            if (port <= 0 || host == null) return false;
+            if (!"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host) && !"[::1]".equals(host)) return false;
+            try (java.net.Socket socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress(host, port), 250);
+                return false;
+            } catch (IOException closed) {
+                return true;
+            }
+        } catch (IllegalArgumentException unparsable) {
+            return false;
+        }
     }
 
     /** Ensures a host for these endpoints (null keeps whatever is running) and sends one command. */

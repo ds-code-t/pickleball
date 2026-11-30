@@ -1954,7 +1954,7 @@ public final class WorkbenchSessionCommands {
     }
 
     private static HttpClient defaultHttp() {
-        return HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build();
+        return tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build());
     }
 
     record SessionState(Path project, String url, String token, long pid, String mode, Path stateFile) {

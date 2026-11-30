@@ -229,6 +229,39 @@ class LiveStopVerbTest {
         assertEquals(2, playwrightConnects(), "the replacement live browser needs exactly one new attach");
     }
 
+    /**
+     * HCR-1129c: {@code live-stop} leaves the protocol host running, still attached to the stopped Chrome. The next
+     * {@code start} opened a new Chrome, and {@code aria-snap} (and every other protocol verb) failed with
+     * {@code TargetClosedError} until {@code browser-events --stop}. A host whose loopback CDP port is closed is now
+     * replaced on the live {@code start} browser.
+     */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void ariaSnapAfterRestartUsesTheNewBrowser() throws Exception {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        newSession();
+        Path page = project.resolve("restart.html");
+        Files.writeString(page, "<!doctype html><title>restart</title><button>Go</button>");
+        String[] start = {"start", "--url=" + page.toUri(), "--browser=chrome-headless"};
+        try {
+            cli(start);
+            cli(new String[]{"aria-snap"});
+            long firstProtoHost = tools.dscode.browser.proto.ProtoClient.running(project).path("pid").asLong();
+            cli(new String[]{"live-stop", "--all"});
+            cli(start);
+            long ariaMs = cli(new String[]{"aria-snap"});
+            System.out.println("aria-snap after live-stop and start: " + ariaMs + " ms");
+            var host = tools.dscode.browser.proto.ProtoClient.running(project);
+            assertTrue(host != null && host.path("pid").asLong() != firstProtoHost, "the stale protocol host was replaced");
+            assertEquals(PwCommand.liveEndpoint(project), host.path("cdp").asText(), "bound to the new browser");
+            cli(new String[]{"aria-snap"});
+            assertEquals(host.path("pid").asLong(), tools.dscode.browser.proto.ProtoClient.running(project).path("pid").asLong(),
+                    "a host on a live browser is reused");
+        } finally {
+            tools.dscode.browser.proto.ProtoClient.stop(project);
+        }
+    }
+
     private long cli(String[] argv) throws Exception {
         return cli(argv, Map.of());
     }

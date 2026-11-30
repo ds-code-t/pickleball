@@ -315,7 +315,7 @@ public final class BrowserProtocols {
         }
         try {
             String base = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
-            HttpResponse<String> response = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
+            HttpResponse<String> response = tools.dscode.control.protocol.speed.ExitHttpClients.track(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build())
                     .send(HttpRequest.newBuilder(URI.create(base + "/json/version")).timeout(Duration.ofSeconds(3)).build(),
                             HttpResponse.BodyHandlers.ofString());
             return RpcChannel.MAPPER.readTree(response.body());

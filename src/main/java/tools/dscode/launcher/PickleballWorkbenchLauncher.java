@@ -55,6 +55,15 @@ public final class PickleballWorkbenchLauncher {
     }
 
     public static void main(String[] args) {
+        try {
+            launch(args);
+        } finally {
+            // Returning from main ends the process. An open HTTP client adds about 0.5 s to that exit on Windows.
+            tools.dscode.control.protocol.speed.ExitHttpClients.shutdownIfLastThread(Thread.currentThread());
+        }
+    }
+
+    private static void launch(String[] args) {
         QuietSlf4j.init();
         if (args != null && args.length > 0 && "hcr".equals(args[0])) {
             int exit = HcrCli.run(args, System.out, System.err);
@@ -432,6 +441,7 @@ public final class PickleballWorkbenchLauncher {
      * {@code java -cp}.
      */
     static void exitProcess(int code) {
+        tools.dscode.control.protocol.speed.ExitHttpClients.shutdownAll();
         keepExitCode(code, System::exit, status -> Runtime.getRuntime().halt(status));
     }
 
