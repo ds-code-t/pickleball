@@ -1,12 +1,16 @@
 package dev.domengine.session;
 
 import dev.domengine.cdp.CdpException;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +19,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ChromeProcessTest {
+    @Test
+    void windowsTeardownDoesNotWaitForDeadChromeProcesses(@TempDir Path project) throws Exception {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        Process exited = new ProcessBuilder("cmd.exe", "/d", "/c", "exit", "0").start();
+        assertTrue(exited.waitFor(5, TimeUnit.SECONDS));
+        Path recordingFile = project.resolve("teardown.jfr");
+        try (Recording recording = new Recording()) {
+            recording.enable("jdk.ProcessStart");
+            recording.start();
+            long start = System.nanoTime();
+            for (int attempt = 0; attempt < 24; attempt++) {
+                ChromeProcess.destroyTree(exited);
+            }
+            long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            System.out.println("24 already-exited Chrome tree cleanups: " + elapsed + " ms");
+            recording.stop();
+            recording.dump(recordingFile);
+        }
+        var taskkill = RecordingFile.readAllEvents(recordingFile).stream()
+                .map(event -> event.getString("command"))
+                .filter(command -> command.startsWith("taskkill"))
+                .toList();
+        assertEquals(0, taskkill.size(), "An exited process should never launch taskkill");
+    }
+
     @Test
     void launcherExitStillPublishesTheDebugPort() throws Exception {
         assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "skipped: /bin/sh is missing");

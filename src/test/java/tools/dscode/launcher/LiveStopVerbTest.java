@@ -110,6 +110,30 @@ class LiveStopVerbTest {
 
     @Test
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void standaloneStopAllClosesHeadedBrowserAndHost() throws Exception {
+        newSession();
+        Path page = project.resolve("timing.html");
+        Files.writeString(page, "<!doctype html><title>stop timing</title><button>Go</button>");
+        long startMs = cli(new String[]{"start", "--url=" + page.toUri(), "--browser=chrome", "--headed"});
+        var host = LiveHostFile.read(project).orElseThrow();
+        var hostProcess = ProcessHandle.of(host.pid()).orElseThrow();
+        var chromeProcess = ProcessHandle.of(host.chromePid()).orElseThrow();
+        try {
+            long firstAriaMs = cli(new String[]{"aria-snap"});
+            long secondAriaMs = cli(new String[]{"aria-snap"});
+            long stopMs = cli(new String[]{"live-stop", "--all"});
+            System.out.printf("Headed CLI wall: start=%d ms, aria=%d/%d ms, stopAll=%d ms%n",
+                    startMs, firstAriaMs, secondAriaMs, stopMs);
+            assertFalse(hostProcess.isAlive());
+            assertFalse(chromeProcess.isAlive());
+            assertTrue(LiveHostFile.read(project).isEmpty());
+        } finally {
+            tools.dscode.browser.proto.ProtoClient.stop(project);
+        }
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
     void separateCdpAndPwClientsReuseTheLiveConnectionUntilStop() throws Exception {
         Path page = project.resolve("reuse.html");
         Files.writeString(page, "<!doctype html><title>reuse</title>");
@@ -164,6 +188,7 @@ class LiveStopVerbTest {
             assertEquals(0, child.exitValue(), reply);
             if ("pw".equals(argv[0]) && "title".equals(argv[2])) assertTrue(reply.contains("\"title\":\"reuse\""), reply);
             if ("cdp".equals(argv[0])) assertTrue(reply.contains("Chrome/"), reply);
+            if ("aria-snap".equals(argv[0])) assertTrue(reply.contains("button") && reply.contains("Go"), reply);
             return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         } finally {
             if (child.isAlive()) child.destroyForcibly().waitFor(5, TimeUnit.SECONDS);

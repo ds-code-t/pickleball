@@ -251,53 +251,51 @@ public final class ChromeProcess {
     public static void destroyTree(Process process) {
         if (process == null) return;
         ProcessHandle handle = process.toHandle();
-        List<Long> pids = new ArrayList<>();
-        pids.add(handle.pid());
+        List<ProcessHandle> tree = new ArrayList<>();
+        tree.add(handle);
         try {
-            handle.descendants().forEach(child -> pids.add(child.pid()));
+            handle.descendants().forEach(tree::add);
         } catch (RuntimeException ignored) {
             // A dead process has no descendants to add.
         }
-        taskkill(pids);
+        if (!process.isAlive() && tree.size() == 1) return;
+        tree.forEach(ChromeProcess::taskkill);
         handle.descendants().forEach(ProcessHandle::destroy);
         if (process.isAlive()) process.destroy();
         try {
             if (!process.waitFor(10, TimeUnit.SECONDS)) {
                 handle.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
-                taskkill(pids);
+                tree.forEach(ChromeProcess::taskkill);
                 process.waitFor(5, TimeUnit.SECONDS);
             } else {
                 handle.descendants().forEach(child -> {
                     if (child.isAlive()) child.destroyForcibly();
                 });
-                taskkill(pids);
+                tree.forEach(ChromeProcess::taskkill);
             }
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             handle.descendants().forEach(ProcessHandle::destroyForcibly);
             process.destroyForcibly();
-            taskkill(pids);
+            tree.forEach(ChromeProcess::taskkill);
         }
     }
 
     /** Windows reparents Chrome. {@code taskkill /T} still reaches that tree. No-op elsewhere. */
-    private static void taskkill(List<Long> pids) {
-        if (!isWindows() || pids == null) return;
-        for (long pid : pids) {
-            if (pid <= 0 || pid == ProcessHandle.current().pid()) continue;
-            try {
-                Process killer = new ProcessBuilder("taskkill", "/F", "/T", "/PID", Long.toString(pid))
-                        .redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .start();
-                if (!killer.waitFor(5, TimeUnit.SECONDS)) killer.destroyForcibly();
-            } catch (IOException ignored) {
-                // taskkill is absent. destroyForcibly already ran.
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            }
+    private static void taskkill(ProcessHandle handle) {
+        if (!isWindows() || Thread.currentThread().isInterrupted()
+                || handle.pid() == ProcessHandle.current().pid() || !handle.isAlive()) return;
+        try {
+            Process killer = new ProcessBuilder("taskkill", "/F", "/T", "/PID", Long.toString(handle.pid()))
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            if (!killer.waitFor(5, TimeUnit.SECONDS)) killer.destroyForcibly();
+        } catch (IOException ignored) {
+            // Java process destruction still runs.
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -323,7 +321,7 @@ public final class ChromeProcess {
             if (handle.pid() == ProcessHandle.current().pid()) continue;
             if (!namesAny(commandLine(handle), markers)) continue;
             signaled = true;
-            taskkill(List.of(handle.pid()));
+            taskkill(handle);
             destroyHandle(handle);
         }
         if (!signaled && isWindows() && Files.isDirectory(profile)) signaled = signalWindows(markers);
@@ -390,8 +388,10 @@ public final class ChromeProcess {
         for (String marker : markers) {
             for (long pid : windowsPids(marker)) {
                 if (pid <= 0 || pid == ProcessHandle.current().pid()) continue;
-                taskkill(List.of(pid));
-                ProcessHandle.of(pid).ifPresent(ChromeProcess::destroyHandle);
+                var handle = ProcessHandle.of(pid);
+                if (handle.isEmpty()) continue;
+                taskkill(handle.get());
+                destroyHandle(handle.get());
                 signaled = true;
             }
         }
