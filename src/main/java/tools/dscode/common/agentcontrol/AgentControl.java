@@ -2475,15 +2475,17 @@ public final class AgentControl {
         if (events == null || events.isEmpty()) return;
         String session = args == null ? null : args.get("session");
         if (session == null || session.isBlank()) session = runId;
+        List<String> acknowledged = new ArrayList<>();
         for (Map<String, Object> event : events) {
             if (event == null) continue;
             Object id = event.get("id");
             if (id == null || String.valueOf(id).isBlank()) continue;
             String type = String.valueOf(event.get("type"));
             if ("click".equals(type) || "read".equals(type) || "ack".equals(type)) {
-                OverlayReceipts.ack(project, session, String.valueOf(id));
+                acknowledged.add(String.valueOf(id));
             }
         }
+        OverlayReceipts.ackAll(project, session, acknowledged);
     }
 
     private static void markConsumed(List<Map<String, Object>> events) {

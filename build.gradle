@@ -1193,6 +1193,7 @@ def pkbLiveTestClasses = [
     // HCR fixes 2026-11-28: live start-session tests added with the fixes.
     'tools.dscode.launcher.HumanChatPushLiveTest',
     'tools.dscode.launcher.LiveStopVerbTest',
+    'tools.dscode.launcher.OverlayPollReceiptsLiveTest',
     'tools.dscode.launcher.HcrLiveFixesTest',
     'tools.dscode.store.StoreEntityUsageTest',
     // HCR-72 r2: Windows Notepad is single-instance.

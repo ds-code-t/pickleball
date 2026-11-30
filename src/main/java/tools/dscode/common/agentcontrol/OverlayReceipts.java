@@ -34,16 +34,35 @@ public final class OverlayReceipts {
     }
 
     public static void ack(Path project, String session, String id) throws IOException {
+        ackAll(project, session, List.of(id == null ? "" : id));
+    }
+
+    /**
+     * {@link #ack} for each id in order, with one read and one write of the receipt file. An overlay poll
+     * acknowledges every stored click, read, and ack event again, so a per-id rewrite grew with the session.
+     * The rows, their order, and each {@code read_at} stamp match what one {@link #ack} per id would leave.
+     */
+    public static void ackAll(Path project, String session, List<String> ids) throws IOException {
+        if (ids == null || ids.isEmpty()) return;
         List<ObjectNode> rows = read(project, session);
-        ObjectNode row = find(rows, id == null ? "" : id.trim());
-        if (row == null) {
-            record(project, session, id);
-            rows = read(project, session);
-            row = find(rows, id == null ? "" : id.trim());
+        boolean changed = false;
+        for (String raw : ids) {
+            String id = raw == null ? "" : raw.trim();
+            ObjectNode row = find(rows, id);
+            if (row == null) {
+                if (id.isEmpty()) {
+                    throw new IllegalArgumentException("error: overlay receipt needs an id
+fix: pass the overlay id");
+                }
+                row = AgentStore.JSON.createObjectNode();
+                row.put("id", id);
+                row.putNull("read_at");
+                rows.add(row);
+            }
+            row.put("read_at", AgentStore.now());
+            changed = true;
         }
-        if (row == null) return;
-        row.put("read_at", AgentStore.now());
-        write(project, session, rows);
+        if (changed) write(project, session, rows);
     }
 
     public static List<Map<String, Object>> poll(Path project, String session) {
