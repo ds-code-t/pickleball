@@ -289,8 +289,7 @@ public final class RecordControl {
         }
         RecordingSession.update(project, state);
         List<Map<String, Object>> chatHistory = null;
-        String panel = flags.get("panel");
-        if (panel != null && "chat".equalsIgnoreCase(panel.trim())) {
+        if ("chat".equalsIgnoreCase(panel)) {
             try {
                 chatHistory = AgentControl.sessionChatRows(project, runId);
             } catch (IOException ignored) {
