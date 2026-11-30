@@ -90,6 +90,15 @@ class WorkbenchCliProcessCoverageTest {
     }
 
     @Test
+    void mcpHelpDescribesHumanTier() throws Exception {
+        Run help = launch("help", "mcp");
+        assertEquals(0, help.exit, help.err);
+        assertTrue(help.out.contains("mcp <project> [--tier=human]"), help.out);
+        assertTrue(help.out.contains("--tier=human lists only human-tier tools and refuses control-tier calls."), help.out);
+        assertTrue(help.out.contains("workbench_snap") && help.out.contains("workbench_chat_read"), help.out);
+    }
+
+    @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void hintResolveAndQuotingRunAsProcesses() throws Exception {
         Path resources = temp.resolve("src/test/resources");

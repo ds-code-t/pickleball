@@ -682,7 +682,13 @@ A short id (s1.h18) names that element and is not expanded to its accessible nam
 Tier: control.
 
 # help mcp
-Usage: mcp
+Usage: mcp <project> [--tier=human]
+Starts the Workbench MCP server over stdio.
+--tier=human lists only human-tier tools and refuses control-tier calls.
+Human-tier tools are workbench_snap, workbench_find, workbench_act, workbench_wait, workbench_wait_for,
+workbench_chat_read, workbench_explain, workbench_capture, workbench_screenshot, workbench_doctor,
+workbench_help, workbench_input, workbench_aria_snap, and workbench_browser_screenshot.
+If the flag is absent, pkb_mcp_tier or PKB_MCP_TIER can select human. The default is the full catalog.
 Tier: control.
 
 # help navigate

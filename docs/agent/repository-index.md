@@ -161,6 +161,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-hcr-go-placement.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-hcr-run-gaps.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-mcp-help.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`
