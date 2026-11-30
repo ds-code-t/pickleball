@@ -2674,6 +2674,11 @@ public final class TargetVerb {
                     tools.dscode.common.agentcontrol.AgentControl::surfaceEvents, PRESS_SETTLE_MS)) {
                 return Effect.changed("cdp");
             }
+            // End, Home, arrows or Backspace in a focused text field move the caret or edit text
+            // without a visible change: the key reached the control, as Enter does (r2 bug 16).
+            if ("press".equals(kind) && caretKey(value) && "1".equals(focusedTextEntry(session.connection(), node))) {
+                return Effect.changed("cdp");
+            }
             return new Effect("cdp", false);
         } catch (CdpException failure) {
             String message = failure.getMessage() == null ? "" : failure.getMessage();
@@ -3537,6 +3542,29 @@ public final class TargetVerb {
         if (settled == null || !settled.quiet()) return settled;
         if (!signatureApplied(before, after)) return settled;
         return Effect.changed(settled.used());
+    }
+
+    /** Keys a text field consumes in place. Tab and Escape still prove themselves by moving focus or closing. */
+    static boolean caretKey(String key) {
+        if (key == null || key.isBlank()) return false;
+        String k = key.trim();
+        if (k.equalsIgnoreCase("Tab") || k.equalsIgnoreCase("Escape") || k.equalsIgnoreCase("Esc")) return false;
+        return true;
+    }
+
+    /** {@code 1} when the node is a focused text input, textarea or contenteditable host. */
+    private static String focusedTextEntry(CdpConnection cdp, DomNode node) {
+        return callOnNode(cdp, "", node, ""
+                + "function(){"
+                + " var a=document.activeElement; while(a&&a.shadowRoot&&a.shadowRoot.activeElement) a=a.shadowRoot.activeElement;"
+                + " if(!a||(a!==this&&!(this.contains&&this.contains(a)))) return '0';"
+                + " var tag=(a.nodeName||'').toLowerCase();"
+                + " if(tag==='textarea') return '1';"
+                + " if(a.isContentEditable) return '1';"
+                + " if(tag!=='input') return '0';"
+                + " var t=(a.type||'text').toLowerCase();"
+                + " return ['text','search','email','url','tel','password','number',''].indexOf(t)>=0?'1':'0';"
+                + "}");
     }
 
     /** Text, selection, class, checked, and value. A counter that is not on the node is absent. */

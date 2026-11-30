@@ -188,11 +188,14 @@
       pushCount = 0;
       pushDropped = 0;
     }
-    if (pushCount >= PUSH_CAP) {
+    // Guide steps, guide-done, answers and checklist ticks are never shed by the noise cap: typing
+    // bursts filled the window and dropped the input step's row (r2 bug 2, HCR-20).
+    var kept = ev.type === 'step' || ev.type === 'guide' || ev.type === 'check' || ev.type === 'answer';
+    if (!kept && pushCount >= PUSH_CAP) {
       pushDropped++;
       return false;
     }
-    pushCount++;
+    if (!kept) pushCount++;
     if (!ev.eid) ev.eid = nextEid('e');
     // Queue as well as bind. A binding that does not reach the host is still drained.
     // The host drops the second copy when the eid matches.
