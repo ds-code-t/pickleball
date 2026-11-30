@@ -195,7 +195,7 @@ Roadmap: [hcr-1129b-roadmap.md](hcr-1129b-roadmap.md). Each group updates only i
 | Item | Status | Commit | Tests | Before / after |
 |---|---|---|---|---|
 | 7 | Fixed | c9b82751c | CompactSnapshotTest 2 passed (fixture document + `value=redacted`); LiveDesktopTest.atspiRepliesAndLineTreesMapOntoTheSharedNode 1 passed; NotepadSnapLiveTest 1 passed; DesktopExeAndIdsTest Notepad methods 3 passed. GuidanceCommandGoldenTest still fails on 10 help pages already absent from the golden; the snap sentence matches on both sides | Headed: close Notepad, `desktop launch --exe=notepad.exe --name=Notepad`, `desktop type --id=<id> --role=document --name="Text editor" --text=desktop-typed`, `snap --target=desktop:app=Notepad` lists document "Text editor" with `value=desktop-typed`, then `desktop close --id=<id>` |
-| 10 | Open | | | |
+| 10 | Fixed | 96dbface0 | CrossStoreTest 9 passed, 0 failed (journalFileUsesWalMode; lockedJournalDropsTheRowWithoutStderrOrAnExitChange; journalNativeCleanupOmitsAccessDeniedStack). Locked journal child 8034 ms before, 1574 ms after, exit 0, no stack | Headed: a standalone verb while a batch client runs returns without an AccessDeniedException stack. `pkb_journal_log=on` may print `journal: not written`. The verb exit code is unchanged |
 | Slowdowns | Open | | | |
 
 ### Group D
