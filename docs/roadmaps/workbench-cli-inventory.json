@@ -434,6 +434,8 @@
     "launch": "control",
     "lease": "control",
     "live-check": "control",
+    "live-start": "control",
+    "live-stop": "control",
     "logpoint": "control",
     "magnifier": "control",
     "mcp": "control",

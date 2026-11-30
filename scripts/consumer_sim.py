@@ -69,6 +69,7 @@ _LOCAL_PROPS = CONSUMER / "src/test/resources/pickleball_local.properties"
 _LOCAL_PROPS_BACKUP: str | None = None
 
 BUDGETS = {
+    "session-new": 60,
     "discover-uncompiled": 900,
     "test-compile": 900,
     "workspace-seed": 180,
@@ -148,6 +149,9 @@ def main() -> int:
         assert_in(documented_tags, "Tag quoting error")
         assert_in(documented_tags, "fix:")
         stock_wrapper(timings)
+        # Every verb outside the session-exempt list needs the default session (VerbDispatch).
+        # A fresh checkout has none, so create it the documented way before the first discover.
+        run_stage(timings, "session-new", ["spine", "session", "new", str(CONSUMER)], allow_exit={0})
         run_stage(timings, "discover-uncompiled", [
             "discover", "--run-id=" + RUN_UNCOMPILED, "--tags=" + TAGS, "--name=" + NAME,
             "--runvar=pkb_browser=CHROME_HEADLESS", "--retention=failed", "--agent=consumer-sim",
