@@ -45,9 +45,11 @@ Safety: no injection into other processes. Discovery reads only `DevToolsActiveP
 
 ## Playwright verbs
 
+Separate CLI calls to `pw` and `cdp` share one attachment to the browser owned by `start`. Warm calls check that attachment and replace it if disconnected. `live-stop` closes it. Calls that leave Playwright routes, an unfinished trace, or a retained context dispose of the attachment after the call to keep that state scoped. Other endpoints can reuse a connection within a single JVM.
+
 `pw <area> <action> [--flags]` runs one Playwright step on the current page of the browser it attaches to: `--target=browser:cdp=<ws>`, `--cdp-endpoint=<channel|url>`, `pkb_cdp_endpoint`, or else this project's live browser (its own profile's `DevToolsActivePort`). With none, the reply is `error: no CDP endpoint for Playwright ...` with a `fix:`. `cdp --method=<Domain.method> [--params=<json>]` sends one raw CDP command to that page. Both are control-tier verbs. The MCP forwarders are `workbench_pw` (area, action, flags, steps, target) and `workbench_cdp` (method, params, target). Replies are JSON with `ok`, `op`, `area`, `action`, and the page `url`; failures are `error:` and `fix:`. Each call is logged to `.pickleball/logs/playwright.log` with the endpoint redacted. Every `pw` and `cdp` call is bounded. The bound is `--timeout-ms=<ms>`, else a step's `--wait-ms` plus 15 s, else 30 s (60 s for `pw run`). Past it the call exits 1 with `error: pw <area> <action> timed out after <ms> ms at <stage>` (or `cdp timed out ...`), where the stage is `endpoint`, `connect`, `page` or the step, plus a `fix:`. The Playwright connection is closed so the next call attaches again.
 
-State that lives in the Playwright client (routes, tracing, the dialog policy, a new context with emulation, HAR replay) lasts for one call. `pw run --steps=<file or JSON array>` runs several steps on one connection, for example `[{"area":"trace","action":"start"},{"area":"page","action":"goto","url":"..."},{"area":"trace","action":"stop","out":"trace.zip"}]`. Selectors are Playwright selectors (`css=`, `xpath=`, `text=`, `role=button[name="Save"]`, `>> nth=0`). The `xpath` on a snap row works as `--selector=xpath=<xpath>`; refs from `snap` are not accepted directly by `pw`.
+State that lives in the Playwright client (routes, tracing, the dialog policy, a new context with emulation, HAR replay) lasts for one call. `pw run --steps=<@file | file | JSON array>` runs several steps on one connection, for example `[{"area":"trace","action":"start"},{"area":"page","action":"goto","url":"..."},{"area":"trace","action":"stop","out":"trace.zip"}]`. Files may use an absolute Windows path (for example `--steps=@C:\pkb-manual\trace.json`) or a path relative to the project. Each step can put its options in a `flags` object, for example `{"area":"locator","action":"click","flags":{"selector":"#go"}}`. Flat option keys also work and take precedence over nested values. Selectors are Playwright selectors (`css=`, `xpath=`, `text=`, `role=button[name="Save"]`, `>> nth=0`). The `xpath` on a snap row works as `--selector=xpath=<xpath>`; refs from `snap` are not accepted directly by `pw`.
 
 | Area | Actions and flags |
 |---|---|
@@ -69,7 +71,7 @@ State that lives in the Playwright client (routes, tracing, the dialog policy, a
 | frames | `list`, `switch --frame-name=<name or URL part> [--selector=]` |
 | keyboard | `press --keys=Control+A`, `type --text=`, `down`, `up`, with optional `--selector=` to focus first |
 | mouse | `move --x --y`, `down`, `up`, `click --x --y`, `wheel --dx --dy`, `drag --from=<selector> --to=<selector>` or `--x --y --x2 --y2` |
-| run | `--steps=<file or JSON array>` |
+| run | `--steps=<@file, file, or JSON array>` |
 
 `net-route --action=modify` sends `rule.body` as the continued request body: Playwright `Route.ResumeOptions.setPostData`, CDP `Fetch.continueRequest` field `postData` (a plain string, not the base64 body `fulfill` uses), and BiDi `network.continueRequest` body `{type:string, value}`. Headers stay merged. A null body keeps the header-only continue. `fulfill` still sets the response body.
 

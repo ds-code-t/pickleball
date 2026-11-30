@@ -113,6 +113,12 @@ final class ChatLog {
         return seen ? newer : all;
     }
 
+    static List<Message> pollSince(Path project, String runId, String channel, long cursor) throws IOException {
+        return history(project, runId, channel, 0).stream()
+                .filter(message -> longOrZero(message.id()) > cursor)
+                .toList();
+    }
+
     private static List<Message> read(Path project, String runId, String channel) throws IOException {
         List<Message> messages = new ArrayList<>();
         for (String line : AgentStore.readGroup(file(project, runId, channel))) {

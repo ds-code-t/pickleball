@@ -113,7 +113,7 @@ public final class PageSurfaces {
                 var box = control.getBoundingClientRect();
                 if (box.width < 1 || box.height < 1) continue;
                 var snippet = ((control.getAttribute('aria-label') || control.innerText || control.tagName || '') + '').replace(/\\s+/g, ' ').trim().slice(0, 24);
-                out.push({id: 'control:' + String(control.tagName || 'el').toLowerCase() + ':' + (snippet || String(c)), x: box.left, y: box.top, w: box.width, h: box.height, card: false});
+                out.push({id: 'control:' + String(control.tagName || 'el').toLowerCase() + ':' + (snippet || String(c)), x: box.left, y: box.top, w: box.width, h: box.height, card: false, control: true});
               }
             }
             addRoot(document);
@@ -448,6 +448,7 @@ public final class PageSurfaces {
     /** A quit browser must not keep owning handles the host page still uses. */
     private static void forgetDriver(WebDriver webDriver) {
         if (webDriver == null) return;
+        UiState.forgetDriver(webDriver);
         FRAME_LIST.removeIf(owner -> owner.driver == webDriver);
         HIGHLIGHT_SITES.removeIf(site -> site.driver == webDriver);
         OUTLINES.values().removeIf(outline -> outline.driver == webDriver);
@@ -1823,8 +1824,8 @@ public final class PageSurfaces {
                 "page-surface-script",
                 "PageSurfaces used Selenium executeScript; no CDP or BiDi session");
         int key = System.identityHashCode(web);
-        if (tracksTarget(spec) && RuntimeInstall.consume(key)) {
-            // Main-world fallback (D4): the runtime installs lazily, only for a placement that follows a target.
+        if (needsPlacementRuntime(spec) && RuntimeInstall.consume(key)) {
+            // Main-world fallback (D4): the runtime installs lazily, when a placement needs it.
             try {
                 executor.executeScript(RUNTIME);
             } catch (RuntimeException failure) {
@@ -1933,15 +1934,16 @@ public final class PageSurfaces {
     }
 
     /**
-     * Re-reads the session after a navigation in this JVM and draws the stored layers again.
-     * The preload installs the runtime, so a missing-runtime replay does not run on its own.
+     * Replays the saved tab state and any injected session layers after document replacement.
      */
     static void replayAfterNavigation() {
-        if (injectProject == null) return;
         for (Managed page : managed()) {
             try {
+                JsonNode saved = UiState.savedPage(page.driver);
+                if (saved == null && injectProject == null) continue;
                 driver = page.driver;
-                runtimeCall("state", Map.of(), true);
+                if (saved != null) runtimeCall("restoreIfMissing", saved, true);
+                else runtimeCall("state", Map.of(), true);
                 replayStored(page.driver);
             } catch (RuntimeException failure) {
                 BrowserLog.warnOnce("inject-replay", "replay skipped: " + failure.getMessage());
@@ -2331,10 +2333,10 @@ public final class PageSurfaces {
         }
     }
 
-    private static boolean tracksTarget(Map<String, Object> spec) {
+    private static boolean needsPlacementRuntime(Map<String, Object> spec) {
         Object kind = spec.get("kind");
         boolean anchored = present(spec.get("handle")) || present(spec.get("anchor")) || present(spec.get("bridge"));
-        return "append".equals(spec.get("op")) && kind != null && !"html".equals(kind) && anchored;
+        return "append".equals(spec.get("op")) && kind != null && !"html".equals(kind) && (anchored || "label".equals(kind));
     }
 
     private static boolean present(Object value) {

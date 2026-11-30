@@ -26,7 +26,7 @@ public final class ElementRecord {
     private static final List<String> ROW_FIELDS = List.of(
             "ref", "visible", "coveredBy", "enabled", "interactive", "via",
             "value", "checked", "purpose", "badge", "placement", "highlight", "guide", "card", "msg",
-            "shadow", "shadow_path"
+            "shadow", "shadow_path", "selected"
     );
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> CANONICAL = Set.copyOf(KEYS);

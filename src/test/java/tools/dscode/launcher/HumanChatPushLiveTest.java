@@ -73,6 +73,38 @@ class HumanChatPushLiveTest {
         assertTrue(history.toString().contains("ping-from-person"), history.toString());
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void helperCanWaitFromACursorAfterTheAgentHasAlreadySent() throws Exception {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        Path page = temp.resolve("chat.html");
+        Files.writeString(page, "<!DOCTYPE html><title>Chat</title><button>Go</button>");
+        Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
+        assertEquals(0, started.code, started.err + started.out);
+        assertEquals(0, helper("session-mode", "--human=on").code);
+        assertEquals(0, agent("panel-open", "--tab=chat").code);
+        assertEquals(0, agent("chat-send", "--text=previous-agent-line").code);
+        Capture baseline = helper("chat-read", "--last=1");
+        assertEquals(0, baseline.code, baseline.err + baseline.out);
+        String cursor = JSON.readTree(baseline.out).path("items").path(0).path("id").asText();
+        assertTrue(cursor.matches("[1-9][0-9]*"), baseline.out);
+
+        Capture sent = agent("chat-send", "--text=type-your-email-then-say-done");
+        assertEquals(0, sent.code, sent.err + sent.out);
+
+        Capture defaultWait = helper("wait", "--condition=new-message", "--from=agent", "--timeout=250");
+        assertEquals(1, defaultWait.code, defaultWait.err + defaultWait.out);
+        assertTrue(defaultWait.out.contains("timeout"), defaultWait.out);
+
+        Capture replay = helper("wait", "--condition=new-message", "--from=agent",
+                "--since=" + cursor, "--timeout=250");
+        assertEquals(0, replay.code, replay.err + replay.out);
+        JsonNode reply = JSON.readTree(replay.out);
+        assertEquals("type-your-email-then-say-done", reply.path("message").path("text").asText(), replay.out);
+        assertEquals("push", reply.path("wake").asText(), replay.out);
+        assertEquals(1, reply.path("count").asInt(), replay.out);
+    }
+
     private Capture agent(String... args) {
         return run("agent", args);
     }

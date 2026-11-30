@@ -54,7 +54,7 @@ confirm --run-id=row-1
 summary status=PASSED
 ```
 
-`record.json` `environment` is resolved, or `unset`. Never supply `pkb_run_profile` as input. `pkb_overriderunvars` does not launch confirm. The GUI is a thin head over existing controls. Finished run id is not reused. `record --editor` edits steps; `--popout --panel=editor|chat` pops a panel out. `ui` chat writes a popup-ledger row. `inspect-page` uses a published live run session. `presence --touch`, `post --write`, `history --append`. `.pickleball/investigations/`, `.pickleball/presence/`, `.pickleball/posts/`, `.pickleball/history.log`. `gc-runs --dry-run`. `session-start` timeout is `error:`/`fix:`. `query` reads the store. A skipped step stays `SKIPPED`. `<entity:Type#id>` resolves from `store-entities` (Store on), including a dotted id.
+`record.json` `environment` is resolved, or `unset`. Never supply `pkb_run_profile` as input. `pkb_overriderunvars` does not launch confirm. The GUI is a thin head over existing controls. Run IDs are single-use. `record --editor` edits steps; `--popout --panel=editor|chat` pops a panel out. `ui` chat writes a popup-ledger row. `inspect-page` uses a published live run session. `presence --touch`, `post --write`, `history --append`. `.pickleball/investigations/`, `.pickleball/presence/`, `.pickleball/posts/`, `.pickleball/history.log`. `gc-runs --recordings --events`. `session-start` timeout is `error:`/`fix:`. `query` reads the store. A skipped step stays `SKIPPED`. `<entity:Type#id>` resolves from `store-entities` (Store on), including a dotted id.
 
 Headless Workbench is not a headless browser. `isolate` and `execute-step` skip the GUI. The project browser is kept. `CHROME_HEADLESS` falls back only when the project names no browser.
 
@@ -64,7 +64,7 @@ Disposable FTS5 `reports/diagnostic-runs/diagnostics.db` (table `record_fts`). J
 
 ## Controller health
 
-Standalone verbs fall back in-process. For repeated calls, run `controller-start`, then `batch`.
+`help batch` lists coverage. Run `controller-start` before controller-routed rows.
 
 Replies are one envelope (v, ok, op, ms, state, sum, items, next, trunc, err). `items` is the one list. Short id s1.h42 is the target; `ref` expands it. MCP session shares that host. `--fields=a,b` projects keys and rejects unknown names. `--budget` caps the JSON and sets trunc.on. `next` is per channel (`--cursor`). Push rows have sessionId. `validate` lists empty glue.
 

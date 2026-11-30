@@ -2,6 +2,7 @@
 Pickleball Workbench. help <command> prints usage. help <flag> prints that flag.
 exit 0 ok, 1 failed, 2 usage. --json is one agent envelope and no preamble. The previous store or domengine object is items.
 help is always available on the thin controller jar and does not load Jackson.
+manual collaboration regression: hcr run (see help hcr)
 decide: discover, then plan, then run. plan lists the scenarios. validate checks steps and does not run. run is confirm, or isolate then execute-step.
 Timing is .pickleball/runs/<id>/launch-timing.txt. A cache hit skips Maven. Stderr timing only when PKB_WORKBENCH_TIMING=1 or -Dpkb_workbench_timing=true.
 Do not pass pkb_run_profile. Do not open the GUI to test yourself. isolate is the headless session.
@@ -35,7 +36,7 @@ Tier: control.
 
 # help ask
 Usage: ask --say=<question>|@file [--choices=Yes,No] [--handle=<target>] [--id=<question>] [--sensitive=true] [--min-show=<ms>] [--run-id=<id>] [--type=text|choice|confirm] [--prompt=<question>|@file] [--options=<a,b>]
---min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a text field named pkb-answer and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
+--min-show keeps an unanswered card on screen at least that long. --choices is a comma list or a JSON array. Each choice is its own button. A text card (no --choices) shows a field targetable with --query=pkb-answer and a Send button with --purpose=card-send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The answer event is type=answer. --type also works without a live page. Both forms share one session card store. A choice answer must be one of --options. @file is a path relative to the project, or an absolute path. Use it to pass spaces and quotes on Windows. A missing file is error: and fix:.
 Tier: control.
 
 # help ask-and-wait
@@ -45,7 +46,338 @@ Tier: control.
 
 # help batch
 Usage: batch [--file=<path>]
-Read UTF-8 JSON argument arrays from stdin or a file and return one NDJSON envelope per request. Start the project controller first. Use controller-routed agent verbs or controller-ping.
+Read UTF-8 JSON argument arrays from stdin or a file and return one NDJSON envelope per request. Start the project controller for controller-routed verbs. Use standalone calls for --follow. See the batch column in engine inventory for the complete list.
+Available in batch:
+  act
+  answer-wait
+  aria-snap
+  arrow
+  ask
+  ask-and-wait
+  ask-answer
+  attach
+  audit
+  audits
+  bidi
+  bidi grid-attach
+  bidi intercept
+  bidi intercept off
+  bidi script
+  border
+  bridge
+  browser-events - available except --follow (streaming output needs a standalone invocation)
+  call
+  capture
+  capture-scenario
+  capture-steps
+  cdp
+  chat-history
+  chat-poll
+  chat-read
+  chat-send
+  chat-turn
+  chat_wait
+  checklist
+  clock
+  context-close
+  context-list
+  context-new
+  controller-ping
+  controller-status
+  csp
+  dialogs
+  doctor
+  downloads
+  drop
+  emulate
+  errors - available except --follow (streaming output needs a standalone invocation)
+  eval
+  execute-steps
+  explain
+  extension
+  find
+  form-fill
+  frame
+  guide
+  guide-back
+  guide-done
+  guide-next
+  har
+  help
+  highlight
+  html-cleanup
+  html-insert
+  html-remove
+  html-replace
+  html-write
+  inject
+  input
+  input block
+  label
+  launch
+  lease
+  lease release
+  lease take
+  live-start - available except --stop (controller lifecycle needs a standalone invocation)
+  logpoint
+  magnifier
+  memory
+  navigate
+  net
+  net-auth
+  net-block
+  net-body
+  net-cache
+  net-headers
+  net-route
+  net-unroute
+  observe - available except --follow (streaming output needs a standalone invocation)
+  optional-install
+  optional-list
+  optional-uninstall
+  overlay
+  overlay-poll
+  overlay-remove
+  page-history
+  panel-close
+  panel-open
+  panel-state
+  perf
+  permissions
+  pin
+  popup-close
+  popup-open
+  popup-status
+  print
+  pw
+  record - available except --follow (streaming output needs a standalone invocation)
+  ref
+  screencast
+  screenshot
+  security
+  selftest
+  session-mode
+  share-browser
+  snap
+  spotlight
+  start - available except --stop (controller lifecycle needs a standalone invocation)
+  step-badge
+  storage
+  storage-state
+  sw
+  tab-activate
+  tab-new
+  tabs
+  toast
+  ui - available with --ops
+  ui-apply
+  ui-catalog
+  ui-poll
+  ui-verify
+  unarrow
+  unborder
+  unhighlight
+  unlabel
+  unmagnifier
+  unspotlight
+  unstep-badge
+  upload
+  wait
+  wait-any
+  wait-for
+  watch
+  webauthn
+  webmcp
+  windows
+  ws-route
+Unavailable in batch:
+  batch - unavailable (nested batches need their own input and output)
+  bridge-health - unavailable (uses a standalone CLI route)
+  browser - unavailable (uses a standalone CLI route)
+  browser ports - unavailable (uses a standalone CLI route)
+  chat - unavailable (uses a standalone CLI route)
+  chat list - unavailable (uses a standalone CLI route)
+  chat send - unavailable (uses a standalone CLI route)
+  close-window - unavailable (uses a standalone CLI route)
+  confirm - unavailable (uses a standalone CLI route)
+  controller-start - unavailable (controller lifecycle needs a standalone invocation)
+  controller-stop - unavailable (controller lifecycle needs a standalone invocation)
+  cross - unavailable (uses a standalone CLI route)
+  cross journal - unavailable (uses a standalone CLI route)
+  cross link - unavailable (uses a standalone CLI route)
+  cross note - unavailable (uses a standalone CLI route)
+  dashboard - unavailable (uses a standalone CLI route)
+  dashboard overlap - unavailable (uses a standalone CLI route)
+  dashboard query - unavailable (uses a standalone CLI route)
+  dashboard xref - unavailable (uses a standalone CLI route)
+  desktop - unavailable (uses a standalone CLI route)
+  desktop attach - unavailable (uses a standalone CLI route)
+  desktop click - unavailable (uses a standalone CLI route)
+  desktop close - unavailable (uses a standalone CLI route)
+  desktop launch - unavailable (uses a standalone CLI route)
+  desktop list - unavailable (uses a standalone CLI route)
+  desktop query - unavailable (uses a standalone CLI route)
+  desktop resolve - unavailable (uses a standalone CLI route)
+  desktop screenshot - unavailable (uses a standalone CLI route)
+  desktop snapshot - unavailable (uses a standalone CLI route)
+  desktop type - unavailable (uses a standalone CLI route)
+  desktop walk - unavailable (uses a standalone CLI route)
+  diagnostic-run - unavailable (uses a standalone CLI route)
+  discover - unavailable (uses a standalone CLI route)
+  discover-hint - unavailable (uses a standalone CLI route)
+  domengine - unavailable (uses a standalone CLI route)
+  domengine attach - unavailable (uses a standalone CLI route)
+  domengine capabilities - unavailable (uses a standalone CLI route)
+  domengine capture - unavailable (uses a standalone CLI route)
+  domengine click - unavailable (uses a standalone CLI route)
+  domengine conform - unavailable (uses a standalone CLI route)
+  domengine contextclick - unavailable (uses a standalone CLI route)
+  domengine dblclick - unavailable (uses a standalone CLI route)
+  domengine drag - unavailable (uses a standalone CLI route)
+  domengine eval - unavailable (uses a standalone CLI route)
+  domengine hover - unavailable (uses a standalone CLI route)
+  domengine info - unavailable (uses a standalone CLI route)
+  domengine key - unavailable (uses a standalone CLI route)
+  domengine log - unavailable (uses a standalone CLI route)
+  domengine mcp - unavailable (uses a standalone CLI route)
+  domengine observe - unavailable (uses a standalone CLI route)
+  domengine premap - unavailable (uses a standalone CLI route)
+  domengine query - unavailable (uses a standalone CLI route)
+  domengine recommend - unavailable (uses a standalone CLI route)
+  domengine resolve - unavailable (uses a standalone CLI route)
+  domengine screenshot - unavailable (uses a standalone CLI route)
+  domengine scroll - unavailable (uses a standalone CLI route)
+  domengine serve - unavailable (uses a standalone CLI route)
+  domengine session - unavailable (uses a standalone CLI route)
+  domengine session attach - unavailable (uses a standalone CLI route)
+  domengine session close - unavailable (uses a standalone CLI route)
+  domengine session create - unavailable (uses a standalone CLI route)
+  domengine session join - unavailable (uses a standalone CLI route)
+  domengine session list - unavailable (uses a standalone CLI route)
+  domengine session log - unavailable (uses a standalone CLI route)
+  domengine snapshot - unavailable (uses a standalone CLI route)
+  domengine submit - unavailable (uses a standalone CLI route)
+  domengine type - unavailable (uses a standalone CLI route)
+  domengine validate - unavailable (uses a standalone CLI route)
+  domengine version - unavailable (uses a standalone CLI route)
+  domengine wait - unavailable (uses a standalone CLI route)
+  engine - unavailable (uses a standalone CLI route)
+  engine help - unavailable (uses a standalone CLI route)
+  engine inventory - unavailable (uses a standalone CLI route)
+  engine map - unavailable (uses a standalone CLI route)
+  engine run - unavailable (uses a standalone CLI route)
+  engine step - unavailable (uses a standalone CLI route)
+  entity-lookup - unavailable (uses a standalone CLI route)
+  events - unavailable (uses a standalone CLI route)
+  example - unavailable (uses a standalone CLI route)
+  execute-step - unavailable (uses a standalone CLI route)
+  export-guidance - unavailable (uses a standalone CLI route)
+  find-element - unavailable (uses a standalone CLI route)
+  finish - unavailable (uses a standalone CLI route)
+  from-here - unavailable (uses a standalone CLI route)
+  gc-runs - unavailable (uses a standalone CLI route)
+  gc-versions - unavailable (uses a standalone CLI route)
+  hcr - unavailable (uses a standalone CLI route)
+  hcr run - unavailable (uses a standalone CLI route)
+  hint - unavailable (uses a standalone CLI route)
+  history - unavailable (uses a standalone CLI route)
+  history-query - unavailable (uses a standalone CLI route)
+  history-summary - unavailable (uses a standalone CLI route)
+  inbox - unavailable (uses a standalone CLI route)
+  insert-step - unavailable (uses a standalone CLI route)
+  inspect-page - unavailable (uses a standalone CLI route)
+  isolate - unavailable (uses a standalone CLI route)
+  kill - unavailable (uses a standalone CLI route)
+  live-check - unavailable (uses a standalone CLI route)
+  live-stop - unavailable (controller lifecycle needs a standalone invocation)
+  log - unavailable (uses a standalone CLI route)
+  log tail - unavailable (uses a standalone CLI route)
+  log-tail - unavailable (uses a standalone CLI route)
+  mcp - unavailable (uses a standalone CLI route)
+  note - unavailable (uses a standalone CLI route)
+  open-run - unavailable (uses a standalone CLI route)
+  open-scenario - unavailable (uses a standalone CLI route)
+  open-window - unavailable (uses a standalone CLI route)
+  pause - unavailable (uses a standalone CLI route)
+  plan - unavailable (uses a standalone CLI route)
+  play - unavailable (uses a standalone CLI route)
+  point - unavailable (uses a standalone CLI route)
+  post - unavailable (uses a standalone CLI route)
+  presence - unavailable (uses a standalone CLI route)
+  progress - unavailable (uses a standalone CLI route)
+  query - unavailable (uses a standalone CLI route)
+  refresh - unavailable (uses a standalone CLI route)
+  relaunch-with-debug - unavailable (uses a standalone CLI route)
+  resolve-runvars - unavailable (uses a standalone CLI route)
+  save - unavailable (uses a standalone CLI route)
+  session - unavailable (uses a standalone CLI route)
+  session-hold - unavailable (uses a standalone CLI route)
+  session-info - unavailable (uses a standalone CLI route)
+  session-list - unavailable (uses a standalone CLI route)
+  session-release - unavailable (uses a standalone CLI route)
+  session-start - unavailable (uses a standalone CLI route)
+  session-sync - unavailable (uses a standalone CLI route)
+  setup - unavailable (uses a standalone CLI route)
+  short-log - unavailable (uses a standalone CLI route)
+  show-run - unavailable (uses a standalone CLI route)
+  spine - unavailable (uses a standalone CLI route)
+  spine sample - unavailable (uses a standalone CLI route)
+  spine session - unavailable (uses a standalone CLI route)
+  spine start - unavailable (uses a standalone CLI route)
+  spine stop - unavailable (uses a standalone CLI route)
+  spine warm - unavailable (uses a standalone CLI route)
+  spine warm status - unavailable (uses a standalone CLI route)
+  status - unavailable (uses a standalone CLI route)
+  stop - unavailable (uses a standalone CLI route)
+  store - unavailable (uses a standalone CLI route)
+  store branch - unavailable (uses a standalone CLI route)
+  store category - unavailable (uses a standalone CLI route)
+  store changes - unavailable (uses a standalone CLI route)
+  store conflicts - unavailable (uses a standalone CLI route)
+  store delta - unavailable (uses a standalone CLI route)
+  store diff - unavailable (uses a standalone CLI route)
+  store enable - unavailable (uses a standalone CLI route)
+  store entity - unavailable (uses a standalone CLI route)
+  store extract - unavailable (uses a standalone CLI route)
+  store feature - unavailable (uses a standalone CLI route)
+  store features - unavailable (uses a standalone CLI route)
+  store file - unavailable (uses a standalone CLI route)
+  store files - unavailable (uses a standalone CLI route)
+  store glue - unavailable (uses a standalone CLI route)
+  store head - unavailable (uses a standalone CLI route)
+  store help - unavailable (uses a standalone CLI route)
+  store history - unavailable (uses a standalone CLI route)
+  store hydrate - unavailable (uses a standalone CLI route)
+  store hydrate-out - unavailable (uses a standalone CLI route)
+  store migrate - unavailable (uses a standalone CLI route)
+  store pin - unavailable (uses a standalone CLI route)
+  store query - unavailable (uses a standalone CLI route)
+  store report - unavailable (uses a standalone CLI route)
+  store retain - unavailable (uses a standalone CLI route)
+  store run - unavailable (uses a standalone CLI route)
+  store run-classpath - unavailable (uses a standalone CLI route)
+  store sandbox - unavailable (uses a standalone CLI route)
+  store scenario - unavailable (uses a standalone CLI route)
+  store scenarios - unavailable (uses a standalone CLI route)
+  store sql - unavailable (uses a standalone CLI route)
+  store status - unavailable (uses a standalone CLI route)
+  store step - unavailable (uses a standalone CLI route)
+  store steps - unavailable (uses a standalone CLI route)
+  store tag - unavailable (uses a standalone CLI route)
+  store timeline - unavailable (uses a standalone CLI route)
+  store var - unavailable (uses a standalone CLI route)
+  sync - unavailable (uses a standalone CLI route)
+  ui page - unavailable (only ui --ops is available in batch)
+  update-step - unavailable (uses a standalone CLI route)
+  use-version - unavailable (uses a standalone CLI route)
+  validate - unavailable (uses a standalone CLI route)
+  worker-check - unavailable (uses a standalone CLI route)
+  worker-restart - unavailable (uses a standalone CLI route)
+  worker-start - unavailable (uses a standalone CLI route)
+  worker-stop - unavailable (uses a standalone CLI route)
+  workspace-edit - unavailable (uses a standalone CLI route)
+  workspace-seed - unavailable (uses a standalone CLI route)
+  workspace-show - unavailable (uses a standalone CLI route)
 
 # help border
 Usage: border [--text=<html>] [--handle=<id>] [--x=<px>] [--y=<px>] [--width=<px>] [--height=<px>] [--color=<color>] [--style=<css>] [--target=auto|page|popup|native] [--block=true] [--html=<page>]
@@ -64,7 +396,7 @@ Tier: control.
 
 # help capture-steps
 Usage: capture-steps [--events=<file>] [--out=<json>] [--run-id=<id>]
-Writes {op,args} steps for execute-steps --file. Click and answer rows in --events and .pickleball/agent-events.jsonl become steps. An empty capture writes [] , count 0, and sentence no steps captured.
+Writes {op,args} steps for execute-steps --file. Click and answer rows from the current recording, including the just-stopped recording, and an explicit --events file become steps. An empty capture writes [] , count 0, and sentence no steps captured.
 Tier: control.
 
 # help cdp
@@ -157,7 +489,7 @@ Tier: control.
 
 # help events
 Usage: events [--hooks] [--json] [--cursor=<token>] [--run-id=<id>] [--follow] [--until=<type|text=...>] [--timeout=<seconds>] [--type=<name>] [--echo] [--from=any] [--format=lines|json] [--fields=<a,b>] [--where=<k=v>] [--limit=<n>] [--budget=<bytes>] [--group=type|role] [--priority=on]
---follow tails .pickleball/agent-events.jsonl from the end of the file unless --cursor is set, so earlier lines are not returned. --until=human is a chat message, an answer, or an agent-UI click, not a keystroke. It exits on the first match in this process. It does not hop and it does not leave a child process. No Workbench session is required. --timeout default 30, max 120. 0 checks once. Own source=agent lines are hidden unless --echo or --from=any.
+--follow tails .pickleball/agent-events.jsonl from the end of the file unless --cursor is set, so earlier lines are not returned. --until=human is a chat message, an answer, or an agent-UI click, not a keystroke. It exits on the first match in this process. It does not hop and it does not leave a child process. No Workbench session is required. --timeout default 30, max 120. 0 checks once. A completed timeout exits 0 with status=timeout and nextCursor. Own source=agent lines are hidden unless --echo or --from=any.
 Tier: control.
 
 # help example
@@ -199,7 +531,7 @@ Tier: control.
 
 # help frame
 Usage: frame --target=<selector> [--list] [--reset] [--enter=<id|name>]
-Lists frames, returns later steps to the top document, or enters a frame. --reset clears the entered frame and the page driver. The page engine is Chrome DevTools. --engine=selenium is not supported. --enter scopes later find, act, snap, and inspect to that frame, and enters an iframe with that id, name, or title when the driver can see it. Replies include frame. frame --list rows include id, name, url, and sameOrigin (scheme, host, and port; different ports are cross-origin; the top frame is same-origin). A list with no --enter and without --reset is served by the start host even while an isolate worker is alive. --enter and --reset stay on the current target.
+Lists frames, returns later steps to the top document, or enters a frame. --reset clears the entered frame and the page driver. The page engine is Chrome DevTools. --engine=selenium is not supported. --enter scopes later find, act, snap, and inspect to that frame, and enters an iframe with that id, name, or title when the driver can see it. Replies include frame. frame --list rows include id, name, url, and sameOrigin (scheme, host, and port; different ports are cross-origin; the top frame is same-origin). The implicit list and entry by listed CDP id use the start host even while an isolate worker is alive. Pass --session=<id> to choose a browser.
 Tier: control.
 
 # help from-here
@@ -207,8 +539,8 @@ Usage: from-here
 Tier: control.
 
 # help gc-runs
-Usage: gc-runs [--dry-run]
-Deletes expired run payloads and stopped browser profiles that nothing holds. It is not part of finish. --dry-run prints would-remove paths and deletes nothing. Any other flag is rejected and deletes nothing.
+Usage: gc-runs [--dry-run] [--recordings] [--events]
+Deletes expired run payloads and stopped browser profiles that nothing holds. With --recordings or --events, cleans only the selected recorder state and stream or shared event journal. Close the live session before cleanup. --dry-run prints would-remove paths and deletes nothing.
 Tier: control.
 
 # help gc-versions
@@ -223,6 +555,7 @@ Tier: control.
 Pickleball Workbench. help <command> prints usage. help <flag> prints that flag.
 exit 0 ok, 1 failed, 2 usage. --json is one agent envelope and no preamble. The previous store or domengine object is items.
 help is always available on the thin controller jar and does not load Jackson.
+manual collaboration regression: hcr run (see help hcr)
 decide: discover, then plan, then run. plan lists the scenarios. validate checks steps and does not run. run is confirm, or isolate then execute-step.
 Timing is .pickleball/runs/<id>/launch-timing.txt. A cache hit skips Maven. Stderr timing only when PKB_WORKBENCH_TIMING=1 or -Dpkb_workbench_timing=true.
 Do not pass pkb_run_profile. Do not open the GUI to test yourself. isolate is the headless session.
@@ -405,8 +738,9 @@ Tier: control.
 
 # help pw
 Usage: pw <area> <action> [--flags] [--target=browser:cdp=<ws> | --cdp-endpoint=<channel|url>] [--timeout-ms=<ms>]
-       pw run --steps=<file or JSON array of {area, action, flags}>
-Areas: page (list new goto close front reload title eval), context (list new close), storage (save load --path=), route (fulfill abort continue clear --pattern=), har (record replay --path=), wait (--for=load|domcontentloaded|networkidle|url|response|request|selector --match=), locator (count click fill text value hover check select --selector=), trace (start stop --out=), video (--dir= --url=), screenshot (--out= [--selector=] [--full-page=true]), download (--click= --dir=), upload (--selector= --path=), dialog (accept dismiss [--prompt-text=] [--click=]), emulate (--viewport=WxH --device= --geolocation=lat,lon --locale= --timezone= --color-scheme= --offline --user-agent= --permissions= --url=), tabs (list switch --index=), frames (list switch --frame-name=), keyboard (press --keys= type --text= down up), mouse (move down up click wheel drag). Playwright attaches over CDP to the live or named browser and never launches or downloads one. pw works with or without a project directory. --area= and --action= name the verb, and a project path is not an area. pw run --steps= resolves a relative file from the project and checks that the file exists before it connects. Routes, tracing, dialog policy, and emulated contexts last for one pw call; chain them with pw run.
+       pw run --steps=<@file | file | JSON array>
+Use {area, action, flags} with a nested flags object (for example {"area":"locator","action":"click","flags":{"selector":"#go"}}). Flat flag keys such as selector also work and take precedence.
+Areas: page (list new goto close front reload title eval), context (list new close), storage (save load --path=), route (fulfill abort continue clear --pattern=), har (record replay --path=), wait (--for=load|domcontentloaded|networkidle|url|response|request|selector --match=), locator (count click fill text value hover check select --selector=), trace (start stop --out=), video (--dir= --url=), screenshot (--out= [--selector=] [--full-page=true]), download (--click= --dir=), upload (--selector= --path=), dialog (accept dismiss [--prompt-text=] [--click=]), emulate (--viewport=WxH --device= --geolocation=lat,lon --locale= --timezone= --color-scheme= --offline --user-agent= --permissions= --url=), tabs (list switch --index=), frames (list switch --frame-name=), keyboard (press --keys= type --text= down up), mouse (move down up click wheel drag). Playwright attaches over CDP to the live or named browser and never launches or downloads one. pw works with or without a project directory. --area= and --action= name the verb, and a project path is not an area. pw run --steps= accepts @file or a bare path, including Windows absolute paths, resolves a relative file from the project and checks that the file exists before it connects. Routes, tracing, dialog policy, and emulated contexts last for one pw call; chain them with pw run.
 Tier: control.
 
 # help query
@@ -466,8 +800,8 @@ Usage: show-run --run-id=<id>
 Tier: control.
 
 # help snap
-Usage: snap [--target=browser:auto|browser:<id>|browser:cdp=<url>|desktop:<pid>|desktop:app~<name>|desktop:app=<name>|ref:<doc>:<handle>] [--session=<id>] [--within=<id>] [--depth=<n>] [--group=role|type] [--priority=on] [--format=lines|json] [--fields=<a,b>] [--where=<role=button>] [--limit=<n>] [--budget=<bytes>] [--include=values,highlights,cards,guide,placements,chat] [--exposure=human|full] [--since=<snapCursor>] [--aria (Playwright aria snapshot; see aria-snap)]
-Rows carry value (passwords redacted), checked, purpose, badge, highlight, guide, card, and msg when present; --include narrows them. --since prints only rows added or changed since that snap and lists removed rows. --within is a ref, short id, backend id, or element id. --session is the start or isolate session id. Omit it to use the current live session. --fields prints only those keys and rejects an unknown name (error: unknown field). desktop:app=name is the same app as desktop:app~name. A desktop reply sets state.frame to desktop:<window title>. --budget is the whole reply in bytes (at most 16 KB). Default lines use a short id and omit a long ref. A document, shadow root, html, body, and head do not consume a depth level.
+Usage: snap [--target=browser:auto|browser:<id>|browser:cdp=<url>|desktop:<pid>|desktop:app~<name>|desktop:app=<name>|ref:<doc>:<handle>] [--session=<id>] [--frame=<id>] [--within=<id>] [--depth=<n>] [--group=role|type] [--priority=on] [--format=lines|json] [--fields=<a,b>] [--where=<role=button>] [--limit=<n>] [--budget=<bytes>] [--include=values,highlights,cards,guide,placements,chat] [--exposure=human|full] [--since=<snapCursor>] [--aria (Playwright aria snapshot; see aria-snap)]
+Rows carry selected for explicit ARIA selection and value (passwords redacted), checked, purpose, badge, highlight, guide, card, and msg when present; --include narrows them. --since prints only rows added or changed since that snap and lists removed rows. --within is a ref, short id, backend id, or element id. --session is the start or isolate session id. Omit it to use the current live session. --fields prints only those keys and rejects an unknown name (error: unknown field). desktop:app=name is the same app as desktop:app~name. A desktop reply sets state.frame to desktop:<window title>. --budget is the whole reply in bytes (at most 16 KB). Default lines use a short id and omit a long ref. A document, shadow root, html, body, and head do not consume a depth level.
 Tier: human.
 
 # help spotlight
@@ -476,8 +810,8 @@ A short id (s1.h18) names that element and is not expanded to its accessible nam
 Tier: control.
 
 # help start
-Usage: start --url=<page> | --url-key=<URL.key> --browser=<chrome|edge|chrome-headless> [--headed] [--human] [--hold=<seconds|forever>] [--panel] [--size=1600x1000] [--env=KEY=VALUE]
-Opens the browser, navigates, and waits until GET /health is ok. fixture: names a built-in page. --panel opens the page panel. live-start is start. The reply includes the agent envelope. The page engine is Chrome DevTools. --engine=selenium is rejected. A start that does not become healthy names the stage, stops the partial Chrome, and prints the log tail. A bare --headed is true, including when the next token is another flag (--headed --panel, or --headed last). --human (or pkb_human_mode=on) locks the new session after a successful start. The owner is --agent (the same value as --agent-id). The child is LiveBrowserHost. Its classpath is this JVM's java.class.path when that path contains LiveBrowserHost, otherwise the versioned or .pickleball/workbench/classpath.cache when that file does, otherwise the classes that loaded this program. A Maven exec:java classpath that is only the classworlds launcher is not used. When none of those contain LiveBrowserHost, start fails and does not spawn.
+Usage: start --url=<page> | --url-key=<URL.key> --browser=<chrome|edge|chrome-headless> [--headed] [--human] [--hold=<seconds|forever>] [--panel] [--size=1600x1000] [--env=KEY=VALUE] [--include-data-url]
+Opens the browser, navigates, and waits until GET /health is ok. fixture: names a built-in page. The reply shows the fixture token; --include-data-url returns the full data URL. --panel opens the page panel. live-start is start. The reply includes the agent envelope. The page engine is Chrome DevTools. --engine=selenium is rejected. A start that does not become healthy names the stage, stops the partial Chrome, and prints the log tail. A bare --headed is true, including when the next token is another flag (--headed --panel, or --headed last). --human (or pkb_human_mode=on) locks the new session after a successful start. The owner is --agent (the same value as --agent-id). The child is LiveBrowserHost. Its classpath is this JVM's java.class.path when that path contains LiveBrowserHost, otherwise the versioned or .pickleball/workbench/classpath.cache when that file does, otherwise the classes that loaded this program. A Maven exec:java classpath that is only the classworlds launcher is not used. When none of those contain LiveBrowserHost, start fails and does not spawn.
 Tier: control.
 
 # help status

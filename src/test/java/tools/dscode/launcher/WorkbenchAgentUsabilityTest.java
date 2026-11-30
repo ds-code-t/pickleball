@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -132,11 +133,15 @@ class WorkbenchAgentUsabilityTest {
     void diagnosticRunExplainsRunVersusRunId() {
         Capture capture = sessionCommand("diagnostic-run", temp.toString());
         assertEquals(2, capture.code);
-        assertTrue(capture.err.contains("Usage: diagnostic-run --run=<id>"), capture.err);
-        assertTrue(capture.err.contains("--run-id selects the live session"), capture.err);
+        assertEquals(List.of("error: missing --run", "fix: help diagnostic-run",
+                "--run is the diagnostic pack. --run-id selects the live session and is the pack when --run is omitted."),
+                capture.err.lines().toList());
+        Capture help = agent("help", "diagnostic-run");
+        assertEquals(0, help.code, help.err);
+        assertTrue(help.out.contains("Usage: diagnostic-run --run=<id>"), help.out);
         String page = WorkbenchCliHelp.forTopic("--run");
         assertTrue(page.contains("Diagnostic pack"), page);
-        assertTrue(page.contains("--run-id"), page);
+        assertTrue(page.contains("--run-id selects the live session"), page);
     }
 
     @Test
@@ -152,7 +157,10 @@ class WorkbenchAgentUsabilityTest {
         assertEquals(1, shown.out.strip().lines().count());
         Capture missing = agent("workspace-show", temp.toString());
         assertEquals(2, missing.code);
-        assertTrue(missing.err.contains("Usage: workspace-show --run-id=<id> [--json]"), missing.err);
+        assertEquals("error: missing --run-id\nfix: help workspace-show\n", missing.err);
+        Capture help = agent("help", "workspace-show");
+        assertEquals(0, help.code, help.err);
+        assertTrue(help.out.contains("Usage: workspace-show --run-id=<id> [--json]"), help.out);
     }
 
     @Test
@@ -174,8 +182,10 @@ class WorkbenchAgentUsabilityTest {
                 IllegalArgumentException.class,
                 () -> WorkbenchCommandLine.parse(new String[]{"discover", "--runvar"})
         );
-        assertTrue(failure.getMessage().contains("Usage: --runvar=key=value"), failure.getMessage());
-        assertTrue(failure.getMessage().contains("pkb_browser=CHROME_HEADLESS"), failure.getMessage());
+        assertEquals("error: --runvar requires key=value\n"
+                + "fix: use --runvar=key=value (for example --runvar=pkb_browser=CHROME_HEADLESS)\n",
+                failure.getMessage());
+        assertTrue(WorkbenchCliHelp.forTopic("--runvar").contains("Usage: --runvar=key=value"));
     }
 
     @Test

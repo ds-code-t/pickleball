@@ -30,15 +30,14 @@ class WorkbenchStructuredErrorTest {
     }
 
     @Test
-    void missingSessionIdFixComesFromTheUsageTable() {
+    void missingSessionIdFixPointsToTheUsageTable() {
         IllegalArgumentException failure = assertThrows(
                 IllegalArgumentException.class,
                 () -> WorkbenchCommandLine.parse(new String[]{"session", "info"})
         );
         String message = failure.getMessage();
-        assertTrue(message.startsWith("error: missing sessionId\n"), message);
-        assertTrue(message.contains("fix: " + WorkbenchCliHelp.usage("session-info").strip()), message);
-        assertTrue(message.contains("Usage: session info <sessionId> [--json]"), message);
+        assertEquals("error: missing sessionId\nfix: help session-info\n", message);
+        assertTrue(WorkbenchCliHelp.forTopic("session-info").contains("Usage: session info <sessionId> [--json]"));
     }
 
     @Test
@@ -60,14 +59,14 @@ class WorkbenchStructuredErrorTest {
         Capture note = run("note", temp.toString());
         assertEquals(2, note.code);
         assertTrue(note.err.startsWith("error: missing --text\n"), note.err);
-        assertTrue(note.err.contains("fix: " + WorkbenchCliHelp.usage("note").strip()), note.err);
+        assertEquals("error: missing --text\nfix: help note\n", note.err);
 
         Capture query = run("query", temp.toString());
         assertEquals(2, query.code);
         assertTrue(query.err.contains("error: missing op"), query.err);
-        assertTrue(query.err.contains("fix: " + WorkbenchCliHelp.usage("query").strip()), query.err);
+        assertEquals("error: missing op\nfix: help query\n", query.err);
         assertTrue(query.out.contains("\"error\":\"missing op\""), query.out);
-        assertTrue(query.out.contains("\"fix\":"), query.out);
+        assertTrue(query.out.contains("\"fix\":\"help query\""), query.out);
 
         DiagnosticQuery.Outcome outcome = DiagnosticQuery.query(temp, Map.of("op", "search"));
         assertEquals("missing text", outcome.body().get("error"));
@@ -82,8 +81,8 @@ class WorkbenchStructuredErrorTest {
         );
         String message = failure.getMessage();
         assertTrue(message.startsWith("error: --runvar requires key=value\n"), message);
-        assertTrue(message.contains("fix: Usage: --runvar=key=value"), message);
-        assertTrue(message.contains("pkb_browser=CHROME_HEADLESS"), message);
+        assertEquals("error: --runvar requires key=value\n"
+                + "fix: use --runvar=key=value (for example --runvar=pkb_browser=CHROME_HEADLESS)\n", message);
     }
 
     private Capture run(String... args) {

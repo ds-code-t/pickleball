@@ -75,6 +75,14 @@ final class WindowsUia {
                   } catch {}
                   Write-Output ("NODE`t{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}`t{7}" -f $depth, $role, $x, $y, $w, $h, $id, (Clean $name))
                   Write-Output ("STATE`t{0}`t{1}" -f $id, ($states -join ','))
+                  if ($depth -eq 0 -and $env:DESKTOP_WINDOW) {
+                    try {
+                      $app = Get-Process -Id $el.Current.ProcessId
+                      if ($app.ProcessName -eq 'Notepad') {
+                        Write-Output ("ATTR`t{0}`tnotepad-process`t{1}:{2}" -f $id, $app.Id, $app.StartTime.ToUniversalTime().Ticks)
+                      }
+                    } catch {}
+                  }
                   if ($auto) { Write-Output ("ATTR`t{0}`tautomation-id`t{1}" -f $id, (Clean $auto)) }
                   if ($className) { Write-Output ("ATTR`t{0}`tclass-name`t{1}" -f $id, (Clean $className)) }
                   if ($help) { Write-Output ("ATTR`t{0}`thelp-text`t{1}" -f $id, (Clean $help)) }
@@ -402,6 +410,23 @@ public class PkbChildWindows {
         if (result.timedOut() || result.exit() != 0) {
             throw new CdpException("click failed: " + NativeDesktop.useful(result.output()));
         }
+    }
+
+    static boolean closeNotepad(String identity) {
+        NativeDesktop.CommandResult result = powershell("""
+                $ErrorActionPreference = 'Stop'
+                $ProgressPreference = 'SilentlyContinue'
+                $apps = @(Get-Process | Where-Object ProcessName -eq 'Notepad')
+                if ($apps.Count -eq 0) { exit 0 }
+                foreach ($app in $apps) {
+                  $identity = '{0}:{1}' -f $app.Id, $app.StartTime.ToUniversalTime().Ticks
+                  if ($identity -ne $env:DESKTOP_NOTEPAD_PROCESS) { continue }
+                  if ($app.CloseMainWindow()) { [void]$app.WaitForExit(3000) }
+                  break
+                }
+                if (Get-Process | Where-Object ProcessName -eq 'Notepad') { exit 1 }
+                """, Map.of("DESKTOP_NOTEPAD_PROCESS", identity), 10);
+        return !result.timedOut() && result.exit() == 0;
     }
 
     static void type(DomNode node, String text, boolean append) {

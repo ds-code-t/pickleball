@@ -12,6 +12,7 @@ import tools.dscode.workbench.mcp.WorkbenchMcpServer;
 import tools.dscode.workbench.sync.WorkbenchManifest;
 import tools.dscode.workbench.sync.WorkbenchSynchronizer;
 import tools.dscode.control.protocol.PickleballLocalLayout;
+import tools.dscode.control.protocol.VerbTiers;
 import tools.dscode.control.protocol.WindowDriver;
 import tools.dscode.control.protocol.speed.WarmProcess;
 import tools.dscode.workbench.ui.WorkbenchUi;
@@ -25,7 +26,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -77,7 +80,7 @@ public final class WorkbenchApplication {
                 case "ui" -> ui(args);
                 case "mcp" -> throw new IllegalArgumentException(
                         "error: MCP mode must be launched through the Workbench executable.\n"
-                                + "fix: Usage: pickleball-workbench mcp <project>\n"
+                                + "fix: Usage: pickleball-workbench mcp <project> [--tier=human]\n"
                 );
                 case "export-guidance", "hint", "discover-hint", "discover", "confirm", "plan",
                         "workspace-show", "workspace-edit", "workspace-seed" -> {
@@ -100,7 +103,9 @@ public final class WorkbenchApplication {
     static int runMcpProcess(String[] args, PrintStream protocolOut, PrintStream err) {
         Path project = null;
         try {
-            project = requiredProject(args, "mcp");
+            String tier = mcpTier(args, System.getProperty("pkb_mcp_tier"), System.getenv("PKB_MCP_TIER"));
+            project = mcpProject(args);
+            if (VerbTiers.HUMAN.equals(tier)) err.println("mcp tier=human");
             claimWarm(project);
 
             // MCP stdio owns the original stdout stream. Redirect ordinary JVM stdout
@@ -108,7 +113,7 @@ public final class WorkbenchApplication {
             System.setOut(err);
             CountDownLatch inputClosed = new CountDownLatch(1);
             InputStream input = new EofSignalingInputStream(System.in, inputClosed);
-            WorkbenchMcpServer server = new WorkbenchMcpServer(project, input, protocolOut);
+            WorkbenchMcpServer server = new WorkbenchMcpServer(project, input, protocolOut, tier);
             Runtime.getRuntime().addShutdownHook(new Thread(
                     server::close,
                     "pickleball-workbench-mcp-shutdown"
@@ -749,6 +754,57 @@ public final class WorkbenchApplication {
         }
     }
 
+    /** Blank means the full catalog. {@code human} is the only filter. The flag wins over the property and the env. */
+    static String mcpTier(String[] args, String property, String env) {
+        boolean flagged = false;
+        String flaggedValue = "";
+        if (args != null) {
+            for (int i = 1; i < args.length; i++) {
+                String arg = args[i] == null ? "" : args[i];
+                String value = null;
+                if (arg.startsWith("--tier=")) value = arg.substring("--tier=".length());
+                else if ("--tier".equals(arg)) value = i + 1 < args.length ? args[++i] : "";
+                if (value != null) {
+                    flagged = true;
+                    flaggedValue = value.trim();
+                }
+            }
+        }
+        String chosen;
+        if (flagged) chosen = flaggedValue;
+        else if (property != null && !property.isBlank()) chosen = property.trim();
+        else if (env != null && !env.isBlank()) chosen = env.trim();
+        else chosen = "";
+        if (!flagged && (chosen.isEmpty() || "all".equals(chosen))) return "";
+        if ("all".equals(chosen)) return "";
+        if (VerbTiers.HUMAN.equals(chosen)) return VerbTiers.HUMAN;
+        throw new IllegalArgumentException(
+                "error: unknown MCP tier " + chosen + ".\n"
+                        + "fix: Pass --tier=human or omit --tier. pkb_mcp_tier and PKB_MCP_TIER use the same values.\n"
+        );
+    }
+
+    static Path mcpProject(String[] args) {
+        List<String> positionals = new ArrayList<>();
+        if (args != null) {
+            for (int i = 1; i < args.length; i++) {
+                String arg = args[i] == null ? "" : args[i];
+                if (arg.startsWith("--tier=")) continue;
+                if ("--tier".equals(arg)) {
+                    i++;
+                    continue;
+                }
+                positionals.add(arg);
+            }
+        }
+        if (positionals.size() != 1 || positionals.get(0).isBlank()) {
+            throw new IllegalArgumentException(
+                    "error: missing project\nfix: Usage: pickleball-workbench mcp <project> [--tier=human]\n"
+            );
+        }
+        return Path.of(positionals.get(0));
+    }
+
     private static Path requiredProject(String[] args, String command) {
         if (args.length != 2 || args[1].isBlank()) {
             throw new IllegalArgumentException(
@@ -781,7 +837,7 @@ public final class WorkbenchApplication {
         out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication live-check <project>");
         out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication isolate <project> [--tags <expr>] [--name <expr>] [--example <rows>]");
         out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication session <project> [--tags <expr>] [--name <expr>] [--example <rows>] [--session-file <path>] [--run-id <id>] [--agent-id <id>]");
-        out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication mcp <project>");
+        out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication mcp <project> [--tier=human]");
         out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication ui <project>");
         out.println("  java -cp <thin-jar>:<resolved-libs> tools.dscode.workbench.WorkbenchApplication --version");
         out.println();
@@ -792,7 +848,7 @@ public final class WorkbenchApplication {
         out.println("isolate holds a paused worker from the last Discover snapshot when stdin is an interactive TTY, or when pickleball.workbench.isolate.once is set.");
         out.println("session is the headless long-lived CLI controller: sync, start the Discover-snapshot worker, and serve 127.0.0.1 HTTP plus the same session commands the window uses. State is .pickleball/v/<version>/workbench/cli-session.json when current.json is complete, unless --session-file names that run's own session file. --run-id and --agent-id are copied onto the worker as pkb_run_id and pkb_agent_id. Two headless sessions do not share one session file.");
         out.println("Consumer agents start session through PickleballWorkbenchLauncher isolate/session-start (detached) when testing for themselves. Do not open the GUI for your own testing. Open it with open-window --run-id to show a person a run you already have. That does not start a second test. Close it with close-window when you are done showing it. While testing for yourself, stay headless. When a window is already open, only one agent drives the live run. Other agents stay headless or attach read-only.");
-        out.println("mcp serves the same Workbench services over protocol-only stdio; optional host wiring, not an agent setup step.");
+        out.println("mcp serves the same Workbench services over protocol-only stdio; optional host wiring, not an agent setup step. --tier=human lists only human-tier tools. Omit --tier for the full catalog. pkb_mcp_tier and PKB_MCP_TIER do the same when the flag is absent.");
         out.println("ui does not open a window. pickleball ui starts the Node renderer in the pickleball JVM. This controller process does not spawn Node and does not launch Swing.");
     }
 }

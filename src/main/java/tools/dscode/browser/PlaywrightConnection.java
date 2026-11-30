@@ -6,6 +6,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.CDPSession;
+import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Frame;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -16,10 +17,14 @@ import org.openqa.selenium.WebDriver;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Playwright over CDP only (D12). Playwright is created with {@code PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1}
@@ -39,6 +44,7 @@ public final class PlaywrightConnection implements AutoCloseable {
             + "use attach --cdp-endpoint=<url>, or let pickleball launch Chrome and select pkb_protocol=playwright.";
 
     private static final Map<String, PlaywrightConnection> OPEN = new ConcurrentHashMap<>();
+    private static final Consumer<Dialog> LEAVE_DIALOG_OPEN = dialog -> {};
 
     static {
         Runtime.getRuntime().addShutdownHook(new Thread(PlaywrightConnection::closeAll, "pkb-playwright-close"));
@@ -48,6 +54,8 @@ public final class PlaywrightConnection implements AutoCloseable {
     private final Playwright playwright;
     private final Browser browser;
     private final int port;
+    private final Set<BrowserContext> passiveContexts = Collections.newSetFromMap(new WeakHashMap<>());
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
 
     private PlaywrightConnection(String endpoint, Playwright playwright, Browser browser, int port) {
         this.endpoint = endpoint;
@@ -78,11 +86,12 @@ public final class PlaywrightConnection implements AutoCloseable {
         if (endpoint == null || endpoint.isBlank()) throw new IllegalStateException(NO_ENDPOINT);
         String key = endpoint.trim();
         PlaywrightConnection current = OPEN.get(key);
-        if (current != null && current.browser.isConnected()) return current;
+        if (current != null && !current.closed.get() && current.browser.isConnected()) return current;
         int port = portOf(key);
         synchronized (OPEN) {
             current = OPEN.get(key);
-            if (current != null && current.browser.isConnected()) return current;
+            if (current != null && !current.closed.get() && current.browser.isConnected()) return current;
+            if (current != null) current.close();
             if (port > 0) DebugPortOwner.attach(port, "playwright", Path.of("").toAbsolutePath());
             Playwright playwright = null;
             try {
@@ -94,7 +103,13 @@ public final class PlaywrightConnection implements AutoCloseable {
                 return made;
             } catch (RuntimeException failure) {
                 if (port > 0) DebugPortOwner.release(port, "playwright");
-                if (playwright != null) playwright.close();
+                if (playwright != null) {
+                    try {
+                        playwright.close();
+                    } catch (RuntimeException cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
                 throw new IllegalStateException("error: Playwright could not attach over CDP to " + redact(key) + ": "
                         + firstLine(failure.getMessage()) + "\nfix: check that a Chromium is listening there (curl <endpoint>/json/version); "
                         + "pickleball does not launch a Playwright browser.", failure);
@@ -135,6 +150,13 @@ public final class PlaywrightConnection implements AutoCloseable {
         return browser;
     }
 
+    /** A direct CLI attachment must leave dialog handling to the policy host or person. */
+    public void leaveDialogsOpen(BrowserContext context) {
+        if (passiveContexts.contains(context)) return;
+        context.onDialog(LEAVE_DIALOG_OPEN);
+        passiveContexts.add(context);
+    }
+
     public Playwright playwright() {
         return playwright;
     }
@@ -157,8 +179,11 @@ public final class PlaywrightConnection implements AutoCloseable {
 
     @Override
     public void close() {
-        OPEN.remove(endpoint, this);
-        if (port > 0) DebugPortOwner.release(port, "playwright");
+        synchronized (OPEN) {
+            if (!closed.compareAndSet(false, true)) return;
+            OPEN.remove(endpoint, this);
+            if (port > 0) DebugPortOwner.release(port, "playwright");
+        }
         try {
             playwright.close();
         } catch (RuntimeException ignored) {

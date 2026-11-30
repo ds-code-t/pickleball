@@ -26,6 +26,20 @@ class ReplyNoiseTest {
     Path project;
 
     @Test
+    void defaultFailurePointsToHelpInOneLine() {
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        int exit = WorkbenchAgentCommands.run(new String[]{"start", project.toString()},
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+        String error = err.toString(StandardCharsets.UTF_8);
+        assertEquals(2, exit, error);
+        assertEquals(List.of("error: start requires --url and --browser", "fix: help start"),
+                error.lines().toList());
+        assertTrue(WorkbenchCliHelp.forTopic("start").contains("Opens the browser"));
+    }
+
+    @Test
     void findFieldsProjectWithoutChangingJsonFormat() throws Exception {
         Reply normal = find("Save");
         Reply projected = find("Save", "--fields=handle,name");

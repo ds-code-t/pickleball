@@ -1,0 +1,9 @@
+# HCR consumer retest reply noise and catalog
+
+The November 29 Windows consumer retest of build a5ea386 reported multiline usage fixes, a placement count of 22 for six placements, long fixture data URLs, exit 1 on an ordinary follow timeout, and artifact paths that walked out of the project. Starting UI polling at cursor zero also replayed retained events from earlier days.
+
+Use `help <verb>` as the one-line usage hint and retain the full help topics. Keep the `ui-verify` row shape and count only placements. Keep the fixture token in the `url` field of `start` and `navigate`, with `--include-data-url` for callers that consume the full URL. A completed `events --follow` timeout exits 0 with `status=timeout` and a continuation cursor. Interruption remains an error. Artifact replies use project-relative paths for files inside the project and absolute paths for files outside it.
+
+Keep explicit zero-cursor replay available. The catalog recommends taking a baseline at the start of each live session and continuing with the returned cursor. The existing HCR-16 question field and HCR-48/49/53 capture fixes supply the catalog's current command forms. The HCR-69 frame and shadow checks use the shipped loading fixture. HCR-47 and HCR-72 require no project URL keys. Recorder cleanup follows the existing `gc-runs --recordings --events` contract after closing the live session. Store reclamation and general retention policy are outside this item.
+
+The CLI regressions check default stderr and full help, follow timeout and match behavior, placement counts with ordinary controls present, fixture start and navigation replies, and trace and heap paths outside the project. The old structured-error and timeout assertions change to the new reply contract while still checking the error text, help detail, and event filtering. Run the closest targeted Windows tests and the three documentation validators.

@@ -186,6 +186,7 @@ class DomPushLiveTest {
         assertEquals(0, done.code, done.err + done.out);
         JsonNode body = JSON.readTree(done.out);
         assertEquals("push", body.path("wake").asText(), done.out);
+        assertEquals(body.path("wake"), body.path("mode"), done.out);
         assertTrue(body.path("control").asText().contains("Fresh"), done.out);
     }
 

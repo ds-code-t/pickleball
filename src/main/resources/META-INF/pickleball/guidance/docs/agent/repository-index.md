@@ -678,11 +678,13 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/AgentHop.java`
 - `src/main/java/tools/dscode/launcher/ArgsFiles.java`
 - `src/main/java/tools/dscode/launcher/BatchClient.java`
+- `src/main/java/tools/dscode/launcher/BatchVerbs.java`
 - `src/main/java/tools/dscode/launcher/BidiSessionForward.java`
 - `src/main/java/tools/dscode/launcher/BrowserAttach.java`
 - `src/main/java/tools/dscode/launcher/CompositeCommands.java`
 - `src/main/java/tools/dscode/launcher/ConsumerReadyCommands.java`
 - `src/main/java/tools/dscode/launcher/CrossStore.java`
+- `src/main/java/tools/dscode/launcher/HcrCli.java`
 - `src/main/java/tools/dscode/launcher/LeaseHold.java`
 - `src/main/java/tools/dscode/launcher/NodeStepHost.java`
 - `src/main/java/tools/dscode/launcher/OcrSetup.java`
@@ -699,6 +701,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/launcher/SessionHealthWait.java`
 - `src/main/java/tools/dscode/launcher/SetupCommand.java`
 - `src/main/java/tools/dscode/launcher/SpineCli.java`
+- `src/main/java/tools/dscode/launcher/SqliteNativeCleanupLog.java`
 - `src/main/java/tools/dscode/launcher/UrlKeys.java`
 - `src/main/java/tools/dscode/launcher/VerbCatalog.java`
 - `src/main/java/tools/dscode/launcher/VerbDispatch.java`
@@ -1811,6 +1814,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/lease/WorkbenchControlLeaseTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/log/LogCliForwarderTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mapping/MappingValueCodecTest.java`
+- `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/HumanTierMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/popup/PopupMcpCommandsTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/SharedSessionMcpTest.java`
 - `pickleball-workbench/src/test/java/tools/dscode/workbench/mcp/ui/WorkbenchUiToolsTest.java`

@@ -32,7 +32,7 @@ public final class RecordControl {
             if (truth(flags, "stop")) return stop(project);
             if (truth(flags, "pause")) return pause(project);
             if (truth(flags, "resume")) return resume(project);
-            if (truth(flags, "inject")) return inject(project, flags, runId);
+            if (truth(flags, "inject")) return inject(project, flags);
             if (truth(flags, "rename")) return rename(project, flags);
             if (present(flags.get("literal"))) return literal(project, flags.get("literal"));
             if (truth(flags, "reject")) return reject(project, flags, true);
@@ -67,7 +67,7 @@ public final class RecordControl {
         if ("form-fill".equals(op)) {
             String encoded = formFields(flags, body);
             if (encoded.isBlank()) return;
-            Map<String, String> row = baseAgent(runId, "form");
+            Map<String, String> row = baseAgent(RecordingSession.sessionId(project), "form");
             row.put("name", "form");
             row.put("text", "form");
             row.put("target", "form");
@@ -85,7 +85,7 @@ public final class RecordControl {
             case "drag" -> "drag";
             default -> "click";
         };
-        Map<String, String> row = baseAgent(runId, mapped);
+        Map<String, String> row = baseAgent(RecordingSession.sessionId(project), mapped);
         String name = InteractionLog.first(flags.get("query"), flags.get("name"), flags.get("ref"), "");
         row.put("name", name);
         row.put("text", name);
@@ -167,7 +167,7 @@ public final class RecordControl {
         marker(project, "pause", null);
         Map<String, Object> state = RecordingSession.pause(project);
         arm(project);
-        return stateBody(state, "paused");
+        return stateBody(state, String.valueOf(state.get("status")));
     }
 
     private static Outcome resume(Path project) {
@@ -259,7 +259,7 @@ public final class RecordControl {
         return new Outcome(0, body);
     }
 
-    private static Outcome inject(Path project, Map<String, String> flags, String runId) {
+    private static Outcome inject(Path project, Map<String, String> flags) {
         if (!RecordingSession.recording(project)) return fail(1, "record --start first");
         Map<String, String> row = new LinkedHashMap<>();
         String kind = InteractionLog.first(flags.get("kind"), "click");
@@ -275,7 +275,7 @@ public final class RecordControl {
         if (flags.get("ref") != null) row.put("ref", flags.get("ref"));
         if (flags.get("frame") != null) row.put("frame", flags.get("frame"));
         if (flags.get("window") != null) row.put("window", flags.get("window"));
-        row.put("sessionId", InteractionLog.first(flags.get("session"), runId, RecordingSession.sessionId(project)));
+        row.put("sessionId", RecordingSession.sessionId(project));
         Map<String, String> stored = InteractionLog.accept(project, row);
         Map<String, Object> body = ok("action recorded");
         body.put("op", "record");
@@ -572,17 +572,7 @@ public final class RecordControl {
     }
 
     private static StepGenerator.Script generated(Path project, Map<String, Object> state) {
-        int from = RecordingSession.number(state == null ? null : state.get("cursor"));
-        Object endValue = state == null ? null : state.get("endCursor");
-        int end = endValue == null ? -1 : RecordingSession.number(endValue);
-        if (endValue != null && end < 0) end = -1;
-        List<Map<String, String>> rows = new ArrayList<>();
-        List<Map<String, String>> all = AgentEvents.lines(project);
-        for (int index = Math.max(0, from); index < all.size(); index++) {
-            if (end >= 0 && index >= end) break;
-            rows.add(all.get(index));
-        }
-        return StepGenerator.generate(rows, state);
+        return StepGenerator.generate(RecordingSession.events(project, state), state);
     }
 
     private static Map<String, Object> liveRoutine(Path project, String name) {
@@ -594,20 +584,23 @@ public final class RecordControl {
 
     /** Applies page control rows (pause, resume, accept, reject) onto the session. */
     static void absorb(Path project) {
-        List<Map<String, String>> rows = AgentEvents.lines(project);
         Map<String, Object> state = RecordingSession.read(project);
-        int absorbed = RecordingSession.number(state.get("absorbed"));
-        if (absorbed < 0) absorbed = 0;
+        if (!RecordingSession.started(state)) return;
+        int absorbed = Math.max(RecordingSession.number(state.get("cursor")),
+                RecordingSession.number(state.get("absorbed")));
+        AgentEvents.Journal journal = AgentEvents.journal(project, absorbed);
         boolean changed = false;
-        for (int index = absorbed; index < rows.size(); index++) {
-            Map<String, String> row = rows.get(index);
+        for (AgentEvents.Row entry : journal.rows()) {
+            Map<String, String> row = entry.fields();
+            if (!RecordingSession.matches(state, row)) continue;
             String type = InteractionLog.first(row.get("type"), row.get("event"));
             if (!"record".equalsIgnoreCase(type)) continue;
             String action = InteractionLog.first(row.get("action"), "");
-            if ("pause".equalsIgnoreCase(action)) {
+            boolean stopped = "stopped".equals(state.get("status"));
+            if (!stopped && "pause".equalsIgnoreCase(action)) {
                 state.put("status", "paused");
                 changed = true;
-            } else if ("resume".equalsIgnoreCase(action)) {
+            } else if (!stopped && "resume".equalsIgnoreCase(action)) {
                 state.put("status", "recording");
                 changed = true;
             } else if ("reject".equalsIgnoreCase(action) && row.get("index") != null) {
@@ -641,8 +634,8 @@ public final class RecordControl {
                 }
             }
         }
-        if (absorbed != rows.size()) {
-            state.put("absorbed", rows.size());
+        if (absorbed < journal.next()) {
+            state.put("absorbed", journal.next());
             changed = true;
         }
         if (changed) RecordingSession.update(project, state);

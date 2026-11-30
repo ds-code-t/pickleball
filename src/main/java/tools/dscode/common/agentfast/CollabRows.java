@@ -225,7 +225,11 @@ public final class CollabRows {
             }
         }
         for (Map<String, Object> row : rows) {
-            for (String key : KEYS) if (!keep.contains(key)) row.remove(key);
+            boolean placementControl = keep.contains("placement") && row.containsKey("checked")
+                    && List.of(row.getOrDefault("purpose", "").toString().split(",")).contains("placement");
+            for (String key : KEYS) {
+                if (!keep.contains(key) && !(placementControl && "checked".equals(key))) row.remove(key);
+            }
         }
     }
 

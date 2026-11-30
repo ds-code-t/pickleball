@@ -251,6 +251,7 @@ public final class AgentEnvelope {
         appendField(line, item, "visible");
         appendField(line, item, "enabled");
         appendField(line, item, "interactive");
+        appendField(line, item, "selected");
         if (item.has("frame")) {
             String frame = item.path("frame").asText("");
             line.append(" frame=").append(LineView.token(frame.isBlank() ? "top" : frame));

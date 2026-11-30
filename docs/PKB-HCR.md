@@ -5,3 +5,17 @@
 After a successful `export-guidance`, load `.pickleball/AGENT-GUIDE.md` first, then the full catalog at `.pickleball/PKB-HCR.md`. The results template is `.pickleball/PKB-HCR-scoreboard.md`. Inside the published jar those files are `META-INF/pickleball/guidance/PKB-HCR.md` and `META-INF/pickleball/guidance/PKB-HCR-scoreboard.md`.
 
 Invoke with `Run PKB-HCR` (the whole catalog), `Run PKB-HCR HCR-12` (one test), or `Run PKB-HCR paired only`. The whole catalog runs only when the project owner explicitly asks.
+
+From the consumer project, run `pkb hcr run` to create the M0 fixtures, a scoreboard skeleton and both notes files in a fresh `.pickleball/hcr/run-*/` directory. Follow the printed S0 commands for the local server and headed session. If `python` on PATH is a Windows Store alias, use the full path to your installed Python executable for the server command. Open the run's `PKB-HCR.md` for paths to its fixtures. See `pkb help hcr`.
+
+For a batch client, run `help batch` to check command coverage before submitting rows. The finite `aria-snap` (HCR-07), `drop` (HCR-42), `emulate` (HCR-56), and `page-history` (HCR-59) calls can each be sent as a JSON argument array.
+
+For HCR-16, target the text question field with `--query=pkb-answer`. Press Enter in that field or click `--query=Send --purpose=card-send` to submit.
+
+For session-local UI polling, take the overlay baseline with `ui-poll` at the start of the session and continue with its cursor. An explicit zero cursor can replay older retained events.
+
+For HCR-27, click a checklist item by name and check its state with `snap --include=placements`. For HCR-60, check that clearing local storage removes the page note and preserves the Pickleball dock key.
+
+For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.
+
+For HCR-38 and HCR-39, close the live session before running `pkb gc-runs --recordings --events` to clear stale recorder and collaboration event data. Use the current shipped `loading.html` for HCR-69. It provides the `mid` frame on `#frames` and the open shadow root on `#shadow`. HCR-47 and HCR-72 run without a project `URL.*` key.

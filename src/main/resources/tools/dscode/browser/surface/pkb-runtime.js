@@ -1170,6 +1170,9 @@
   }
 
   function clear() {
+    fixedLabels.forEach(function (host) { host.remove(); });
+    fixedLabels.clear();
+    pendingItems = [];
     Array.from(items.keys()).forEach(untrack);
     Array.from(guides.keys()).forEach(guideClose);
     Array.from(asks.keys()).forEach(askClose);
@@ -1749,12 +1752,20 @@
       field.type = spec.sensitive ? 'password' : 'text';
       field.name = 'pkb-answer';
       tagMeta(field, 'card-input');
-      field.setAttribute('aria-label', String(spec.say || 'Answer'));
+      field.setAttribute('aria-label', 'pkb-answer');
+      if (spec.say) field.setAttribute('aria-description', String(spec.say));
       if (spec.placeholder) field.placeholder = String(spec.placeholder);
       node.appendChild(field);
       var ok = el('button', '', 'Send');
       ok.type = 'submit';
+      tagMeta(ok, 'card-send');
       row.appendChild(ok);
+      field.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          node.requestSubmit(ok);
+        }
+      });
       node.addEventListener('submit', function (e) { e.preventDefault(); if (field.value.trim()) answer(field.value); });
     }
     node.appendChild(row);
@@ -2761,6 +2772,17 @@
   var restoreHref = '';
   var restoreTimer = 0;
   var pendingItems = [];
+  var fixedLabels = new Map();
+
+  function rememberFixedLabel(host) {
+    fixedLabels.set(host.getAttribute('data-pkb-id'), host);
+  }
+
+  function removePending(id) {
+    var count = pendingItems.length;
+    pendingItems = pendingItems.filter(function (rec) { return rec.id !== id; });
+    return count - pendingItems.length;
+  }
 
   function snapshot() {
     var out = {v: 1, url: location.href, items: [], guides: [], panel: panel ? window.__pkbPanelState : null,
@@ -2777,6 +2799,18 @@
       });
       out.items.push({id: item.id, kind: item.kind, at: item.at, theme: item.host.getAttribute('data-pkb-theme') || '',
         html: copy.outerHTML, locator: item.locator, origin: item.origin});
+    });
+    fixedLabels.forEach(function (host, id) {
+      if (host.isConnected) out.items.push({id: id, kind: 'label', html: host.outerHTML, locator: null});
+      else fixedLabels.delete(id);
+    });
+    pendingItems.forEach(function (rec) {
+      if (rec.kind === 'label' && inScope(restoreState)) out.items.push(rec);
+    });
+    parkedCards.forEach(function (host) {
+      if (host.isConnected && host.querySelector('[data-pkb-card="pin"]')) {
+        out.items.push({id: host.getAttribute('data-pkb-id'), kind: 'pin', html: host.outerHTML, locator: null});
+      }
     });
     guides.forEach(function (g) {
       var cur = g.steps[g.current];
@@ -2802,14 +2836,17 @@
 
   function placeItem(rec) {
     if (document.querySelector('[data-pkb-id="' + CSS.escape(rec.id) + '"]')) return true;
-    var anchor = relocate(rec.locator || {});
-    if (!anchor) return false;
+    var fixed = rec.locator === null && (rec.kind === 'pin' || rec.kind === 'label');
+    var anchor = fixed ? null : relocate(rec.locator || {});
+    if (!fixed && !anchor) return false;
     var box = document.createElement('div');
     box.innerHTML = rec.html;
     var host = box.firstElementChild;
     if (!host) return true;
     (document.body || document.documentElement).appendChild(host);
-    track(host, anchor, {id: rec.id, kind: rec.kind, at: rec.at, theme: rec.theme, origin: rec.origin});
+    if (fixed && rec.kind === 'pin') parkCards();
+    else if (fixed) rememberFixedLabel(host);
+    else track(host, anchor, {id: rec.id, kind: rec.kind, at: rec.at, theme: rec.theme, origin: rec.origin});
     return true;
   }
 
@@ -2832,6 +2869,9 @@
 
   function withdraw() {
     items.forEach(function (item) { if (item.host && item.host.isConnected) item.host.remove(); });
+    parkedCards.forEach(function (host) {
+      if (host.querySelector('[data-pkb-card="pin"]')) host.remove();
+    });
     clear();
     panelClose();
     pendingItems = [];
@@ -2846,6 +2886,16 @@
     else if (!want && restoreApplied) withdraw();
     else if (want && pendingItems.length) pendingItems = pendingItems.filter(function (rec) { return !placeItem(rec); });
     restoreHref = href;
+  }
+
+  function restoreNavigationPlacements(st) {
+    if (!st || !st.snap || inScope(st) || location.origin === 'null'
+        || !inScope({scope: 'origin', snap: st.snap, expires: st.expires})) return false;
+    var carried = st.snap.items.filter(function (rec) { return rec.kind === 'label' || rec.kind === 'pin'; });
+    if (!carried.length) return false;
+    restoreCheck();
+    return restoreWhenReady({scope: 'page', expires: st.expires, pageState: st.pageState,
+      snap: {url: location.href, items: carried}});
   }
 
   function restoreWhenReady(st) {
@@ -2911,7 +2961,7 @@
     if (window.__pkbRecord === true) armSense();
     publishRecord(window.__pkbRecord === true);
     var status = spec.status || (window.__pkbRecord ? 'recording' : 'stopped');
-    if (status === 'stopped' && !spec.script && !(Array.isArray(spec.steps) && spec.steps.length)) {
+    if (status === 'stopped') {
       if (recordBar && recordBar.parentNode) recordBar.parentNode.removeChild(recordBar);
       recordBar = null;
       recordDock();
@@ -3808,8 +3858,12 @@
       var card = asks.get(String(spec.id));
       return !!card && card.token === spec.token && askClose(spec.id, spec.reason);
     },
+    rememberFixedLabel: rememberFixedLabel,
+    removePending: removePending,
     snapshot: snapshot,
     restoreWhenReady: restoreWhenReady,
+    restoreNavigationPlacements: restoreNavigationPlacements,
+    restoreIfMissing: function (st) { return restoreState ? true : restoreWhenReady(st); },
     forget: forget,
     resolve: resolve,
     watchUntil: watchUntil,

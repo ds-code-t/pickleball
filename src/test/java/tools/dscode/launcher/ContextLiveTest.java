@@ -1,6 +1,7 @@
 package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -8,9 +9,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import tools.dscode.browser.PlaywrightCdpLiveTest;
 import tools.dscode.browser.PlaywrightConnection;
+import tools.dscode.browser.proto.CdpSession;
+import tools.dscode.common.agentcontrol.SpineSession;
+import tools.dscode.store.StoreTestProcesses;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +30,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -201,6 +207,51 @@ class ContextLiveTest {
     }
 
     @Test
+    @Timeout(90)
+    void batchRunsFiniteBrowserProtocolCommands() throws Exception {
+        Path p = project("batch-protocol");
+        SpineSession.create(p, "batch-test");
+        go(p, "/");
+        go(p, "/page-b");
+        var json = new ObjectMapper();
+        List<List<String>> commands = List.of(
+                List.of("page-history", "--back"),
+                List.of("aria-snap"),
+                List.of("emulate", "--viewport=640x480"),
+                List.of("drop", "--selector=#zone", "--data=text/plain:batch drop"),
+                List.of("emulate", "--show"));
+        StringBuilder rows = new StringBuilder();
+        for (List<String> command : commands) {
+            var argv = new ArrayList<>(command);
+            argv.add("--project=" + p);
+            argv.add("--target=browser:cdp=" + endpoint);
+            rows.append(json.writeValueAsString(argv)).append('\n');
+        }
+        Path input = Files.writeString(p.resolve("batch.ndjson"), rows);
+        Path diagnostics = p.resolve("batch.stderr");
+        Process batch = new ProcessBuilder(StoreTestProcesses.java(List.of("-cp",
+                System.getProperty("java.class.path"), PickleballWorkbenchLauncher.class.getName(),
+                "batch", "--file=" + input)))
+                .directory(p.toFile()).redirectError(diagnostics.toFile()).start();
+        try (var stdout = batch.inputReader(StandardCharsets.UTF_8)) {
+            List<String> replies = stdout.lines().toList();
+            String errors = Files.readString(diagnostics, StandardCharsets.UTF_8);
+            assertEquals(commands.size(), replies.size(), errors);
+            for (int i = 0; i < replies.size(); i++) {
+                JsonNode reply = json.readTree(replies.get(i));
+                assertEquals(commands.get(i).getFirst(), reply.path("op").asText());
+                assertTrue(reply.path("ok").asBoolean(), replies.get(i) + " " + errors);
+            }
+            assertEquals(0, batch.waitFor(), errors);
+            assertTrue(replies.get(1).contains("download"), replies.get(1));
+            assertTrue(replies.get(4).contains("640"), replies.get(4));
+        } finally {
+            batch.destroyForcibly();
+        }
+        assertEquals("|batch drop", eval(p, "window.dropped"));
+    }
+
+    @Test
     void covers_command_page_history() throws Exception {
         Path p = project("history");
         go(p, "/page-a");
@@ -247,6 +298,20 @@ class ContextLiveTest {
         assertEquals(0, empty.path("session").size());
         assertEquals(0, empty.path("idb").size(), empty.toString());
         assertEquals(0, empty.path("opfs").size(), empty.toString());
+    }
+
+    @Test
+    void storageClearPreservesReservedKeysUnlessExplicitlyIncluded() throws Exception {
+        Path p = project("storage-clear");
+        go(p, "/");
+        ok(p, "storage", "--set={\"local\":{\"pkb-dock\":\"dock\",\"pkb-ui\":\"ui\",\"lk\":\"lv\"}}");
+        ok(p, "storage", "--clear", "--kind=local");
+        JsonNode local = ok(p, "storage", "--get", "--kind=local").path("local");
+        assertEquals("dock", local.path("pkb-dock").asText(), local.toString());
+        assertEquals("ui", local.path("pkb-ui").asText(), local.toString());
+        assertFalse(local.has("lk"), local.toString());
+        ok(p, "storage", "--clear", "--kind=local", "--include-pkb");
+        assertEquals(0, ok(p, "storage", "--get", "--kind=local").path("local").size());
     }
 
     @Test
@@ -394,6 +459,33 @@ class ContextLiveTest {
     }
 
     @Test
+    void dialogsPolicyWinsWithDirectPlaywrightStillAttached() throws Exception {
+        Path p = project("dialogs-direct-pw");
+        go(p, "/");
+        assertEquals("prompt", ok(p, "dialogs", "--policy=prompt:Ann").path("policy").asText());
+        ok(p, "aria-snap");
+        ok(p, "ws-route", "--match=*/never-a-socket", "--rules=[]");
+        eval(p, "setTimeout(()=>{window.answer=prompt('name?','x')},500)");
+        row(p, "dialog", r -> "prompt".equals(r.path("method").asText())
+                && List.of("handled", "unanswered").contains(r.path("subkind").asText()));
+        assertEquals("Ann", eval(p, "String(window.answer)"));
+
+        assertEquals("ask", ok(p, "dialogs", "--policy=ask").path("policy").asText());
+        try (CdpSession person = CdpSession.connect(endpoint)) {
+            String pageSession = person.page(base).sessionId;
+            person.send(pageSession, "Page.enable", Map.of());
+            eval(p, "setTimeout(()=>alert('ask-probe'),500)");
+            JsonNode opened = row(p, "dialog", r -> "opened".equals(r.path("subkind").asText())
+                    && "ask-probe".equals(r.path("text").asText()));
+            Thread.sleep(300);
+            person.send(pageSession, "Page.handleJavaScriptDialog", Map.of("accept", true));
+            JsonNode closed = row(p, "dialog", r -> r.path("seq").asLong() > opened.path("seq").asLong()
+                    && "closed".equals(r.path("subkind").asText()));
+            assertEquals("accepted", closed.path("text").asText(), closed.toString());
+        }
+    }
+
+    @Test
     void tabNewStaysOffTheProtocolTargetUnlessActivate() throws Exception {
         Path p = project("tab-activate-default");
         go(p, "/");
@@ -407,6 +499,43 @@ class ContextLiveTest {
         assertTrue(front.path("activate").asBoolean(), front.toString());
         assertEquals(front.path("id").asText(), front.path("protocolTarget").asText(), front.toString());
         assertTrue(ok(p, "context-list").toString().contains(front.path("id").asText()));
+    }
+
+    @Test
+    void tabsListIncludesBackgroundAndActivatedPages() throws Exception {
+        Path p = project("tabs-list");
+        go(p, "/page-first");
+        String first = ok(p, "context-list").path("contexts").path(0).path("tabs").path(0).path("id").asText();
+        String context = ok(p, "context-new").path("id").asText();
+        String second = ok(p, "tab-new", "--context=" + context, "--url=" + base + "/page-second").path("id").asText();
+        // Target creation returns before the background document publishes its title.
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        JsonNode contexts = ok(p, "context-list").path("contexts");
+        while (!contexts.toString().contains("\"title\":\"/page-second\"") && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            contexts = ok(p, "context-list").path("contexts");
+        }
+        assertTrue(contexts.toString().contains("\"title\":\"/page-second\""), contexts.toString());
+        assertTabRows(p, first, second, first);
+        ok(p, "tab-activate", "--id=" + second);
+        assertTabRows(p, first, second, second);
+    }
+
+    private static void assertTabRows(Path p, String first, String second, String active) throws Exception {
+        JsonNode listed = ok(p, "tabs");
+        JsonNode rows = listed.path("handles");
+        assertEquals(2, rows.size(), listed.toString());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (JsonNode row : rows) {
+            String id = row.path("handle").asText();
+            assertTrue(seen.add(id), listed.toString());
+            assertTrue(first.equals(id) || second.equals(id), row.toString());
+            String path = first.equals(id) ? "/page-first" : "/page-second";
+            assertEquals(base + path, row.path("url").asText(), row.toString());
+            assertEquals(path, row.path("title").asText(), row.toString());
+            assertTrue(row.path("selected").isBoolean(), row.toString());
+            assertEquals(active.equals(id), row.path("selected").asBoolean(), row.toString());
+        }
     }
 
     @Test

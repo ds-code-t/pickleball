@@ -156,6 +156,10 @@ final class ErrorCommands {
         if (!m.matches() || expr.isBlank()) {
             throw new IllegalArgumentException("error: logpoint needs --at=<url|path>:<line>[:<col>] and --expr=<js>\nfix: logpoint --at=app.js:12 --expr=user.id");
         }
+        String owner = ContextCommands.callerRun(f, host.run());
+        host.hub().includeKind(owner, "console");
+        host.hub().includeKind(owner, "error");
+        EventCommands.ensureStarted(host, Map.of());
         String where = m.group(1);
         int line = Integer.parseInt(m.group(2));
         Integer column = m.group(3) == null ? null : Integer.parseInt(m.group(3)) - 1;

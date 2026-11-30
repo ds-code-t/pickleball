@@ -56,7 +56,9 @@ Pass criteria come from the reply fields, events, exit codes, and page text name
 
 ### S0 — once per run
 
-**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` and skip the tests that need them (HCR-36 iframe clause, HCR-47, HCR-52, HCR-72), or record them as not run.
+Run `pkb hcr run` from the consumer root (or pass `--project=<dir>`) to prepare a fresh scoreboard, notes and M0 files under `.pickleball/hcr/run-*/`. Open the `PKB-HCR.md` in that directory for the run-specific paths. Follow the printed S0 commands for the server and headed session. Copy only the extra site pages your selected cases require into the generated site directory. The steps below also support manual setup.
+
+**Consumer project (no Pickleball source repo).** Skip step 1 and the `maven-consumer-project` paths below. Your project already resolves the published Pickleball jar. Run `export-guidance`, `pkb spine session new --agent=agent-1`, then define `pkb` with your own launcher (the `exec:java` form below from your project root). Copy the M0 files into your own site folder and serve it on 8765. The keys `URL.components`, `URL.loading`, `URL.dialogs` and the `@primary-navigation` pack exist only in the source repository's `maven-consumer-project`; use `--url=http://127.0.0.1:8765/<page>` for copied pages. Use the current shipped `loading.html` for HCR-69, including its `#frames` and `#shadow` fixtures. If the iframe fixture for HCR-36 or the `@primary-navigation` pack for HCR-52 is unavailable, record that clause or test as not run.
 
 1. Use the `3.0.0-spine` worktree at the SHA being tested. Run `.\gradlew.bat publishToMavenLocal`, then `.\maven-consumer-project\mvnw.cmd -f maven-consumer-project\pom.xml -U -q test-compile`.
 2. Set `$env:PKB_AGENT_POPUP_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` in every shell, so the popup host uses Chrome.
@@ -72,6 +74,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 
 `manual.html`:
 
+<!-- hcr-fixture: site/manual.html -->
 ```html
 <!DOCTYPE html><html><head><title>Manual</title><script src="manual.js" defer></script></head><body>
 <h1>Manual collaboration page</h1>
@@ -97,6 +100,7 @@ Teardown: A runs `pkb live-stop --all`, then `pkb controller-stop`, and stops th
 
 `manual.js`. The line numbers matter for M-LS-06:
 
+<!-- hcr-fixture: site/manual.js -->
 ```js
 function boom() {
   throw new Error('manual-boom');
@@ -125,8 +129,48 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ```
 
-Also write `data.json` (`{"v":"real"}`), `data.txt` (`manual download`), `sw.js` (`self.addEventListener('fetch', () => {});`), `C:\pkb-manual\a.txt` and `C:\pkb-manual\b.txt` (one line each), and `C:\pkb-manual\guide-steps.json`:
+Add these files to the site directory.
 
+`data.json`
+
+<!-- hcr-fixture: site/data.json -->
+```json
+{"v":"real"}
+```
+
+`data.txt`
+
+<!-- hcr-fixture: site/data.txt -->
+```text
+manual download
+```
+
+`sw.js`
+
+<!-- hcr-fixture: site/sw.js -->
+```js
+self.addEventListener('fetch', () => {});
+```
+
+Add these files alongside the site directory.
+
+`C:\pkb-manual\a.txt`
+
+<!-- hcr-fixture: a.txt -->
+```text
+manual attachment A
+```
+
+`C:\pkb-manual\b.txt`
+
+<!-- hcr-fixture: b.txt -->
+```text
+manual attachment B
+```
+
+`C:\pkb-manual\guide-steps.json`
+
+<!-- hcr-fixture: guide-steps.json -->
 ```json
 [{"t":"#email","say":"Enter \"abc\" in this textbox","do":"input","expect":"abc"},{"t":"#go","say":"Now click Go","do":"click"}]
 ```
@@ -146,15 +190,15 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-02 (M-HL-02 Override is for the owner only)** — Role: A. Covers: `HumanLock` owner and override log.
 - Steps: `pkb session-mode --human=on --run-id=owned --agent=lead`. Then `pkb highlight --query=Go --preset=yellow --run-id=owned --agent=other --human-override=demo`. Then the same command with `--agent=lead`. Then `pkb session-mode --human=off --run-id=owned`.
-- Assert: the first call exits 2 with `--human-override is only for the session owner (lead)`. The second exits 0, and the composite log has a `human-lock override owned highlight reason=demo` line. `session-mode` with no `--human` prints the mode. resolved: the owner is `--agent` (the same value as `--agent-id`). Only that owner may pass `--human-override=<reason>`.
+- Assert: the first call exits 2 with `--human-override is only for the session owner (lead)`. The second exits 0 and adds exactly one `human-lock-override` row to `.pickleball/runs/owned/agent/session-events.jsonl`. With composite logging enabled, its log also records the override. `session-mode` with no `--human` prints the mode. resolved: the owner is `--agent` (the same value as `--agent-id`). Only that owner may pass `--human-override=<reason>`.
 
 **HCR-03 (M-HL-03 Human input forms)** — Role: H. Covers: `VerbTiers.HUMAN_ACT_KINDS`, `HumanLock.inputIsHuman`, `TargetVerb`, `ProtoVerbs` input.
 - Steps (H): `pkb act --kind=type --query=Email --value=h1@example.com`, then `act --kind=select --query=Size --value=Large`, `act --kind=hover --query=Go`, `act --kind=press --query=Email --value=Tab`, and `act --kind=click --query=Agree`. Then `pkb input --actions=@C:\pkb-manual\keys.json`, where the file holds a key chain that types `x` into the focused field. Then `pkb input --actions=@C:\pkb-manual\element.json`, where a pointer move has `origin` set to an element object. Then `pkb act --kind=scroll --query=Go`.
-- Assert: the five `act` calls exit 0. `snap --include=values` then shows `value=h1@example.com`, `Size` showing `Large`, and `checked=true` on Agree. The coordinate chain exits 0. The element-anchored chain exits 2 with `not human input`. `pkb act --kind=scroll --query=Go` exits 0, `applied` is true, and the reply reports `dx`, `dy`, and `scrollX`/`scrollY`; the page or element actually moves. A human-locked session allows the kind. Desktop scroll is not part of this test.
+- Assert: the five `act` calls exit 0. `snap --include=values` then shows `value=h1@example.com`, `Size` showing `Large`, and `checked=true` on Agree. The coordinate chain exits 0. The element-anchored chain exits 2 with `not human input`. `pkb act --kind=scroll --query=Go` exits 0, `applied` is true, and the reply reports `dx`, `dy`, and `scrollX`/`scrollY`; the page or element actually moves. A human-locked session allows the kind. Compare the visible Go button's bounds from `pkb find --query=Go` with `pkb act --kind=hover --query=Go`. Both report the same non-zero width and height. Desktop scroll is not part of this test.
 
 **HCR-04 (M-HL-04 start --human locks a new session)** — Role: A, then H. Covers: `start --human`, `humanRequested`. Run this after teardown, or in a second scratch project, never beside the main `start`.
 - Steps: `pkb start --url=fixture:form --browser=chrome --headed=true --human --run-id=solo`, then `pkb eval --expr=1 --run-id=solo`, then `pkb live-stop --all`.
-- Assert: `start` prints `human=on`, and `eval` exits 2 with the control-tier refusal.
+- Assert: `start` prints `human=on` and `url=fixture:form`, and `eval` exits 2 with the control-tier refusal.
 
 ### HV — human view and composite views
 
@@ -186,9 +230,9 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 ### CH — chat
 
-**HCR-11 (M-CH-01 Agent asks, person answers in the panel (A→H→A))** — Covers: `chat-turn`, panel composer, read state, `wait --condition=new-message --from=agent`, push wake.
-- Steps: A runs `pkb panel-open --tab=chat`, then starts `pkb chat-turn --text=Type-your-email-then-say-done --timeout=60s`. H runs `pkb wait --condition=new-message --from=agent --timeout=30000`, then `pkb chat-read --last=3`. Then `pkb act --kind=type --query=Email --value=ch1@example.com`, `pkb act --kind=type --purpose=message --query=Message --value=done`, and `pkb act --kind=click --purpose=send --query=Send`.
-- Assert: H's wait returns with the agent line. `chat-read` lists it. `chat-turn` returns `done` once, with `wake=push`. H's `snap --include=chat` shows the H message moving to `read`. A runs `pkb chat-poll --wait=2` and does not see `done` again.
+**HCR-11 (M-CH-01 Agent asks, person answers in the panel (A→H→A))** — Covers: `chat-turn`, panel composer, read state, `wait --condition=new-message --from=agent --since=<cursor>`, push wake.
+- Steps: A runs `pkb panel-open --tab=chat`. H runs `pkb chat-read --last=1` and saves the returned message `id` as the cursor (use `0` if there are no messages). A starts `pkb chat-turn --text=Type-your-email-then-say-done --timeout=60s`. Once the agent line is visible in Chat, H runs `pkb wait --condition=new-message --from=agent --since=<cursor> --timeout=30000`, then `pkb chat-read --last=3`. Then `pkb act --kind=type --query=Email --value=ch1@example.com`, `pkb act --kind=type --purpose=message --query=Message --value=done`, and `pkb act --kind=click --purpose=send --query=Send`.
+- Assert: H's wait returns the already-posted agent line with `wake=push`. `chat-read` lists it. `chat-turn` returns `done` once, with `wake=push`. H's `snap --include=chat` shows the H message moving to `read`. A runs `pkb chat-poll --wait=2` and does not see `done` again.
 
 **HCR-12 (M-CH-02 Person writes first; listed once (H→A))** — Covers: chat cursors, `chat_wait --from=human`, `chat-history`, `wait-any --chat=human`.
 - Steps: A starts `pkb wait-any --chat=human --timeout=60s`. H types `hello-from-person` in the composer and presses Enter (`pkb act --kind=press --purpose=message --query=Message --value=Enter`). A then runs `pkb chat-poll --wait=2`, `pkb chat_wait --from=human --timeout=2`, and `pkb chat-history --limit=10`.
@@ -209,8 +253,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: the first wait exits 1 with `timeout`, and H sees the card `timed-out` or gone. The second wait returns `Yes`.
 
 **HCR-16 (M-CA-03 Text, confirm, and sensitive cards (A→H))** — Covers: `ask --type=text|confirm`, `--sensitive=true`, `ui-poll --id`.
-- Steps: A runs `pkb ask --type=text --prompt=Your-code --id=q-text --sensitive=true` (the page shows the field `pkb-answer` and a Send button). H types `1234` in the field (`pkb act --kind=type --query=pkb-answer --value=1234`) and clicks Send (`pkb act --kind=click --query=Send`). A runs `pkb ui-poll --id=q-text --wait=30`. Repeat with `pkb ask --type=confirm --prompt=Proceed --options=Yes,No --id=q-conf`, and H clicks Yes. The field and choice buttons support `--purpose=card-input` and `--purpose=card-option`.
-- Assert: A gets an answer event for each card. The sensitive value is not in `overlay-poll` or `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. resolved: a text card has a field named `pkb-answer` and a button labeled Send. Send, or Enter in the field, submits when the trimmed text is not blank. An empty field does not submit. The event is `type=answer`.
+- Steps: With the Chat panel open, A runs `pkb ask --type=text --prompt=Your-code --id=q-text --sensitive=true`. H types `1234` with `pkb act --kind=type --query=pkb-answer --value=1234` and clicks `pkb act --kind=click --query=Send --purpose=card-send`. A runs `pkb ui-poll --id=q-text --wait=30`. Repeat the text card with a fresh ID and submit with `pkb act --kind=press --query=pkb-answer --value=Enter`. Then A runs `pkb ask --type=confirm --prompt=Proceed --options=Yes,No --id=q-conf`, and H clicks Yes. The field and choice buttons also support `--purpose=card-input` and `--purpose=card-option`.
+- Assert: The card Send submits the answer while Chat stays open, Enter reports `applied:true`, and A gets a `type=answer` event for each card. The sensitive value is absent from `overlay-poll` and `ui-poll` output, the event says it was answered, and H's `snap` shows `value=redacted` or nothing for that field. An empty field does not submit.
 
 **HCR-17 (M-CA-04 wait-any watch (A→H))** — Covers: `wait-any --watch=<short id>:click`.
 - Steps: H runs `pkb find --query=Go` and passes the short id to A out of band. This is the only out-of-band hand-off, standing in for "the agent points at Go". A starts `pkb wait-any --watch=<id>:click --chat=human --timeout=60s`. H clicks Go. A then clicks Go with `pkb act --kind=click --ref=<id>` using the ID H supplied. Repeat the watch with `s999999.h999999` and check for an immediate unknown-short-ID error.
@@ -218,7 +262,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-18 (M-CA-05 Agent answers a card (A, H check))** — Covers: `ask-answer`.
 - Steps: A runs `pkb ask --say=Agent-answers --choices=One,Two --id=q-aa`, then `pkb ask-answer --id=q-aa --value=Two`. Repeat with `--type=choice --prompt=Agent-answers --options=One,Two`.
-- Assert: `pkb ui-poll --id=q-aa` returns `type=choice value=Two`, and `answer-wait --id=q-aa` returns `Two`. H sees the card close and `snap` and `chat-read` list `ask-q-aa` as answered.
+- Assert: `pkb ui-poll --after=0 --id=q-aa` returns `type=choice value=Two` with only `q-aa` event rows, even when an unfiltered replay includes a Go click, and `answer-wait --id=q-aa` returns `Two`. H sees the card close and `snap` and `chat-read` list `ask-q-aa` as answered.
 
 **HCR-19 (M-CA-06 Quoted value chip (A→H))** — Covers: `.pkb-value` chip rendering.
 - Steps: A writes `C:\pkb-manual\say.txt` containing `Enter "abc" in Email`, then `pkb ask --say=@C:\pkb-manual\say.txt --id=q-chip`. resolved: `ask --say=@file` and `ask --prompt=@file` read that file. A path is relative to the project, or absolute. A missing file is `error:` and `fix:` and does not ask for a live page.
@@ -228,6 +272,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-20 (M-GD-01 Person follows the guide (A→H→A))** — scenario 6. Covers: `guide`, Guide pane, `data-pkb-guide-step`, step events `by=human`.
 - Steps: A runs `pkb panel-open --tab=chat`, then `pkb guide --steps=@C:\pkb-manual\guide-steps.json --id=g1`. H runs `pkb snap --include=guide`, types `abc` into Email, presses Enter, and clicks Go. A runs `pkb ui-poll --wait=30` until both steps are reported.
+- Repeat the input step with `pkb act --kind=press --query=Email --value=Enter` after typing. Check that the command reports `applied:true` and advances the guide.
 - Assert: H sees `guide=g1 step 1/2 ...` on Email, then on Go. Pausing between keystrokes does not end the step. A gets `step` events with `how=input` and `how=click` and `by=human`. The Guide pane shows `Guide done: 2 of 2 steps completed.` Field badges are gone (H `snap`).
 
 **HCR-21 (M-GD-02 Agent moves the guide (A, H check))** — Covers: `guide-next`, `guide-back`, `guide-done`, Guide tab badge.
@@ -235,8 +280,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: events say `by=agent`. H sees the Guide tab `badge=` count while the Chat tab is showing, sees the step row move, and then sees no `guide=` rows. A second `guide-done` returns closed and pushes no second event.
 
 **HCR-22 (M-GD-03 Guide survives reload (A, H check))** — Covers: `UiState` re-inject, `pkb-surface` preload.
-- Steps (A): start `g3`, then `pkb page-history --reload`.
-- Assert (H): `snap --include=guide` shows the same current step after the reload.
+- Steps (A): open the Guide tab using `pkb panel-open --tab=guide`, start `g3`, and run `pkb pin --text="Reload marker"`. Run `pkb page-history --reload`, verify the layer, then repeat with `pkb page-history --reload=hard`.
+- Assert (H): after each reload the panel, toolbar and pin return automatically. `panel-state` shows the panel and dock, and `snap --include=guide` shows the same current step.
 
 **HCR-23 (M-GD-04 Missing steps file (A))** — Covers: guide file errors (NEW-2).
 - Steps: `pkb guide --steps=@nope.json`.
@@ -260,7 +305,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-27 (M-VS-04 Pin, toast, checklist, progress (A→H))** — Covers: `pin`, `toast`, `checklist`, `progress` (`progress` needs a spine `--session`, see M-LK-01).
 - Steps (A): `pkb pin --text=Pinned-note`, `pkb toast --text=Saved`, `pkb checklist --items=One|Two|Three`, then `pkb checklist --id=<id> --check=2`.
-- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. H sees the pin in `snap --include=placements` as `placement=pin:<id>` and in `find --query=Pinned-note --purpose=placement`. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H tries clicking row 3, and A checks `ui-poll`.
+- Assert (H): the toast and checklist appear in the screenshot, and row 2 is checked. H sees the pin in `snap --include=placements` as `placement=pin:<id>` and in `find --query=Pinned-note --purpose=placement`. resolved: a person can tick a checklist checkbox. The change posts `type=check` `source=human` with `id`, `check`, and `checked`, even when recording is off. `events --follow --type=check` reads it, and `ui-poll` keeps a `type=check` row. That tick is not `checklist --check`. H runs `pkb act --kind=click --query=Three` without `--pick`. A checks `ui-poll` and verifies the checkbox for Three has `checked=true` in `snap --include=placements`.
 
 **HCR-28 (M-VS-05 Batch UI and TTL (A, H check))** — Covers: `ui-catalog`, `ui-apply` (`--scope`, `--ttl`), `ui-poll`, `UiBatch`.
 - Steps (A): `pkb ui-catalog`, then `pkb ui-apply --ops=@C:\pkb-manual\ops.json --ttl=10`, where the file holds a label on `#email` and a toast. Wait 12 s.
@@ -288,7 +333,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-33 (M-PT-01 Panel tabs, collapse, reopen (A→H→A))** — Covers: `panel-open`, `panel-close`, `panel-state`, toolbar dock, `pkb-dock`.
 - Steps: A runs `pkb panel-open --tab=guide`, then `pkb panel-open --collapsed=true`. H clicks `Open agent panel` (purpose `reopen`), then clicks the `Chat` tab, then folds the toolbar with the `Tools` handle (purpose `toolbar-handle`). A runs `pkb panel-state` after each step. A runs `pkb navigate --url=http://127.0.0.1:8765/manual.html`, then `pkb panel-state`.
-- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. The clicked tab is `aria-selected=true` in H's `snap`.
+- Assert: `panel-state` follows each H action (`open` is `panel:guide`, then collapsed, then `panel:chat`, then the toolbar collapsed). The navigate reply says `panel: kept`. The dock position and collapsed flag survive the navigation. H's `snap` shows `selected=true` on Chat and `selected=false` on Guide.
 
 **HCR-34 (M-PT-02 Close asks first (H→A))** — Covers: `confirm-close`, `cancel-close`, `panel` and `close-cancel` events.
 - Steps: H types unsent text in the composer and clicks the panel close button (purpose `close`). H clicks `Keep open`, then repeats and clicks `Discard and close`. A runs `pkb ui-poll --wait=5` after each click.
@@ -309,11 +354,11 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 - Assert: each reply reflects the change. H sees the editor rows change in its `snap`. The exported feature has Gherkin steps. `record --run` clicks Go (H finds `Went:` updated).
 
 **HCR-38 (M-RC-03 Editor pop-out (A))** — Covers: `record --popout/--popin --panel=editor`.
-- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. `popup blocked` is a valid result.
+- Assert: `where=window` and `popped out`, then `where=page` and `popped in`. The editor contains only the current draft. `popup blocked` is a valid result.
 
 **HCR-39 (M-RC-04 Capture to steps (A))** — Covers: `capture-steps`, `capture-scenario`.
 - Steps (A): after M-RC-01, `pkb capture-steps --out=C:\pkb-manual\steps.json`. Then `pkb capture-scenario --url=127.0.0.1 --out=C:\pkb-manual\captured.feature`.
-- Assert: both files exist and name the Go click and the data request.
+- Assert: both files exist and name the Go click and the data request. `panel-state` reports recording `off` after stop. Capture contains the just-stopped recording without earlier sessions. To clear stale recorder and event data, close the live session and run `pkb gc-runs --recordings --events`. A subsequent implicit capture writes an empty array.
 
 ### UP — file hand-off
 
@@ -323,7 +368,7 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-41 (M-UP-02 Upload forms and errors (A))** — Covers: `act --kind=attach`, `upload --via`, file errors.
 - Steps (A): `pkb act --kind=attach --query=Attachments --value=C:\pkb-manual\a.txt`, then `pkb upload --query=Attachments --file=C:\pkb-manual\missing.txt`, then `pkb upload --selector=#files --file=C:\pkb-manual\b.txt --via=cdp`.
-- Assert: exit 0 and `files`, then `error: file not found:`, then exit 0. H confirms `Picked:` each time.
+- Assert: exit 0 and `files`, then `error: file not found:`, then exit 0. H confirms `Picked:` on each successful upload. Run `pkb upload --selector=#files` and verify that it says `upload --selector requires --via`.
 
 **HCR-42 (M-UP-03 Drag and drop (A→H))** — Covers: `drop`.
 - Steps (A): `pkb drop --selector=#files --file=C:\pkb-manual\a.txt`.
@@ -332,8 +377,8 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 ### NV — navigation and re-injection
 
 **HCR-43 (M-NV-01 Navigate keeps the session (A, H check))** — Covers: `navigate` (`URL.*`, `fixture:`, literal), `UiState`, panel restore.
-- Steps (A): place a label on Go. Then `pkb navigate --url-key=URL.components`, `pkb navigate --url=fixture:form`, and `pkb navigate --url=http://127.0.0.1:8765/manual.html`. Then `pkb navigate --url=nope:thing`.
-- Assert: each reply has `url`, `title`, `applied: true`, and `panel: kept`, and the last one exits 1 with `url did not resolve`. H's `snap` shows each page with the panel and chat history.
+- Steps (A) ? Open the panel and send a chat message. Place a label on Go and add a pin. Run `pkb navigate --url-key=URL.components` from the same origin. Check the pin and any label whose target exists on the destination. Add a coordinate label and navigate to `http://127.0.0.1:8765/manual.html` to check both placements. Then try `pkb navigate --url=fixture:form` and `pkb navigate --url=nope:thing`.
+- Assert each valid reply has `url`, `title`, `applied: true`, and `panel: kept`. Check that fixture navigation replies with `url: "fixture:form"`. The invalid address exits 1 with `url did not resolve`. H verifies that the panel, dock and chat history survive and that the label and pin reappear on same-origin destinations as described above.
 
 ### LS — listeners and push
 
@@ -344,24 +389,28 @@ Areas: HL human lock and tiers, HV human view, CH chat, CA question cards and wa
 
 **HCR-45 (M-LS-02 Agent waits that wake on push (H→A))** — Covers: `watch`, `wait --until-change`, `wait --condition=new-control`, the `wake` field.
 - Steps: A starts `pkb watch --selector=#rows --until=change --duration=60000`. H clicks `Add row`. Repeat with `pkb wait --until-change --selector=#rows --timeout=60000` and `pkb wait --condition=new-control --timeout=60000`.
-- Assert: each returns after H's click with `wake=push` (or `wake=poll`, recorded as a finding) and `pushLagMs` under 1000.
+- Assert: each returns after H's click with `wake=push` (or `wake=poll`, recorded as a finding) and `pushLagMs` under 1000. The new-control reply has `mode` equal to `wake`.
 
 **HCR-46 (M-LS-03 Person-side waits (A→H))** — Covers: human `wait`, `wait-for`.
-- Steps: H starts `pkb wait-for --condition=New --timeout=60000` after reloading the manual page (HCR-45 leaves `New row` buttons behind, and then `--condition=New` passes at once, so run HCR-46 before HCR-45 or reload first). A clicks `Add row` (`pkb act --kind=click --query=Add-row`). Then H starts `pkb wait --condition=new-message --from=agent --timeout=60000`, and A runs `pkb chat-send --text=ping`.
+- Steps: Reload the manual page to clear any `New row` buttons left by HCR-45. A opens Chat with `pkb panel-open --tab=chat --minimized=false`. H starts `pkb wait-for --condition=New --timeout=60000`. Verify it stays pending with the Chat composer visible, then A clicks `Add row` (`pkb act --kind=click --query=Add-row`). Then H starts `pkb wait --condition=new-message --from=agent --timeout=60000`, and A runs `pkb chat-send --text=ping`.
 - Assert: both H waits return without H polling.
 
 **HCR-47 (M-LS-04 Collaboration waits use push (A))** — Covers: `pkb_push_wake`, `ui-poll --wait`, `chat-poll --wait`.
 - Assert: in M-CA-01 and M-CH-01, the replies show `wake=push` and a `wakeMs`. Record the values.
 
 **HCR-48 (M-LS-05 Event streams (A))** — Covers: `observe`, `events`, `browser-events --follow`, `chat --follow`, `record --follow`.
-- Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` only on a Workbench worker session: on a `start` session `events --follow --type=...` fails `No healthy Workbench session`. On a `start` session use `pkb browser-events --follow --kinds=<kind>` for page events and `pkb chat --follow` for chat.
-- Assert: each stream returns those rows and ends on its timeout. A stream leaves no process behind (`doctor`).
+- Steps (A): `pkb observe --type=Network --url=data.json --limit=5` after H clicks `Load data`. Then `pkb browser-events --follow --kinds=console --wait-ms=20000` while H clicks `Log`. Then `pkb events --follow --timeout=5` for page collaboration events. Use `browser-events --follow --kinds=<kind>` for browser protocol events and `chat --follow` for chat.
+- Assert: each stream ends on its timeout. Verify that `events --follow` exits 0 with `status: "timeout"` when no event matches before the deadline. A stream leaves no process behind (`doctor`).
+- Scope: the first browser-event follow observes future page activity for A's run. Use `--shared` when inspecting the combined view or activity captured earlier by another run.
 
 **HCR-49 (M-LS-06 Page errors and logpoints (H→A))** — Covers: `errors`, `logpoint`, source location.
-- Steps: A runs `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5`, then `pkb logpoint --list` and `pkb logpoint --clear`.
+- Steps: A runs `pkb browser-events --start` and `pkb logpoint --at=manual.js:5 --expr=n`. H clicks `Throw`, then `Log`. A runs `pkb errors --limit=5` and `pkb browser-events --kinds=console --limit=5` under the same run, then `pkb logpoint --list` and `pkb logpoint --clear`.
 - Assert: the error row has `manual-boom`, `manual.js`, line 2. The console has a `[logpoint <id>]` row with `1`. After `--clear`, `--list` is empty.
+- Scope: the reads return A's captured errors and console rows by default. Use `--shared` to inspect the combined view, including events captured earlier by another run.
 
 ### DT — DevTools and protocol verbs
+
+For the Playwright reuse check, make separate CLI calls for HCR-50 and HCR-51 against the same live `start` browser. With `PKB_BROWSER_LOG=playwright` set before `start`, `cdp --method=Browser.getVersion` followed by `pw page title` produces one `connectOverCDP` log entry. Repeat after `live-stop` and restart to check for one new attachment.
 
 Each DT test records the backend in the reply (`via=`). Chrome is the default target. A `--via=bidi` check is part of the test where the verb lists BiDi.
 
@@ -370,7 +419,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: H finds `Went:cdp`. The version reply names Chrome.
 
 **HCR-51 (M-DT-02 Playwright over CDP (A→H))** — Covers: `pw` areas (page, locator, screenshot, trace, video), `pw run`, `execute-steps` with a `pw` line.
-- Steps (A): `pkb pw page title`, `pkb pw locator click --selector=#go`, `pkb pw screenshot --out=C:\pkb-manual\pw.png`, `pkb pw run --steps=@C:\pkb-manual\trace.json` (trace start, then stop with `out`), and `pkb pw video --dir=C:\pkb-manual\vid`. Then `pkb execute-steps --file=C:\pkb-manual\steps-pw.json`.
+- Steps (A): `pkb pw page title`, `pkb pw locator click --selector=#go`, `pkb pw screenshot --out=C:\pkb-manual\pw.png`, `pkb pw run --steps=@C:\pkb-manual\trace.json` (trace start, then stop with `out` inside a `flags` object, for example `{"area":"trace","action":"stop","flags":{"out":"trace.zip"}}`), and `pkb pw video --dir=C:\pkb-manual\vid`. Then `pkb execute-steps --file=C:\pkb-manual\steps-pw.json`.
 - Assert: the title is `Manual`. H finds `Went:` updated after the locator click. The trace zip exists. `pw video` exits with `video recording is not available over connectOverCDP`. The steps file reports each line.
 
 **HCR-52 (M-DT-03 Selenium BiDi verbs (A))** — Covers: `bidi script`, `bidi intercept`, `SeleniumBidiCommands`. Needs a Selenium session: an `isolate` worker with `--runvar=pkb_selenium_bidi=on --runvar=pkb_browser=CHROME` (or `browser.selenium.bidi: on`). The `bidi` verbs also need `--session=<id>` or the default session from `spine session new`.
@@ -380,6 +429,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 **HCR-53 (M-DT-04 Network capture (H→A))** — Covers: `net --capture-bodies`, net rows, `net-body`, `har`.
 - Steps: A runs `pkb net --capture-bodies=all`, then `pkb har --start`. H clicks `Load data`. A runs `pkb browser-events --kinds=net --match=data.json --limit=3`, then `pkb net-body --request-id=<id>`, then `pkb har --stop --out=C:\pkb-manual\s.har`.
 - Assert: a net row with timing and bytes. The body is `{"v":"real"}`. The HAR file contains `data.json`.
+- Scope: `net --capture-bodies` starts observing network rows for A's run. Read with the same run ID. Use `--shared` for the combined view or earlier requests captured by another run.
 
 **HCR-54 (M-DT-05 Network control (A→H))** — Covers: `net-route`, `net-unroute`, `net-block`, `net-headers`, `net-cache`.
 - Steps: A runs `pkb net-route --match=*data.json --action=fulfill --status=200 --body=routed`, and H clicks `Load data`. A runs `pkb net-unroute --all`, then `pkb net-block --match=*data.json`, and H clicks again. A runs `pkb net-unroute --all`, then `pkb net-headers --set=@C:\pkb-manual\headers.json` (`{"X-Manual":"1"}`), and H clicks again. Then A runs `pkb browser-events --kinds=net --match=data.json --limit=1`, `pkb net-headers --clear`, `pkb net-cache --disable`, and `pkb net-cache --enable`.
@@ -390,8 +440,9 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: resolved: `--rules` is a JSON array. `on` is a substring (empty matches every message; `re:` is a regex search). `reply` is sent when that key is present, including empty. `close` true, or any `closeCode` key, closes the socket, and the code value is not sent. The first match wins. A rule does not need `reply` or `close`. Example: `[{"on":"ping","reply":"pong"}]`. The fixture page still opens no WebSocket, so record the command reply and do not treat a missing socket as a schema gap.
 
 **HCR-56 (M-DT-07 Emulation (A→H))** — Covers: `emulate`.
+- Setup: On the localhost fixture, check `navigator.serviceWorker.controller` before emulating offline. Reload once after the worker becomes active if needed.
 - Steps (A): `pkb emulate --media=prefers-color-scheme:dark`, then `--vision=deuteranopia`, `--locale=de-DE --timezone=Europe/Berlin`, `--viewport=800x600@2`, `--network=offline`, `--show`, and `--reset`.
-- Assert (H): `find --query=Scheme` shows `Scheme: dark`. The screenshot after `--vision` shows the simulated colors. After `--network=offline`, a `Load data` click shows `Data: failed`. After `--reset`, `Scheme: light` returns. `--show` lists each override.
+- Assert (H): `find --query=Scheme` shows `Scheme: dark`. The screenshot after `--vision` shows the simulated colors. While offline, a `Load data` click shows `Data: failed`. After `--reset`, `Scheme: light` returns and another `Load data` click shows the data. `--show` lists each override.
 
 **HCR-57 (M-DT-08 Clock (A→H))** — Covers: `clock`.
 - Steps (A): `pkb clock --install=2030-01-02T00:00:00Z`, then `pkb clock --set-fixed=2031-05-06T00:00:00Z`, then `pkb clock --resume`.
@@ -403,11 +454,11 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-59 (M-DT-10 Contexts, tabs, history, print (A, H check))** — Covers: `context-new`, `context-list`, `context-close`, `tab-new`, `tab-activate`, `tabs`, `windows`, `page-history`, `print`.
 - Steps (A): `pkb context-new`, then `pkb tab-new --url=http://127.0.0.1:8765/index.html --context=<id> --activate=true`, `pkb context-list`, `pkb tabs`, `pkb tab-activate --page=manual.html`, `pkb page-history --back`, `pkb page-history --forward`, `pkb page-history --reload=hard`, `pkb print --out=C:\pkb-manual\page.pdf`, and `pkb context-close --id=<id>`.
-- Assert: the new tab is listed with its context. H's `snap` follows the protocol target after `tab-activate`, and `warning` is set when it differs from the visible tab. The PDF exists. After `context-close`, the tab is gone.
+- Assert: the new tab appears in `context-list` and `tabs` with its title and URL. The protocol target has `selected=true` in `tabs`. H's `snap` follows the protocol target after `tab-activate`, and `warning` is set when it differs from the visible tab. The PDF exists. After `context-close`, the tab is gone.
 
 **HCR-60 (M-DT-11 Storage (H→A→H))** — Covers: `storage`, `storage-state`, cookie redaction.
 - Steps: H types `n1@example.com` and clicks `Save note`. A runs `pkb storage --get --kind=local`, then `pkb storage --set=@C:\pkb-manual\storage.json` (the file holds `{"local":{"note":"from-agent"},"cookies":[{"name":"c1","value":"v1","url":"http://127.0.0.1:8765"}]}`), `pkb page-history --reload`, `pkb storage --get --kind=cookies`, `pkb storage --get --kind=cookies --reveal`, `pkb storage-state --save=C:\pkb-manual\state.json`, `pkb storage --clear --kind=local`, and `pkb storage-state --load=C:\pkb-manual\state.json`.
-- Assert: A reads `note=n1@example.com`. After the reload, H finds `Note: from-agent`. The cookie value is `[redacted]` without `--reveal`. After `--load`, the note is back.
+- Assert: A reads `note=n1@example.com`. After the reload, H finds `Note: from-agent`. The cookie value is `[redacted]` without `--reveal`. With the dock initialized, check `storage --get --kind=local` immediately after clear. The note is gone and `pkb-dock` is still present. After `--load`, the note is back.
 
 **HCR-61 (M-DT-12 Downloads (H→A))** — Covers: `downloads`.
 - Steps: A runs `pkb downloads --dir=manual-dl`. H clicks `Download data`. A runs `pkb downloads --wait --timeout=10000`, then `pkb downloads --list`. A runs `pkb downloads --deny`, H clicks again, and A runs `pkb downloads --list`.
@@ -427,8 +478,8 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-65 (M-DT-16 Performance, memory, screencast (A))** — Covers: `perf`, `memory`, `screencast`.
 - Steps (A): `pkb perf --metrics`, then `pkb perf --vitals`, `pkb perf --trace-start`, then H clicks Go, then `pkb perf --trace-stop --out=C:\pkb-manual\trace.json` and `pkb perf --report --slowest=3`. Then `pkb memory --gc`, `pkb memory --snapshot --out=C:\pkb-manual\h.heapsnapshot --max-mb=200`, `pkb screencast --start --frames-dir=C:\pkb-manual\frames --fps=2`, then H clicks Go, then `pkb screencast --stop`.
-- Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0.
-- Per-run check for report row 14. Run `perf --vitals --run-id=agent` on the browser started by helper. `perf --report --run-id=agent` shows the vitals using the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample.
+- Assert: metrics and vitals rows, a trace file, a heap snapshot within the cap, and frames with a count over 0. The trace and heap replies show the absolute output paths under `C:\pkb-manual`.
+- Per-run check. On the browser started by helper, run `browser-events --start --run-id=agent`, then `perf --vitals --run-id=agent` and have H click Load data. `browser-events --status --run-id=agent` reports `run=agent`. `perf --report --run-id=agent` shows the vitals and completed request from the agent spill and omits `spillRun`. `perf --report --shared` includes the same sample and request.
 
 **HCR-66 (M-DT-17 Audits, service workers, security, CSP, auth (A))** — Covers: `audits`, `sw`, `security`, `csp`, `net-auth`.
 - Steps (A): `pkb audits --check-forms`, then `pkb audits --list`. The page labels its fields, so expect few form issues. Then `pkb sw --list --wait-ms=3000`, `pkb sw --bypass`, `pkb sw --bypass=false`, and `pkb sw --unregister=http://127.0.0.1:8765/`. Then `pkb security --ignore-cert-errors`, `pkb security --ignore-cert-errors=false`, `pkb csp --bypass`, `pkb csp --bypass=false`, `$env:PKB_MANUAL_AUTH='u:p'`, `pkb net-auth --credential=env:PKB_MANUAL_AUTH`, and `pkb net-auth --clear`.
@@ -443,8 +494,8 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: the live Chrome's debug port is listed. `attachRoutes=` is printed. The share prints a local endpoint and stops. Do not run `relaunch-with-debug` or attach to Dan's own browser channels: that restarts or joins his personal browser.
 
 **HCR-69 (M-DT-20 Frames and shadow roots (A→H))** — Covers: `frame --list/--enter/--reset`, OOPIF, `eval --frame`, human rows with `frame=`.
-- Steps (A): `pkb navigate --url-key=URL.loading`, then `pkb frame --list`, `pkb frame --enter=mid`, `pkb find --query=<a control inside mid>`, `pkb eval --frame=<id> --expr=document.title`, and `pkb frame --reset`.
-- Assert: the frame rows have `id`, `name`, `url`, and `sameOrigin`. H's `snap` lists the iframe controls with their own `frame=`, and lists open shadow-root controls. Then navigate back to `manual.html`.
+- Steps (A): Navigate with `pkb navigate --url=http://127.0.0.1:8765/loading.html#frames`. Run `pkb frame --list`, copy the ID of `mid`, then run `pkb frame --enter=<id>` and `pkb eval --frame=<id> --expr=document.body.innerText`. H runs `pkb snap --frame=<id>`. A runs `pkb frame --reset`, then navigates to `http://127.0.0.1:8765/loading.html#shadow`.
+- Assert: the frame rows have `id`, `name`, `url`, and `sameOrigin`. Eval and the frame-scoped human snap show `Mid Only`. The snap row has the listed `frame=`. On `#shadow`, H's unscoped snap lists the open shadow-root control. Then navigate back to `manual.html`.
 
 ### PP — popup, native highlight, desktop
 
@@ -457,8 +508,8 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 - Assert: `drawn=true` on headed Windows, and the caption goes to the popup Instructions pane. H has no screen-level capture (gap). Only A and Dan's eyes can confirm the strips.
 
 **HCR-72 (M-PP-03 Desktop surface (A→H, Windows))** — Covers: `domengine desktop launch/attach/query/click/type/screenshot/close`, human `snap --target=desktop:app~<name>`.
-- Steps (A): `pkb domengine desktop launch --exe=notepad.exe --name=Notepad` and keep the JSON `id`. Then H runs `pkb snap --target=desktop:app~Notepad`. Then A runs `pkb domengine desktop type --id=<id> --role=document --text=desktop-typed`. resolved: `domengine help` lists `type --id` with `--text`, `--role`, `--name` (accessible name, only with `--role`), `--css`, `--xpath`, `--pipeline`, `--selector`, `--node-id`, and `--append=true`. `--query` is not a type flag. `--name` alone is the window title for attach, launch, and screenshot, not for type. `close` uses `--id`. Then H runs `pkb snap --target=desktop:app~Notepad` again, then A runs `pkb domengine desktop close --id=<id>`.
-- Assert: H's first snap lists the Notepad edit control, and the second shows the typed text. Close leaves no Notepad process.
+- Steps (A): `pkb domengine desktop launch --exe=notepad.exe --name=Notepad` and keep the JSON `id`. Run `pkb domengine desktop attach --name=Notepad` and check that it reports a live session. Then H runs `pkb snap --target=desktop:app~Notepad`. Then A runs `pkb domengine desktop type --id=<id> --role=document --text=desktop-typed`. resolved: `domengine help` lists `type --id` with `--text`, `--role`, `--name` (accessible name, only with `--role`), `--css`, `--xpath`, `--pipeline`, `--selector`, `--node-id`, and `--append=true`. `--query` is not a type flag. `--name` alone is the window title for attach, launch, and screenshot, not for type. `close` uses `--id`. Repeat type with `--name="Text editor"` and a different marker. H runs `pkb snap --target=desktop:app~Notepad` again, then A runs `pkb domengine desktop close --id=<id>`.
+- Assert: H's first snap lists the Notepad edit control, and the second shows the typed text. If close returns `closed:true`, check that no Notepad process remains. If a save prompt blocks closure, expect `closed:false`, resolve the prompt, and retry with the same id.
 
 ### LK — spine session, lease, inject
 
@@ -473,7 +524,7 @@ Each DT test records the backend in the reply (`via=`). Chrome is the default ta
 
 **HCR-75 (M-MC-01 call forwards tools with tiers (A, H))** — Covers: `call`, `VerbTiers.toolTier`, compact MCP tools.
 - Steps: A runs `pkb call workbench_snap --args-file=C:\pkb-manual\snap-args.json` (`{"target":"browser:auto","budget":2048}`), then `pkb call workbench_find --args-file=C:\pkb-manual\find-args.json` (`{"target":"browser:auto","query":"Go"}`). H runs `pkb call workbench_snap --args-file=C:\pkb-manual\snap-args.json`.
-- Assert: A gets the snap and find envelopes. H's `call` exits 2 with the control-tier refusal, because `call` itself is control tier. A human role over MCP needs a real MCP client that sends human-tier tools (gap, see below).
+- Assert: A gets the snap and find envelopes. H's `call` exits 2 with the control-tier refusal, because `call` itself is control tier. H uses `mcp --tier=human` and the human-tier tools (`workbench_snap`, `workbench_act`, `workbench_wait`, `workbench_chat_read`, and the other human verbs). A control-tier tool is not on that list.
 
 ## Targeted selection
 
@@ -505,7 +556,7 @@ These are expected results, not failures. A run records each one it meets.
 
 - No human-tier way to answer a native JavaScript dialog (`dialogs --policy=ask` leaves it open), to pick a file in the OS file chooser, or to drive the popup window or the Workbench GUI.
 - No human-tier screen capture outside the page. Native highlight strips and the popup are visible only to a person or to A.
-- `call` is control tier. A human role over MCP needs an MCP client that offers only the human-tier tools.
+- `call` is control tier. H's `pkb call workbench_snap` still exits 2. The human MCP surface is `mcp --tier=human`. `panel-open`, `panel-close`, `panel-state`, `chat`, and `chat-send` stay control tier; H types and sends with `workbench_act` on a panel the agent opened, and reads with `workbench_chat_read`.
 - `act --kind=scroll` passes the human lock, `help act` lists it, and the act scrolls the page or a named element. The reply reports `dx`, `dy`, `into_view`, `scrollX`, and `scrollY`.
 
 ## Earlier collaboration runs this catalog builds on

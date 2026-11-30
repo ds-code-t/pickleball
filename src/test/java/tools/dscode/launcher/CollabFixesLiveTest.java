@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +48,29 @@ class CollabFixesLiveTest {
         assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Capture started = run("start", "--url=" + page.toUri(), "--browser=chrome-headless", "--run-id=" + runId);
         assertEquals(0, started.code, started.err + started.out);
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void stoppedRecordingWithStepsTurnsOffTheBar() throws Exception {
+        tools.dscode.common.recording.RecordingSession.start(temp, "previous-host");
+        tools.dscode.control.protocol.AgentEvents.appendObject(temp, Map.of(
+                "event", "interaction", "type", "click", "name", "Alpha Beta", "sessionId", "previous-host"));
+        start(page("record-stop.html", "<button>Current</button>"), "record-stop");
+        assertEquals(0, run("record", "--popout", "--panel=chat", "--run-id=record-stop").code);
+        assertEquals(0, run("record", "--popin", "--panel=chat", "--run-id=record-stop").code);
+        Capture initial = run("panel-state", "--run-id=record-stop");
+        JsonNode initialState = JSON.readTree(initial.out);
+        assertEquals("off", initialState.path("recording").asText(), initial.out);
+        assertTrue(initialState.path("editor").isNull(), initial.out);
+        assertEquals(0, JSON.readTree(run("capture-steps", "--run-id=record-stop").out).path("count").asInt(-1));
+        assertEquals(0, run("record", "--start", "--run-id=record-stop").code);
+        assertEquals(0, run("record", "--inject", "--kind=click", "--query=Current", "--run-id=record-stop").code);
+        Capture stopped = run("record", "--stop", "--run-id=record-stop");
+        assertEquals(0, stopped.code, stopped.out + stopped.err);
+        assertTrue(stopped.out.contains("Current"), stopped.out);
+        Capture panel = run("panel-state", "--run-id=record-stop");
+        assertEquals("off", JSON.readTree(panel.out).path("recording").asText(), panel.out);
     }
 
     @Test
@@ -375,6 +399,28 @@ class CollabFixesLiveTest {
 
     @Test
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void uiVerifyCountsPlacementsWithoutPageControls() throws Exception {
+        start(page("verify.html", "<button>Alpha</button><input>"), "verify");
+        Capture pin = run("pin", "--text=Pinned-note", "--run-id=verify");
+        assertEquals(0, pin.code, pin.err + pin.out);
+        Capture verified = run("ui-verify", "--run-id=verify");
+        assertEquals(0, verified.code, verified.err + verified.out);
+        assertEquals(1, JSON.readTree(verified.out).path("placed").asInt(), verified.out);
+        assertFalse(verified.out.contains("control:"), verified.out);
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    void startRepliesWithFixtureToken() {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        Capture started = run("start", "--url=fixture:form", "--browser=chrome-headless", "--run-id=fixture");
+        assertEquals(0, started.code, started.err + started.out);
+        assertTrue(started.out.contains("url=fixture:form"), started.out);
+        assertFalse(started.out.contains("data:text/html"), started.out);
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
     void covers_command_navigate() throws Exception {
         Path second = page("c8b.html", "<h1>Second</h1><button id=\"b\">Beta</button>");
         Path configs = Files.createDirectories(temp.resolve("src/test/resources/configs"));
@@ -388,6 +434,13 @@ class CollabFixesLiveTest {
         JsonNode body = JSON.readTree(fixture.out);
         assertEquals("true", body.path("applied").asText(), fixture.out);
         assertEquals("Form", body.path("title").asText(), fixture.out);
+
+        assertEquals("fixture:form", body.path("url").asText(), fixture.out);
+        assertFalse(fixture.out.contains("data:text/html"), fixture.out);
+        Capture expanded = run("navigate", "--url=fixture:page", "--include-data-url", "--run-id=c8");
+        assertEquals(0, expanded.code, expanded.err + expanded.out);
+        assertEquals(tools.dscode.common.agentfast.FixturePages.resolve("fixture:page"),
+                JSON.readTree(expanded.out).path("url").asText());
 
         Capture keyed = run("navigate", "--url=URL.second", "--run-id=c8");
         assertEquals(0, keyed.code, keyed.err + keyed.out);

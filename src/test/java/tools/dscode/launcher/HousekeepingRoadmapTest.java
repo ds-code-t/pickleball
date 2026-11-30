@@ -84,7 +84,9 @@ class HousekeepingRoadmapTest {
         assertFalse(capture.out.contains("beta later"), capture.out);
         Capture now = session(
                 "events", temp.toString(), "--follow", "--timeout=0", "--until=text=alpha", "--type=chat");
-        assertEquals(1, now.code, now.out + now.err);
+        assertEquals(0, now.code, now.out + now.err);
+        assertEquals("", now.err);
+        assertTrue(now.out.contains("\"status\":\"timeout\""), now.out);
         assertFalse(now.out.contains("alpha ready"), now.out);
         assertTrue(!AgentHop.shouldHop("events", new String[]{"events", "--follow"}));
     }

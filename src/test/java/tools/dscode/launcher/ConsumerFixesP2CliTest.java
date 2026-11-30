@@ -129,6 +129,21 @@ class ConsumerFixesP2CliTest {
     }
 
     @Test
+    void listedFrameIdRoutesToTheStartHostWhileAWorkerIsAlive() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("frame-id-route"));
+        long pid = ProcessHandle.current().pid();
+        LiveHostFile.write(project, new LiveHostFile.Host(
+                "http://127.0.0.1:18001/", "token-start", 18001, pid, 0L, "start-session",
+                false, "chrome", true, "", true, 0L, 0L));
+        LiveBridgeFile.write(project, new LiveBridgeFile.Bridge(
+                "127.0.0.1", 18002, "token-worker", pid, "worker-session"));
+        String id = "0123456789ABCDEF0123456789ABCDEF";
+        assertEquals(18001, WorkbenchAgentCommands.pageTargetFor(project, "", "frame", Map.of("enter", id)).orElseThrow().port());
+        assertEquals(18001, WorkbenchAgentCommands.pageTargetFor(project, "", "snap", Map.of("frame", id)).orElseThrow().port());
+        assertEquals(18002, WorkbenchAgentCommands.pageTargetFor(project, "worker-session", "frame", Map.of("enter", id)).orElseThrow().port());
+    }
+
+    @Test
     void orphansNeverListAJavaProtocolHost() {
         String needle = temp.toAbsolutePath().normalize().toString();
         assertFalse(ConsumerReadyCommands.listsOrphan(

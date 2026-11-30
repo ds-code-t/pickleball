@@ -707,9 +707,13 @@ public final class DomEngineMain {
                 case "list" -> CliResult.ok(Jsons.pretty(DesktopTree.list()));
                 case "attach" -> {
                     String id = flags.getOrDefault("id", "d" + System.nanoTime());
+                    boolean fixture = !flags.getOrDefault("fixture", "").isBlank();
                     boolean live = "true".equals(flags.get("live"));
-                    if (live && flags.get("fixture") != null && !flags.get("fixture").isBlank()) {
+                    if (live && fixture) {
                         throw new CdpException("desktop attach accepts --fixture or --live, not both");
+                    }
+                    if (!fixture && !flags.containsKey("live") && !flags.getOrDefault("name", "").isBlank()) {
+                        live = dev.domengine.desktop.DesktopLaunch.supportedOs(System.getProperty("os.name"));
                     }
                     DesktopTree.Session attached = live
                             ? DesktopTree.attachLive(id, flags.getOrDefault("name", ""))
@@ -903,6 +907,7 @@ public final class DomEngineMain {
                   --follow reads the buffer and returns. It does not leave a process. Default timeout is one read.
                 desktop list|attach|walk|query|resolve|close|click|type|snapshot|launch|screenshot
                   attach --fixture FILE   replays a recorded tree
+                  attach --name WINDOW    attaches live on Windows
                   attach --live [--name WINDOW]   Windows UIA, macOS AX, or Linux AT-SPI
                   launch --exe PATH --name WINDOW   Windows: start the process and attach. Any other OS exits 2
                   screenshot --name WINDOW [--out file.png]   window rectangle from Windows UI Automation

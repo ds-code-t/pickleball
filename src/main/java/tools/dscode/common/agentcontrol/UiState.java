@@ -2,6 +2,7 @@ package tools.dscode.common.agentcontrol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.openqa.selenium.WebDriver;
 import tools.dscode.common.composite.CompositeLog;
 
 import java.io.IOException;
@@ -26,8 +27,11 @@ final class UiState {
     /** Commands after which the page state is snapshotted again. */
     static final Set<String> TRACKED = Set.of("overlay", "overlay-remove", "label", "border", "arrow", "step-badge",
             "magnifier", "spotlight", "unlabel", "unborder", "unarrow", "unstep-badge", "unmagnifier", "unspotlight",
-            "panel-open", "panel-close", "guide", "guide-next", "guide-back", "guide-done", "overlay-poll", "chat-poll");
+            "panel-open", "panel-close", "guide", "guide-next", "guide-back", "guide-done", "pin", "overlay-poll", "chat-poll");
     private static final Map<Path, String> PRELOADS = new ConcurrentHashMap<>();
+    private record Page(WebDriver driver, String tab) {}
+    private record SavedPage(Path file, JsonNode state) {}
+    private static final Map<Page, SavedPage> SAVED_PAGES = new ConcurrentHashMap<>();
 
     private UiState() {
     }
@@ -101,8 +105,8 @@ final class UiState {
     }
 
     /** Snapshots the focused page and re-registers the preload. Best effort: a failure is logged, never thrown. */
-    static void sync(Path project, String runId, Map<String, String> args) {
-        if (!PageSurfaces.hasLivePage()) return;
+    static JsonNode sync(Path project, String runId, Map<String, String> args) {
+        if (!PageSurfaces.hasLivePage()) return null;
         Path file = AgentStore.root(project, runId).resolve(FILE);
         try {
             JsonNode previous = read(file);
@@ -111,21 +115,25 @@ final class UiState {
             long expires = args != null && args.get("ttl") != null && !args.get("ttl").isBlank()
                     ? expires(args.get("ttl"), System.currentTimeMillis()) : previous.path("expires").asLong(0L);
             String raw = PageSurfaces.runtimeCall("snapshot", null, false);
-            if (raw == null) return;
+            if (raw == null) return null;
+            WebDriver driver = PageSurfaces.liveDriver();
+            Page page = new Page(driver, PageSurfaces.focusedTabOf(driver));
             JsonNode snap = AgentStore.JSON.readTree(raw);
             JsonNode kept = previous.path("snap");
             if (empty(snap) && !empty(kept) && !inScope(scope, kept.path("url").asText(""), snap.path("url").asText(""), 0L, 0L)) {
                 // Nothing is shown here because this page is out of the saved scope; keep the saved state.
-                return;
+                return null;
             }
+            ObjectNode state = state(snap, scope, expires, pageStateOptIn());
+            if (empty(snap)) SAVED_PAGES.remove(page);
+            else SAVED_PAGES.put(page, new SavedPage(file, state));
             String old = PRELOADS.remove(file);
             if (old == null) old = previous.path("preload").asText("");
             PageSurfaces.removeStatePreload(old);
             if (empty(snap)) {
                 Files.deleteIfExists(file);
-                return;
+                return null;
             }
-            ObjectNode state = state(snap, scope, expires, pageStateOptIn());
             String id = PageSurfaces.addStatePreload(preloadScript(state));
             // The open document watches its own route changes with the same state the preload replays.
             PageSurfaces.runtimeCall("restoreWhenReady", state, false);
@@ -133,14 +141,27 @@ final class UiState {
             stored.put("preload", id == null ? "" : id);
             if (id != null && !id.isBlank()) PRELOADS.put(file, id);
             write(file, stored);
+            return state;
         } catch (Exception failure) {
             CompositeLog.info("ui", "state sync skipped " + failure.getMessage());
+            return null;
         }
+    }
+
+    /** The live host reuses the last snapshot of this tab if the browser preload did not restore it. */
+    static JsonNode savedPage(WebDriver driver) {
+        SavedPage saved = SAVED_PAGES.get(new Page(driver, PageSurfaces.focusedTabOf(driver)));
+        return saved == null ? null : saved.state();
+    }
+
+    static void forgetDriver(WebDriver driver) {
+        SAVED_PAGES.keySet().removeIf(page -> page.driver() == driver);
     }
 
     /** Removes the stored state, its preload, and what is shown, including the session copy. */
     static void clear(Path project, String runId) {
         Path file = AgentStore.root(project, runId).resolve(FILE);
+        SAVED_PAGES.values().removeIf(saved -> file.equals(saved.file()));
         try {
             String id = PRELOADS.remove(file);
             if (id == null) id = read(file).path("preload").asText("");
@@ -163,6 +184,7 @@ final class UiState {
             }
         }
         PRELOADS.clear();
+        SAVED_PAGES.clear();
     }
 
     static JsonNode read(Path file) throws IOException {

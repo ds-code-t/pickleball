@@ -30,6 +30,50 @@ class BatchClientTest {
     Path project;
 
     @Test
+    @Timeout(45)
+    void helpListsBatchCoverageAndAnUnavailableRowDoesNotStopTheBatch() throws Exception {
+        Process help = launch(LAUNCHER, "help", "batch");
+        String usage = new String(help.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, help.waitFor());
+        String[] sections = usage.split("Unavailable in batch:\n", 2);
+        assertEquals(2, sections.length, usage);
+        assertTrue(sections[0].contains("Available in batch"), usage);
+        for (String verb : List.of("help", "controller-ping", "aria-snap", "page-history", "emulate", "drop")) {
+            assertTrue(sections[0].contains("\n  " + verb + "\n"), usage);
+        }
+        assertTrue(sections[1].contains("controller-stop - unavailable (controller lifecycle"), usage);
+
+        Path file = project.resolve("coverage.ndjson");
+        Files.writeString(file, """
+                ["controller-stop"]
+                ["browser-events","--args-json={\\"follow\\":true}"]
+                ["aria-snap"]
+                ["help","drop"]
+                """);
+        Process batch = launch(CLIENT, "batch", "--file=" + file);
+        try (var replies = batch.inputReader(StandardCharsets.UTF_8)) {
+            JsonNode unavailable = JSON.readTree(replies.readLine());
+            assertEquals("controller-stop", unavailable.path("op").asText());
+            assertEquals("verb is unavailable in batch", unavailable.path("err").path("msg").asText());
+            JsonNode streaming = JSON.readTree(replies.readLine());
+            assertEquals("browser-events", streaming.path("op").asText());
+            assertEquals("verb is unavailable in batch", streaming.path("err").path("msg").asText());
+            assertTrue(streaming.path("reason").asText().contains("streaming output"));
+            JsonNode gated = JSON.readTree(replies.readLine());
+            assertEquals("aria-snap", gated.path("op").asText());
+            assertEquals("missing session", gated.path("err").path("msg").asText());
+            JsonNode localHelp = JSON.readTree(replies.readLine());
+            assertEquals("help", localHelp.path("op").asText());
+            assertTrue(localHelp.path("ok").asBoolean(), localHelp.toString());
+            assertTrue(localHelp.toString().contains("Usage: drop"), localHelp.toString());
+            assertNull(replies.readLine());
+            assertEquals(2, batch.waitFor());
+        } finally {
+            batch.destroyForcibly();
+        }
+    }
+
+    @Test
     @Timeout(90)
     void covers_command_batch() throws Exception {
         withController(() -> {

@@ -97,6 +97,12 @@ public final class HumanLock {
      * {@code exposure=human} on queries that did not choose one and marks the call {@code human=on}.
      */
     public static String check(Path project, String runId, String verb, Map<String, String> args, String agentId) {
+        return check(project, runId, verb, args, agentId, true);
+    }
+
+    /** A CLI preflight can leave the audit to the dispatcher that authorizes the command again. */
+    public static String check(Path project, String runId, String verb, Map<String, String> args, String agentId,
+                               boolean auditOverride) {
         if (verb == null || !locked(project, runId) || ALWAYS.contains(verb)) return null;
         String override = args == null ? null : args.get("human-override");
         if (override != null && !override.isBlank()) {
@@ -106,8 +112,10 @@ public final class HumanLock {
                 return "error: --human-override is only for the session owner" + (owner.isBlank() ? "" : " (" + owner + ")") + "\n"
                         + "fix: run it as the owner, or leave human mode with session-mode --human=off";
             }
-            CompositeLog.info("human-lock", "override " + key(runId) + " " + verb + " reason=" + override.trim());
-            logOverride(project, runId, verb, caller, override.trim());
+            if (auditOverride) {
+                CompositeLog.info("human-lock", "override " + key(runId) + " " + verb + " reason=" + override.trim());
+                logOverride(project, runId, verb, caller, override.trim());
+            }
             return null;
         }
         String tier = VerbTiers.tier(verb);

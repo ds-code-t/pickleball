@@ -1,5 +1,6 @@
 package tools.dscode.common.agentcontrol;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.TakesScreenshot;
@@ -58,6 +59,20 @@ public final class AgentControl {
     /** Snapshots what is shown on the live page (panel position, dock, placements) so a navigate restores it. */
     public static void syncUiState(Path project, String runId) {
         UiState.sync(project, runId, null);
+    }
+
+    public static JsonNode snapshotBeforeNavigate(Path project, String runId) {
+        return UiState.sync(project, runId, null);
+    }
+
+    /** Carries labels and pins after an explicit navigate; the runtime checks the destination scope. */
+    public static void replayNavigationPlacements(JsonNode state) {
+        if (state == null || state.path("snap").path("items").isEmpty()) return;
+        try {
+            PageSurfaces.runtimeCall("restoreNavigationPlacements", state, true);
+        } catch (RuntimeException failure) {
+            CompositeLog.info("ui", "navigate placement replay skipped " + failure.getMessage());
+        }
     }
 
     /** Puts the live Selenium document back on the top frame. A missing driver is a no-op. */
@@ -1190,7 +1205,7 @@ public final class AgentControl {
         int before = inputCount(project, runId);
         int watchAfter = -1;
         if (SessionIds.isShortId(watchId)) {
-            int cursor = AgentEvents.lines(project).size();
+            int cursor = AgentEvents.lineCount(project);
             if (TargetVerb.watchClick(watchId, timeout)) watchAfter = cursor;
         }
         String chatAfter = "0";
@@ -1270,9 +1285,8 @@ public final class AgentControl {
             }
         }
         if (watchAfter >= 0) {
-            List<Map<String, String>> pushed = AgentEvents.lines(project);
-            for (int i = watchAfter; i < pushed.size(); i++) {
-                Map<String, String> event = pushed.get(i);
+            for (AgentEvents.Row row : AgentEvents.journal(project, watchAfter).rows()) {
+                Map<String, String> event = row.fields();
                 if ("watch-click".equals(event.get("type")) && watchId.equals(event.get("id"))) {
                     pick.offer(event.get("at"), 2, Map.of("fired", "watch", "id", watchId));
                 }
@@ -1785,9 +1799,8 @@ public final class AgentControl {
     }
 
     /**
-     * {@code wait --condition=new-message}: the first panel or chat message stored after the wait began from
-     * {@code --from} (default human; any for every non-agent source). Wakes on the push signal the chat store
-     * raises. Does not move the chat cursor; chat-read still lists the message.
+     * Returns chat from the requested source after the supplied message ID or the chat head at startup.
+     * Wakes on the chat store's push signal and leaves the reader's cursor alone.
      */
     private static Result waitNewMessage(Path project, String runId, Map<String, String> args) throws Exception {
         long timeoutMs;
@@ -1798,16 +1811,30 @@ public final class AgentControl {
         }
         String channel = args.get("channel");
         String from = present(args.get("from")) ? args.get("from").trim() : "human";
+        Long since = null;
+        if (args.containsKey("since")) {
+            String cursor = args.get("since").trim();
+            try {
+                if (!cursor.matches("[0-9]+")) throw new NumberFormatException();
+                since = Long.parseLong(cursor);
+            } catch (NumberFormatException failure) {
+                Result invalid = fail(2, "wait --since requires a nonnegative chat message ID");
+                invalid.body().put("fix", "Use a message id from chat-read on the same channel, or 0 for an empty history.");
+                return invalid;
+            }
+        }
         PageSurfaces.drainPanelChat(project, runId);
-        String newest = "0";
-        for (ChatLog.Message message : ChatLog.poll(project, runId, channel, "0")) newest = message.id();
+        String newest = since == null ? ChatLog.latestId(project, runId, channel) : null;
         long began = System.nanoTime();
         long deadline = began + timeoutMs * 1_000_000L;
         while (true) {
             long wakeSeen = tools.dscode.common.agentfast.PushWake.generation();
             PageSurfaces.drainPanelChat(project, runId);
             List<Map<String, Object>> fresh = new ArrayList<>();
-            for (ChatLog.Message message : ChatLog.poll(project, runId, channel, newest)) {
+            List<ChatLog.Message> candidates = since == null
+                    ? ChatLog.poll(project, runId, channel, newest)
+                    : ChatLog.pollSince(project, runId, channel, since);
+            for (ChatLog.Message message : candidates) {
                 if (!waitSource(from, message.source())) continue;
                 fresh.add(ChatLog.toMap(message));
             }
@@ -1888,7 +1915,9 @@ public final class AgentControl {
             failed.body().put("fix", "run start --url= --browser=");
             return failed;
         }
-        List<Map<String, Object>> boxes = liveBoxes();
+        List<Map<String, Object>> boxes = liveBoxes().stream()
+                .filter(box -> !Boolean.TRUE.equals(box.get("control")))
+                .toList();
         List<Map<String, Object>> lines = new ArrayList<>();
         for (int index = 0; index < boxes.size(); index++) {
             Map<String, Object> box = boxes.get(index);

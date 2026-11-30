@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 
 /**
  * {@code bidi script} and {@code bidi intercept} run in the JVM that holds the
@@ -31,8 +30,8 @@ public final class BidiSessionForward {
         PrintStream stderr = err == null ? System.err : err;
         if (forwards(args) && AgentHop.shouldHop("bidi", args)) {
             try {
-                OptionalInt hopped = PickleballWorkbenchLauncher.controllerHop(args);
-                if (hopped.isPresent()) return hopped.getAsInt();
+                int hopped = PkbMain.run(args, stdout, stderr);
+                if (hopped != PkbMain.HOP_MISS) return hopped;
             } catch (Exception failure) {
                 String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
                 stderr.println("error: " + message);

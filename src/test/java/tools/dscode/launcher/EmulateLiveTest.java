@@ -144,7 +144,17 @@ class EmulateLiveTest {
                     + "self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));"
                     + "self.addEventListener('fetch', e => e.respondWith(fetch(e.request)));",
             "/sw-page", "<!DOCTYPE html><html><body><script>navigator.serviceWorker.register('/sw.js');</script></body></html>",
-            "/sw-data", "fresh");
+            "/sw-data", "fresh",
+            "/sw-network-first.js", """
+                    self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+                    self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+                    self.addEventListener('fetch', event => {
+                        if (new URL(event.request.url).pathname !== '/sw-data') return;
+                        event.respondWith(fetch(event.request, {cache: 'no-store'})
+                            .then(response => response.text())
+                            .then(body => new Response('worker:' + body)));
+                    });
+                    """);
 
     /** PKB-HCR bug 12: offline emulation did not reach a page a service worker controls. */
     @Test
@@ -174,6 +184,39 @@ class EmulateLiveTest {
         JsonNode reset = ok(p, "emulate", "--reset");
         assertTrue(reset.path("cleared").toString().contains("network"), reset.toString());
         assertEquals(0, ok(p, "emulate", "--show").path("active").size());
+    }
+
+    @Test
+    void defaultOfflineStopsNetworkFetchThroughAServiceWorkerAndResetRestoresIt() throws Exception {
+        Path p = project("net-sw-default");
+        var driver = newBidiDriver();
+        try {
+            driver.get(base + "/");
+            assertEquals(Boolean.TRUE, driver.executeAsyncScript("""
+                const done = arguments[0];
+                (async () => {
+                    const workers = navigator.serviceWorker;
+                    const controlled = new Promise(resolve => {
+                        workers.addEventListener('controllerchange', resolve, {once: true});
+                    });
+                    await workers.register('/sw-network-first.js');
+                    await controlled;
+                    return workers.controller.scriptURL.endsWith('/sw-network-first.js');
+                })().then(done, error => done(String(error)));
+                """));
+            String fetchData = "fetch('/sw-data').then(r => r.text()).then(arguments[0], () => arguments[0]('offline'))";
+            assertEquals("worker:fresh", driver.executeAsyncScript(fetchData), "the worker intercepted the online fetch");
+            String cdp = "--cdp-endpoint=http://" + ((java.util.Map<?, ?>) driver.getCapabilities()
+                    .getCapability("goog:chromeOptions")).get("debuggerAddress");
+            String bidi = "--bidi-endpoint=" + driver.getCapabilities().getCapability("webSocketUrl");
+            JsonNode offline = BrowserEventsLiveTest.ok(p, "emulate", "--network=offline", cdp, bidi);
+            assertEquals("offline", driver.executeAsyncScript(fetchData), "the worker reached the server in default offline mode: " + offline);
+            JsonNode reset = BrowserEventsLiveTest.ok(p, "emulate", "--reset", cdp, bidi);
+            assertTrue(reset.path("cleared").toString().contains("network"), reset.toString());
+            assertEquals("worker:fresh", driver.executeAsyncScript(fetchData), "reset restored the worker's network access");
+        } finally {
+            driver.quit();
+        }
     }
 
     @Test
@@ -234,15 +277,19 @@ class EmulateLiveTest {
         assertFalse(eval(p, "String(Date.now())").isBlank());
     }
 
-    @Test
-    void bidiEmulation() throws Exception {
+    private static org.openqa.selenium.chrome.ChromeDriver newBidiDriver() {
         String binary = dev.domengine.session.BrowserSession.findChrome();
         org.junit.jupiter.api.Assumptions.assumeTrue(binary != null, "skipped: Chrome is not present");
         com.fasterxml.jackson.databind.node.ObjectNode empty = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         org.openqa.selenium.chrome.ChromeOptions options = tools.dscode.common.driver.DriverConstruction.buildChromeOptions(empty, empty, false);
         options.setBinary(binary);
         options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu");
-        org.openqa.selenium.chrome.ChromeDriver driver = new org.openqa.selenium.chrome.ChromeDriver(options);
+        return new org.openqa.selenium.chrome.ChromeDriver(options);
+    }
+
+    @Test
+    void bidiEmulation() throws Exception {
+        org.openqa.selenium.chrome.ChromeDriver driver = newBidiDriver();
         try {
             String bidi = String.valueOf(driver.getCapabilities().getCapability("webSocketUrl"));
             @SuppressWarnings("unchecked")

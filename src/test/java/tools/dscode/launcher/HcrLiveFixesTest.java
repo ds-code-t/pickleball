@@ -2,19 +2,23 @@ package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import dev.domengine.session.BrowserSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import tools.dscode.browser.proto.ProtoClient;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,7 +41,11 @@ class HcrLiveFixesTest {
 
     @AfterEach
     void stop() {
-        ConsumerReadyCommands.stopQuiet(temp);
+        try {
+            ProtoClient.stop(temp);
+        } finally {
+            ConsumerReadyCommands.stopQuiet(temp);
+        }
     }
 
     /** HCR-10: a --block=true overlay refused clicks but a typed act went through with applied=true. */
@@ -73,6 +81,58 @@ class HcrLiveFixesTest {
         assertEquals(0, reset.code, reset.err + reset.out);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void listedFrameIdWorksForEntryEvalAndHumanSnap() throws Exception {
+        start();
+        JsonNode frames = reply(agent("frame", "--list")).path("frames");
+        String id = "";
+        for (JsonNode row : frames) {
+            if ("inner".equals(row.path("name").asText())) id = row.path("id").asText();
+        }
+        assertFalse(id.isBlank(), frames.toString());
+        String frameId = id;
+        assertAll(
+                () -> assertEquals(frameId, reply(agent("frame", "--enter=" + frameId)).path("frame").asText()),
+                () -> {
+                    JsonNode evaluated = reply(agent("eval", "--frame=" + frameId, "--expr=document.body.innerText"));
+                    assertEquals("Inner", evaluated.path("value").asText(), evaluated.toString());
+                });
+        JsonNode snap = reply(helper("snap", "--frame=" + id));
+        assertTrue(snap.path("items").toString().contains("Inner"), snap.toString());
+        assertTrue(snap.path("items").toString().contains("frame=" + id), snap.toString());
+        assertFalse(snap.path("items").toString().contains("Go"), snap.toString());
+        JsonNode enteredSnap = reply(agent("snap"));
+        assertTrue(enteredSnap.path("items").toString().contains("Inner"), enteredSnap.toString());
+        assertFalse(enteredSnap.path("items").toString().contains("Go"), enteredSnap.toString());
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void humanSnapShowsPanelTabSelection() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=guide"));
+        JsonNode before = reply(helper("snap")).path("items");
+        reply(helper("act", "--kind=click", "--query=Chat", "--purpose=chat-tab"));
+        JsonNode after = reply(helper("snap")).path("items");
+        JsonNode json = reply(helper("snap", "--format=json")).path("items");
+        JsonNode chat = java.util.stream.StreamSupport.stream(json.spliterator(), false)
+                .filter(row -> "Chat".equals(row.path("name").asText())).findFirst().orElseThrow();
+        assertEquals(com.fasterxml.jackson.databind.node.BooleanNode.TRUE, chat.path("selected"), chat.toString());
+        assertAll(
+                () -> assertTabSelection(before, "Guide", true),
+                () -> assertTabSelection(after, "Chat", true),
+                () -> assertTabSelection(after, "Guide", false));
+    }
+
+    private static void assertTabSelection(JsonNode rows, String name, boolean selected) {
+        for (JsonNode row : rows) {
+            String line = row.asText();
+            if (line.startsWith("- tab \"" + name + "\"") && line.contains("selected=" + selected)) return;
+        }
+        throw new AssertionError("Missing selection for " + name + " in " + rows);
+    }
+
     /** HCR-20: Enter in the panel composer sent the message but act replied "not applied". */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
@@ -87,6 +147,96 @@ class HcrLiveFixesTest {
         assertFalse(pressed.out.contains("not applied"), pressed.out);
         JsonNode history = JSON.readTree(agent("chat-history", "--after=0").out);
         assertTrue(history.toString().contains("sent-with-enter"), history.toString());
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void textQuestionFieldHasAStableQuery() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--query=pkb-answer", "--value=sample"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void textQuestionSendIsDistinctFromPanelSend() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--purpose=message", "--query=Message", "--value=unsent-draft"));
+        reply(helper("act", "--kind=type", "--purpose=card-input", "--value=sample"));
+        reply(helper("act", "--kind=click", "--query=Send", "--purpose=card-send"));
+        assertTextQuestionAnswered();
+        assertFalse(reply(agent("chat-history", "--after=0")).toString().contains("unsent-draft"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void enterInTextQuestionSubmitsTheAnswer() throws Exception {
+        openTextQuestion();
+        reply(helper("act", "--kind=type", "--purpose=card-input", "--value=sample"));
+        JsonNode pressed = reply(helper("act", "--kind=press", "--purpose=card-input", "--value=Enter"));
+        assertTrue(pressed.path("applied").asBoolean(), pressed.toString());
+        assertTextQuestionAnswered();
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void enterInPageFieldRunsKeydownAndSubmitsWithoutVisibleChange() throws Exception {
+        start("""
+                <form onsubmit="event.preventDefault(); window.submissions++">
+                    <input id="note" aria-label="Note" onkeydown="if (event.key === 'Enter' && event.isTrusted) window.enters++">
+                </form>
+                <script>window.enters = 0; window.submissions = 0;</script>
+                """);
+        reply(helper("act", "--kind=type", "--query=Note", "--value=sample"));
+        Capture pressed = helper("act", "--kind=press", "--query=Note", "--value=Enter");
+        assertTrue(mainValue("window.enters === 1"), pressed.out + pressed.err);
+        assertTrue(reply(pressed).path("applied").asBoolean(), pressed.out);
+        assertTrue(mainValue("window.submissions === 1"));
+
+        reply(helper("input", "--via=cdp", "--actions=[{\"type\":\"key\",\"id\":\"k\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"},{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}]"));
+        assertTrue(mainValue("window.enters === 2 && window.submissions === 2"));
+    }
+
+    @Test
+    void cardPollExcludesAnUnrelatedGoClick() throws Exception {
+        start();
+        Path events = temp.resolve(".pickleball/runs/agent/agent/overlay-events.jsonl");
+        Files.createDirectories(events.getParent());
+        Files.writeString(events, "{\"type\":\"click\",\"id\":\"go\",\"name\":\"Go\"}\n");
+        reply(agent("ask", "--type=choice", "--prompt=Choose", "--options=One,Two", "--id=q-aa"));
+        reply(agent("ask-answer", "--id=q-aa", "--value=Two"));
+        JsonNode all = reply(agent("ui-poll", "--after=0"));
+        assertTrue(all.path("items").toString().contains("\"name\":\"Go\""), all.toString());
+        JsonNode card = reply(agent("ui-poll", "--after=0", "--id=q-aa"));
+        assertEquals("Two", card.path("value").asText(), card.toString());
+        assertEquals("q-aa", card.path("items").path(0).path("id").asText(), card.toString());
+        assertEquals(1, card.path("items").size(), card.toString());
+    }
+
+    @Test
+    void forwardedOwnerOverrideWritesOneAuditLine() throws Exception {
+        start();
+        reply(helper("highlight", "--query=Go", "--preset=yellow", "--human-override=demo"));
+        Path log = tools.dscode.common.agentcontrol.HumanLock.eventLog(temp, "helper");
+        var lines = Files.readAllLines(log);
+        assertEquals(1, lines.size(), lines.toString());
+        JsonNode row = JSON.readTree(lines.getFirst());
+        assertEquals("human-lock-override", row.path("type").asText());
+        assertEquals("highlight", row.path("verb").asText());
+        assertEquals("demo", row.path("reason").asText());
+    }
+
+    private void openTextQuestion() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=chat", "--minimized=false"));
+        JsonNode asked = reply(agent("ask", "--type=text", "--prompt=Your-code", "--id=q-text"));
+        assertTrue(asked.path("shown").asBoolean(), asked.toString());
+    }
+
+    private void assertTextQuestionAnswered() throws Exception {
+        JsonNode polled = reply(agent("ui-poll", "--id=q-text", "--after=0", "--wait=3"));
+        assertEquals("q-text", polled.path("id").asText(), polled.toString());
+        assertEquals("sample", polled.path("value").asText(), polled.toString());
     }
 
     /** HCR-23: --tab=guide answered steps, --tab=chat left the panel minimized, navigate moved panel and dock. */
@@ -115,6 +265,134 @@ class HcrLiveFixesTest {
         assertTrue(state.toString().contains("\"collapsed\":true"), "dock reset by navigate: " + state);
     }
 
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void waitForPageTextIgnoresTheOpenComposer() throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=chat", "--minimized=false"));
+        assertTrue(mainValue("!!document.querySelector('pkb-layer')?.shadowRoot"
+                        + ".querySelector('textarea[placeholder*=\"Shift+Enter for a new line\"]')"),
+                "the Chat composer must be present");
+
+        Capture early = helper("wait-for", "--condition=New", "--timeout=300");
+        assertEquals(1, early.code, early.out + early.err);
+        assertTrue((early.out + early.err).contains("timeout"), early.out + early.err);
+
+        assertTrue(mainValue("(() => {setTimeout(() => document.querySelector('#go').textContent = 'New row', 750);"
+                + "return true;})()"));
+        reply(helper("wait-for", "--condition=New", "--timeout=5000"));
+        assertTrue(mainValue("document.querySelector('#go').textContent === 'New row'"));
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void exactPageTextWaitIgnoresTaggedLightDom() throws Exception {
+        start(PAGE.replace("</body>", "<aside data-pkb-meta=\"true\"><span>Ready to review</span></aside></body>"));
+        Capture early = helper("wait-for", "--condition=text=Ready to review", "--timeout=300");
+        assertEquals(1, early.code, early.out + early.err);
+        assertTrue((early.out + early.err).contains("timeout"), early.out + early.err);
+
+        assertTrue(mainValue("(document.querySelector('#go').textContent = 'Ready to review') === 'Ready to review'"));
+        reply(helper("wait-for", "--condition=text=Ready to review", "--timeout=5000"));
+    }
+
+    /** HCR-43: explicit navigation keeps a label and a pin across same-origin documents. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void navigateKeepsLabelsPinsAndCollaborationUi() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/", exchange -> {
+                byte[] html = PAGE.replace("<title>HCR</title>", "<title>" + exchange.getRequestURI().getPath() + "</title>")
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                exchange.sendResponseHeaders(200, html.length);
+                try (var body = exchange.getResponseBody()) {
+                    body.write(html);
+                }
+            });
+            server.start();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            startAt(base + "/before");
+            reply(agent("panel-open", "--tab=chat"));
+            reply(agent("chat-send", "--text=Navigation chat"));
+            reply(agent("ui-apply", "--ops=[{\"c\":\"label\",\"t\":\"#go\",\"text\":\"Navigation label\"}]"));
+            reply(agent("label", "--x=50", "--y=75", "--text=Coordinate label"));
+            reply(agent("pin", "--text=Navigation pin"));
+
+            String label = "!![...document.querySelectorAll('[data-pkb-id]')].find(e => e.textContent.trim() === 'Navigation label')";
+            String pin = "document.querySelector('[data-pkb-card=pin]')?.textContent === 'Navigation pin'";
+            String coordinate = "[...document.querySelectorAll('[data-pkb-kind=label]')].some(e => "
+                    + "e.textContent.trim() === 'Coordinate label' && e.style.left === '50px' && e.style.top === '75px')";
+            assertTrue(mainValue(label), "label before navigate");
+            assertTrue(mainValue(coordinate), "coordinate label before navigate");
+            assertTrue(mainValue(pin), "pin before navigate");
+
+            JsonNode moved = reply(agent("navigate", "--url=" + base + "/after"));
+            assertTrue(moved.path("applied").asBoolean(), moved.toString());
+            assertEquals("/after", moved.path("title").asText());
+            assertEquals("kept", moved.path("panel").asText());
+            JsonNode state = reply(agent("panel-state"));
+            assertTrue(state.path("panel").isObject() && state.path("dock").isObject(), state.toString());
+            assertTrue(mainValue("document.querySelector('pkb-layer')?.shadowRoot.textContent.includes('Navigation chat')"),
+                    "chat after navigate");
+            assertAll(
+                    () -> assertTrue(mainValue(label), "label after navigate"),
+                    () -> assertTrue(mainValue(coordinate), "coordinate label after navigate"),
+                    () -> assertTrue(mainValue(pin), "pin after navigate"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private boolean mainValue(String expression) throws Exception {
+        return reply(agent("eval", "--world=main", "--expr=" + expression)).path("value").asBoolean();
+    }
+
+    /** HCR-22: page-history must replay the collaboration layer after replacing the document. */
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void pageHistoryReloadRestoresTheLayer() throws Exception {
+        assertReloadRestoresLayer("--reload");
+    }
+
+    @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void pageHistoryHardReloadRestoresTheLayer() throws Exception {
+        assertReloadRestoresLayer("--reload=hard");
+    }
+
+    private void assertReloadRestoresLayer(String reload) throws Exception {
+        start();
+        reply(agent("panel-open", "--tab=guide"));
+        reply(agent("pin", "--text=Reload pin"));
+        Path steps = Files.writeString(temp.resolve("reload-guide.json"),
+                """
+                [{"t":"#go","say":"Click Go","do":"click"},
+                 {"t":"#note","say":"Enter a note","do":"input"}]
+                """);
+        reply(agent("guide", "--steps=@" + steps, "--id=reload-guide"));
+        reply(agent("guide-next", "--id=reload-guide"));
+        String layer = "!!document.querySelector('pkb-layer')?.shadowRoot.querySelector('[data-pkb-dock]')"
+                + " && document.querySelector('[data-pkb-card=pin]')?.textContent === 'Reload pin'"
+                + " && document.querySelector('#note').getAttribute('data-pkb-guide-step') === 'reload-guide step 2/2 current'";
+        assertTrue(reply(agent("eval", "--world=main", "--expr=window.reloadProbe = true; " + layer))
+                .path("value").asBoolean(), "panel toolbar, pin and guide before reload");
+        JsonNode before = reply(agent("panel-state"));
+        assertTrue(before.path("dock").isObject() && before.path("panel").isObject(), before.toString());
+
+        assertEquals(reload.substring(2), reply(agent("page-history", reload)).path("action").asText());
+        JsonNode state = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            state = reply(agent("panel-state"));
+            if (before.path("dock").equals(state.path("dock")) && before.path("panel").equals(state.path("panel"))
+                    && reply(agent("eval", "--world=main", "--expr=!window.reloadProbe && (" + layer + ")"))
+                    .path("value").asBoolean()) return;
+            Thread.sleep(250);
+        }
+        throw new AssertionError(reload + " did not restore the toolbar, panel, pin and guide in the new document: " + state);
+    }
+
     /** HCR-18: the upload-request event names the input #files, and upload --ref=#files failed unknown target. */
     @Test
     @Timeout(value = 180, unit = TimeUnit.SECONDS)
@@ -140,6 +418,46 @@ class HcrLiveFixesTest {
         assertEquals(0, clicked.code, clicked.err + clicked.out);
         assertFalse(clicked.out.contains("\"width\":0,"), clicked.out);
         assertFalse(clicked.out.contains("\"width\":0.0,"), clicked.out);
+    }
+
+    @Test
+    void findBoundsMatchAct() throws Exception {
+        start("<button id='go' style='position:absolute;left:30px;top:40px;width:100px;height:28px'>Go</button>");
+        JsonNode found = reply(agent("find", "--query=Go")).path("items").path(0);
+        JsonNode acted = reply(agent("act", "--query=Go", "--kind=hover")).path("element");
+        assertTrue(found.path("visible").asBoolean(), found.toString());
+        JsonNode bounds = found.path("bounds");
+        assertEquals(100, bounds.path("width").asInt(), found.toString());
+        assertEquals(acted.path("bounds"), bounds, acted.toString());
+    }
+
+    @Test
+    void checklistQueryClicksCheckbox() throws Exception {
+        start();
+        reply(agent("checklist", "--items=One|Two|Three"));
+        reply(agent("act", "--query=Three", "--kind=click"));
+        assertThreeChecked();
+    }
+
+    @Test
+    void checklistPlacementsShowCheckedState() throws Exception {
+        start();
+        String id = reply(agent("checklist", "--items=One|Two|Three")).path("id").asText();
+        assertFalse(id.isBlank());
+        reply(agent("checklist", "--id=" + id, "--check=3"));
+        assertThreeChecked();
+    }
+
+    private void assertThreeChecked() throws Exception {
+        JsonNode rows = reply(agent("snap", "--include=placements", "--format=json",
+                "--where=name=Three")).path("items");
+        for (JsonNode row : rows) {
+            if ("checkbox".equals(row.path("role").asText())) {
+                assertTrue(row.path("checked").asBoolean(), row.toString());
+                return;
+            }
+        }
+        throw new AssertionError("Missing Three checkbox in " + rows);
     }
 
     @Test
@@ -262,13 +580,17 @@ class HcrLiveFixesTest {
     }
 
     private Path start(String html) throws Exception {
-        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
         Path page = temp.resolve("hcr.html");
         Files.writeString(page, html);
-        Capture started = agent("start", "--url=" + page.toUri(), "--browser=chrome-headless");
+        startAt(page.toUri().toString());
+        return page;
+    }
+
+    private void startAt(String url) {
+        assumeTrue(BrowserSession.findChrome() != null, "skipped: chrome is not on PATH");
+        Capture started = agent("start", "--url=" + url, "--browser=chrome-headless");
         assertEquals(0, started.code, started.err + started.out);
         assertEquals(0, helper("session-mode", "--human=on").code);
-        return page;
     }
 
     /** The first line that is a JSON object. */

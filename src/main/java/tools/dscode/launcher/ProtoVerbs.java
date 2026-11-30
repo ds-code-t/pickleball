@@ -35,8 +35,13 @@ final class ProtoVerbs {
     }
 
     static int run(String[] args, Path project, PrintStream out, PrintStream err) {
+        return run(args, project, null, out, err);
+    }
+
+    static int run(String[] args, Path project, String callerRun, PrintStream out, PrintStream err) {
         String command = args.length == 0 ? "" : args[0];
         Map<String, String> flags = PwCommand.flags(args);
+        if (callerRun != null) flags.put("run-id", callerRun);
         List<String> positional = PwCommand.positional(args, project);
         if (!positional.isEmpty()) flags.put("_args", String.join(" ", positional));
         try {
@@ -58,7 +63,10 @@ final class ProtoVerbs {
             if ("perf".equals(command) && flags.containsKey("report")) {
                 // E9: the Browser report section, read from the run's NDJSON spill; no browser needed.
                 String run = flags.getOrDefault("run-id", flags.getOrDefault("run", System.getenv("PKB_RUN_ID")));
-                if (run == null || run.isBlank()) run = "live";
+                if (run == null || run.isBlank()) {
+                    JsonNode host = ProtoClient.running(project);
+                    run = host == null ? "live" : host.path("run").asText("live");
+                }
                 run = run.trim();
                 if (!ProtoHost.validRunId(run)) {
                     return fail(err, "error: invalid run id\nfix: pass --run-id=<run>");
@@ -234,6 +242,25 @@ final class ProtoVerbs {
         } catch (java.io.IOException | RuntimeException failure) {
             return null;
         }
+    }
+
+    /** Uses the context inventory when there is a Chromium endpoint. Legacy driver commands stay local. */
+    static ObjectNode listTabs(Path project, Map<String, String> args, String run) {
+        if (args.containsKey("session")) return null;
+        String target = args.getOrDefault("target", "");
+        if (!target.isBlank() && !"browser:auto".equals(target) && !target.startsWith("browser:cdp=")) return null;
+        Map<String, String> flags = new LinkedHashMap<>();
+        if (target.startsWith("browser:cdp=")) {
+            flags.put("target", target);
+        } else {
+            JsonNode host = ProtoClient.running(project);
+            if (host != null && !host.hasNonNull("cdp")) return null;
+            if (host == null && BrowserProtocols.setting("pkb_cdp_endpoint") == null && PwCommand.liveEndpoint(project) == null) {
+                return null;
+            }
+        }
+        if (run != null) flags.put("run-id", run);
+        return call(project, flags, "tabs", Map.of());
     }
 
     static ObjectNode call(Path project, Map<String, String> flags, String verb, Map<String, String> payload) {

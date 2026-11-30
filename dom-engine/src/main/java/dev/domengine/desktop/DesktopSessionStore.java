@@ -23,16 +23,26 @@ public final class DesktopSessionStore {
     }
 
     public static synchronized void remember(String id, String window) {
+        remember(id, window, "");
+    }
+
+    static synchronized void remember(String id, String window, String notepad) {
         if (id == null || id.isBlank() || window == null || window.isBlank()) return;
         Properties all = load();
-        all.setProperty(id, window);
+        all.setProperty(id, notepad.isBlank() ? window : window + "\n" + notepad);
         save(all);
     }
 
     /** The window name a live id was attached to, or null. */
     public static synchronized String windowOf(String id) {
         if (id == null || id.isBlank()) return null;
-        return load().getProperty(id);
+        String value = load().getProperty(id);
+        return value == null ? null : value.split("\n", 2)[0];
+    }
+
+    static synchronized String notepadOf(String id) {
+        String[] fields = load().getProperty(id, "").split("\n", 2);
+        return fields.length == 2 ? fields[1] : "";
     }
 
     public static synchronized boolean forget(String id) {

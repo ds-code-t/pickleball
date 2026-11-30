@@ -49,6 +49,7 @@ public final class BrowserEventHub {
     private final boolean sharedSpill;
     private final Deque<ObjectNode> ring = new ArrayDeque<>();
     private final Map<Path, RunStream> streams = new LinkedHashMap<>();
+    private final Set<RunStream> captures = new LinkedHashSet<>();
 
     private static final class RunStream {
         final String run;
@@ -144,9 +145,14 @@ public final class BrowserEventHub {
 
     synchronized void subscribe(String owner, Set<String> requested, boolean replace) {
         RunStream stream = stream(owner);
+        if (replace) captures.add(stream);
         if (replace || stream.subscribedKinds != null && stream.subscribedKinds.isEmpty()) {
             stream.subscribedKinds = requested == null ? null : Set.copyOf(requested);
         }
+    }
+
+    synchronized String captureRun() {
+        return captures.isEmpty() ? run : captures.iterator().next().run;
     }
 
     synchronized void includeKind(String owner, String kind) {
@@ -229,14 +235,17 @@ public final class BrowserEventHub {
             else stored.set(headers, ProtoRedact.headers(raw, redacted(stored), false));
         }
         if (stored.has("redacted") && stored.get("redacted").isEmpty()) stored.remove("redacted");
-        ObjectNode shared = owners.isEmpty() ? stored.put("run", run) : null;
+        RunStream primaryOwner = owner == null
+                ? captures.stream().filter(owners::contains).findFirst().orElse(null) : owners.getFirst();
+        if (primaryOwner == null) primaryOwner = streams.get(Path.of(run));
+        ObjectNode shared = stored.put("run", run);
         for (RunStream stream : owners) {
             ObjectNode scoped = stored.deepCopy().put("run", stream.run);
             if (stream.step != null) scoped.put("step", stream.step);
             if (stream.scenario != null) scoped.put("scenario", stream.scenario);
             append(stream.rows, scoped);
             spill(scoped, spillFile(stream.run));
-            if (shared == null) shared = scoped;
+            if (stream == primaryOwner) shared = scoped;
         }
         append(ring, shared);
         if (sharedSpill) spill(shared, sharedSpillFile());
@@ -254,14 +263,16 @@ public final class BrowserEventHub {
     private List<RunStream> owners(String kind, String owner) {
         if (owner != null) return List.of(stream(owner));
         List<RunStream> owners = new ArrayList<>();
-        boolean subscribed = false;
         for (RunStream stream : streams.values()) {
             Set<String> requested = stream.subscribedKinds;
-            if (requested == null || !requested.isEmpty()) subscribed = true;
             if (requested == null || requested.contains(kind)) owners.add(stream);
         }
-        // Standalone capture, for example Selenium scenario events, uses the host run.
-        return subscribed ? owners : List.of(stream(run));
+        // Passive observers must not take over the implicit host capture.
+        if (captures.isEmpty()) {
+            RunStream host = stream(run);
+            if (Set.of().equals(host.subscribedKinds)) owners.add(host);
+        }
+        return owners;
     }
 
     private void append(Deque<ObjectNode> rows, ObjectNode row) {

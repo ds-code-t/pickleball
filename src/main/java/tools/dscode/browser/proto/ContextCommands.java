@@ -35,6 +35,7 @@ final class ContextCommands {
         ProtoHost.register("context-new", ContextCommands::contextNew);
         ProtoHost.register("context-list", ContextCommands::contextList);
         ProtoHost.register("context-close", ContextCommands::contextClose);
+        ProtoHost.register("tabs", ContextCommands::tabs);
         ProtoHost.register("tab-new", ContextCommands::tabNew);
         ProtoHost.register("tab-activate", ContextCommands::tabActivate);
         ProtoHost.register("page-history", ContextCommands::history);
@@ -207,6 +208,23 @@ final class ContextCommands {
     }
 
     // ---- tabs and history ----
+
+    static ObjectNode tabs(ProtoHost host, Map<String, String> f) {
+        ObjectNode listed = contextList(host, Map.of("via", "cdp"));
+        String selected = host.cdp().page(null).targetId;
+        ObjectNode out = ProtoJson.obj().put("ok", true).put("op", "tabs").put("kind", "tab")
+                .put("sentence", "Open browser tabs.");
+        ArrayNode handles = out.putArray("handles");
+        for (JsonNode context : listed.path("contexts")) {
+            for (JsonNode tab : context.path("tabs")) {
+                String id = tab.path("id").asText();
+                handles.addObject().put("handle", id).put("kind", "tab").put("template", "")
+                        .put("title", tab.path("title").asText()).put("url", tab.path("url").asText())
+                        .put("open", true).put("selected", id.equals(selected));
+            }
+        }
+        return out.put("count", handles.size());
+    }
 
     static ObjectNode tabNew(ProtoHost host, Map<String, String> f) {
         String url = f.getOrDefault("url", "about:blank");

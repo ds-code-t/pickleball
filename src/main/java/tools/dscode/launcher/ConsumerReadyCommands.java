@@ -85,15 +85,18 @@ final class ConsumerReadyCommands {
         String url = flag(parsed, "--url");
         String urlKey = flag(parsed, "--url-key");
         if ((url == null || url.isBlank()) && urlKey != null && !urlKey.isBlank()) {
-            url = UrlKeys.resolve(project, urlKey);
+            url = tools.dscode.common.agentfast.FixturePages.isFixture(urlKey)
+                    ? urlKey.trim() : UrlKeys.resolve(project, urlKey);
             if (url == null || url.isBlank()) {
                 err.println("error: --url-key=" + urlKey.trim() + " did not resolve");
                 err.println("fix: pass --url= or a URL.* key in the project configs");
                 return 2;
             }
         }
-        if (url != null && tools.dscode.common.agentfast.FixturePages.isFixture(url)) {
-            url = tools.dscode.common.agentfast.FixturePages.resolve(url);
+        String fixture = null;
+        if (tools.dscode.common.agentfast.FixturePages.isFixture(url)) {
+            fixture = url.trim();
+            url = tools.dscode.common.agentfast.FixturePages.resolve(fixture);
         }
         String browser = flag(parsed, "--browser");
         if (browser != null && browser.toLowerCase(Locale.ROOT).contains("selenium")) {
@@ -193,7 +196,10 @@ final class ConsumerReadyCommands {
             if (!panelOpen) err.print(panelErr.toString(StandardCharsets.UTF_8));
         }
         out.println("session=" + id);
-        out.println("url=" + url.trim());
+        String includeDataUrl = flag(parsed, "--include-data-url");
+        boolean showDataUrl = includeDataUrl != null && (includeDataUrl.isBlank() || Boolean.parseBoolean(includeDataUrl));
+        String replyUrl = fixture != null && !showDataUrl ? fixture : url.trim();
+        out.println("url=" + replyUrl);
         out.println("browser=" + browser.trim());
         if (!env.isEmpty()) out.println("env=" + envText(env));
         out.println("live=true");
@@ -208,7 +214,7 @@ final class ConsumerReadyCommands {
         envelope.put("ok", navigated && (!panel || panelOpen));
         envelope.put("session", id);
         envelope.put("runId", id);
-        envelope.put("url", url.trim());
+        envelope.put("url", replyUrl);
         envelope.put("browser", browser.trim());
         envelope.put("live", true);
         envelope.put("headed", headed);

@@ -12,7 +12,7 @@ Use this checklist for changes to Pickleball behavior. Coding agents should comp
 
 ## Implement
 
-- [ ] Register a new Workbench verb in the command line, help, CLI inventory, and guidance golden. Keep `docs/consumer-agent-guide.md` at most 5120 UTF-8 LF bytes. Do not add `--follow` or `--warm` to the major flag lists. `events --follow` and `export-guidance --warm` are documented on their help pages. `gc-runs` accepts only `--dry-run`; any other flag is rejected and deletes nothing.
+- [ ] Register a new Workbench verb in the command line, help, CLI inventory, and guidance golden. Keep `docs/consumer-agent-guide.md` at most 5120 UTF-8 LF bytes. Do not add `--follow` or `--warm` to the major flag lists. `events --follow` and `export-guidance --warm` are documented on their help pages. `gc-runs` accepts `--dry-run`, `--recordings`, and `--events`. Unknown flags are rejected before cleanup.
 - [ ] Agent replies use one `items` list (drop an equal duplicate). `--fields` returns only those keys. `--budget` caps the JSON. Prefer short ids. Cursors are per channel. Push rows include `sessionId`.
 - [ ] MCP `session` or `sessionId` is the live start host or isolate worker. Do not require a paused worker when that session is up. A strict miss is `unknown session`. CLI `--session` falls back to the current live session. `budget`, `limit`, `timeout`, and `depth` are a whole number or that string.
 - [ ] Remaining MCP counts (events afterSequence and limit, inspect maxElements and limit, leaseSeconds, record index, ui ttl, ui_poll after and wait) accept a number or a string. A whole number is forwarded without `.0`. A blank record field is omitted. An omitted refine action is inferred, and an omitted pop action is popout.

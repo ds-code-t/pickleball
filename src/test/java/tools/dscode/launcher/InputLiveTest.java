@@ -161,6 +161,31 @@ class InputLiveTest {
     }
 
     @Test
+    void humanLockRejectsElementOriginBeforeTransportSelection() throws Exception {
+        Path p = project("input-human-lock");
+        go(p, base + "/");
+        Files.writeString(p.resolve("element.json"), """
+                [{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[
+                  {"type":"pointerMove","x":0,"y":0,"origin":{"type":"element","element":{"sharedId":"x"}}}
+                ]}]
+                """);
+        assertEquals(0, run(p, "session-mode", "--human=on", "--agent=helper", "--run-id=helper").code());
+        PwCommandLiveTest.Capture locked = run(p, "input", "--actions=@element.json", "--via=bidi", "--run-id=helper");
+        assertEquals(2, locked.code(), locked.out() + locked.err());
+        assertTrue(locked.err().contains("not human input"), locked.err());
+
+        PwCommandLiveTest.Capture override = run(p, "input", "--actions=@element.json", "--via=bidi",
+                "--run-id=helper", "--agent=helper", "--human-override=check transport");
+        assertEquals(1, override.code(), override.out() + override.err());
+        assertTrue(override.err().contains("unsupported: input on chrome/bidi"), override.err());
+
+        assertEquals(0, run(p, "session-mode", "--human=off", "--run-id=helper").code());
+        PwCommandLiveTest.Capture unlocked = run(p, "input", "--actions=@element.json", "--via=bidi", "--run-id=helper");
+        assertEquals(1, unlocked.code(), unlocked.out() + unlocked.err());
+        assertTrue(unlocked.err().contains("unsupported: input on chrome/bidi"), unlocked.err());
+    }
+
+    @Test
     void inputHumanTierIsCoordinateAndKeyOnly() {
         assertTrue(HumanLock.inputIsHuman(temp, TYPE_AND_SCROLL));
         assertFalse(HumanLock.inputIsHuman(temp, "[{\"type\":\"pointer\",\"id\":\"m\",\"actions\":[{\"type\":\"pointerMove\",\"x\":0,\"y\":0,"

@@ -37,6 +37,7 @@ public final class SessionEvents {
             return size() > INFLIGHT_CAP;
         }
     };
+    private final Map<String, Integer> defaultContexts = new LinkedHashMap<>();
     private long total;
     private long dropped;
 
@@ -53,6 +54,7 @@ public final class SessionEvents {
         if (message == null) return;
         ObjectNode row;
         synchronized (this) {
+            trackDefaultContext(message);
             row = project(message, inflight);
             if (row == null) return;
             rows.addLast(row);
@@ -63,6 +65,28 @@ public final class SessionEvents {
             }
             notifyAll();
         }
+    }
+
+    private void trackDefaultContext(JsonNode message) {
+        if (message.hasNonNull("sessionId")) return;
+        JsonNode params = message.path("params");
+        switch (message.path("method").asText()) {
+            case "Runtime.executionContextCreated" -> {
+                JsonNode context = params.path("context");
+                JsonNode aux = context.path("auxData");
+                if (aux.path("isDefault").asBoolean()) {
+                    defaultContexts.put(aux.path("frameId").asText(), context.path("id").asInt());
+                }
+            }
+            case "Runtime.executionContextDestroyed" ->
+                    defaultContexts.values().remove(params.path("executionContextId").asInt());
+            case "Runtime.executionContextsCleared" -> defaultContexts.clear();
+        }
+    }
+
+    /** Main-world execution context for an in-process frame on this socket. */
+    public synchronized int defaultContext(String frameId) {
+        return defaultContexts.getOrDefault(frameId, 0);
     }
 
     public synchronized List<ObjectNode> snapshot() {

@@ -655,6 +655,9 @@ public final class TargetVerb {
                 return missed;
             }
             String version = docVersion(page.session.connection());
+            for (DomNode hit : hits) {
+                if (inspectionLayoutVisible(hit)) fillBox(page.session.connection(), hit);
+            }
             List<Map<String, Object>> rows = publish(page.session.socket(), "browser", page.session.id, version, hits, query, page.session.connection());
             if (!roleName.isBlank()) stampRoleNames(rows, hits, blank(args.get("name")));
             String exposure = exposureOf(args);
@@ -704,7 +707,9 @@ public final class TargetVerb {
     private static Outcome navigate(Path project, String runId, TargetSelector.Parsed target, Map<String, String> args) {
         String url = blank(args.get("url"));
         if (url.isBlank()) return fail("navigate", "navigate needs --url=<url|fixture:name|URL.key>");
-        if (FixturePages.isFixture(url)) url = FixturePages.resolve(url);
+        String fixture = FixturePages.isFixture(url) ? url.trim() : null;
+        boolean includeDataUrl = Boolean.parseBoolean(args.get("include-data-url"));
+        if (fixture != null) url = FixturePages.resolve(fixture);
         String lower = url.toLowerCase(Locale.ROOT);
         if (!(lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:")
                 || lower.startsWith("data:") || lower.startsWith("about:"))) {
@@ -715,9 +720,10 @@ public final class TargetVerb {
         try {
             CdpConnection cdp = page.session.connection();
             String before = href(cdp, "");
+            JsonNode uiState = null;
             try {
                 // A person may have dragged the panel or dock since the last ui command; the restore uses this.
-                tools.dscode.common.agentcontrol.AgentControl.syncUiState(project, runId);
+                uiState = tools.dscode.common.agentcontrol.AgentControl.snapshotBeforeNavigate(project, runId);
             } catch (RuntimeException ignored) {
                 // Best effort: navigate still runs.
             }
@@ -727,7 +733,7 @@ public final class TargetVerb {
             String error = sent.path("errorText").asText("");
             if (!error.isBlank()) {
                 Outcome failed = fail("navigate", error);
-                failed.body().put("url", url.length() > 200 ? url.substring(0, 200) : url);
+                failed.body().put("url", navigationReplyUrl(url, fixture, includeDataUrl));
                 return failed;
             }
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(1000, timeoutMs(args)));
@@ -738,9 +744,11 @@ public final class TargetVerb {
                 sleep(50);
             }
             Map<String, Object> body = base("navigate", "cdp", "browser", target);
-            body.put("applied", state.startsWith("complete|"));
+            boolean applied = state.startsWith("complete|");
+            if (applied) tools.dscode.common.agentcontrol.AgentControl.replayNavigationPlacements(uiState);
+            body.put("applied", applied);
             String now = href(cdp, "");
-            body.put("url", now.length() > 200 ? now.substring(0, 200) : now);
+            body.put("url", navigationReplyUrl(now, fixture, includeDataUrl));
             body.put("title", title(cdp));
             body.put("docVersion", docVersion(cdp));
             stamp(body, cdp, null);
@@ -749,6 +757,11 @@ public final class TargetVerb {
         } finally {
             page.release();
         }
+    }
+
+    private static String navigationReplyUrl(String url, String fixture, boolean includeDataUrl) {
+        if (fixture != null && url.startsWith("data:")) return includeDataUrl ? url : fixture;
+        return url.length() > 200 ? url.substring(0, 200) : url;
     }
 
     /** {@code upload --ref= --file=}: the same act, kind attach. */
@@ -1116,7 +1129,8 @@ public final class TargetVerb {
                         query,
                         timeoutMs(args),
                         scopedFrame(runId, target),
-                        enteredSession(page.session.connection(), runId));
+                        enteredSession(page.session.connection(), runId),
+                        false);
                 String titleAfter = title(page.session.connection());
                 String after = docVersion(page.session.connection());
                 if (wantDiff) {
@@ -1470,7 +1484,7 @@ public final class TargetVerb {
     /** Focuses the node and reports whether it is the active element. */
     private static boolean focusConfirmed(CdpConnection cdp, DomNode node) {
         String read = callOnNode(cdp, cdpSessionOf(node), node,
-                "function(){ this.focus(); return document.activeElement===this; }");
+                "function(){ this.focus(); return this.getRootNode().activeElement===this; }");
         return "true".equals(read);
     }
 
@@ -1712,12 +1726,19 @@ public final class TargetVerb {
             if (depth == Integer.MIN_VALUE) return fail("snap", "depth is a number");
             DomNode root = tree(page.session);
             DomNode shownRoot = root;
-            Map<String, String> scopeFlags = scopedFrame(runId, target);
-            if (!scopeFlags.isEmpty()) {
-                try {
-                    shownRoot = Frames.scope(root, scopeFlags);
-                } catch (CdpException ignored) {
-                    shownRoot = root;
+            String frame = blank(args.get("frame"));
+            if (!frame.isBlank()) {
+                CdpConnection cdp = page.session.connection();
+                String id = "top".equals(frame) ? mainFrameId(cdp) : resolveFrameId(cdp, frame);
+                if (!id.equals(mainFrameId(cdp))) shownRoot = Frames.scope(root, Map.of("frame", id));
+            } else {
+                Map<String, String> scopeFlags = scopedFrame(runId, target);
+                if (!scopeFlags.isEmpty()) {
+                    try {
+                        shownRoot = Frames.scope(root, scopeFlags);
+                    } catch (CdpException ignored) {
+                        shownRoot = root;
+                    }
                 }
             }
             String within = blank(args.get("within"));
@@ -1919,12 +1940,13 @@ public final class TargetVerb {
                 newControl = waitNewControl(page.session.connection(), timeout, woke);
                 met = newControl != null;
                 wake = woke[0];
+                mode = wake;
             } else if (!ref.isBlank()) {
                 met = waitOnRef(page.session.connection(), requireHit(ref), condition, timeout);
             } else if ("event".equals(mode)) {
                 met = waitEvent(project, runId, page.session.connection(), condition, timeout, session);
             } else {
-                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session);
+                met = waitPoll(page.session.connection(), condition, blank(args.get("query")), timeout, flags, session, true);
             }
             if (!met) {
                 Outcome failed = fail("wait", "timeout");
@@ -2276,13 +2298,17 @@ public final class TargetVerb {
         raw.put("handle", node.backendNodeId);
         String frame = node.frameId == null || node.frameId.isBlank() ? node.framePath : node.frameId;
         raw.put("frame", frame);
-        if (node.hasBox) {
-            raw.put("x", node.x);
-            raw.put("y", node.y);
-            raw.put("width", node.width);
-            raw.put("height", node.height);
-        }
+        putBounds(raw, node);
         return raw;
+    }
+
+    private static void putBounds(Map<String, Object> row, DomNode node) {
+        if (node.hasBox) {
+            row.put("x", node.x);
+            row.put("y", node.y);
+            row.put("width", node.width);
+            row.put("height", node.height);
+        }
     }
 
     private static void putReadBack(Map<String, Object> body, DomNode node, boolean settled, Map<String, String> args) {
@@ -2450,23 +2476,21 @@ public final class TargetVerb {
             params.put("expression", expr);
             params.put("returnByValue", true);
             if (awaitRequested(args.get("await"))) params.put("awaitPromise", true);
+            CdpConnection cdp = page.session.connection();
             String frameArg = blank(args.get("frame"));
-            String session = frameArg.isBlank()
-                    ? enteredSession(page.session.connection(), runId)
-                    : FrameCoverage.sessionId(page.session.connection(), frameArg);
-            if (session == null || session.isBlank()) session = enteredSession(page.session.connection(), runId);
+            if (frameArg.isBlank()) frameArg = scopedFrame(runId, target).getOrDefault("frame", "");
+            String top = mainFrameId(cdp);
+            String frame = frameArg.isBlank() || "top".equals(frameArg) ? top : resolveFrameId(cdp, frameArg);
+            String session = FrameCoverage.sessionId(cdp, frame);
+            int context = 0;
             if ("pkb".equals(world)) {
-                int context = session.isBlank()
-                        ? pkbContext(page.session.connection())
-                        : pkbContext(page.session.connection(), session, runId);
-                if (context <= 0) {
-                    Outcome failed = fail("eval", "eval failed: pkb execution context is unavailable");
-                    stamp(failed.body(), page.session.connection(), null);
-                    if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
-                    return failed;
-                }
-                params.put("contextId", context);
+                context = pkbContext(cdp, session, frame);
+                if (context <= 0) return fail("eval", "eval failed: pkb execution context is unavailable");
+            } else if (session.isBlank() && !frame.equals(top)) {
+                context = page.session.events().defaultContext(frame);
+                if (context <= 0) return fail("eval", "eval failed: frame execution context is unavailable");
             }
+            if (context > 0) params.put("contextId", context);
             JsonNode value = session.isBlank()
                     ? page.session.connection().call("Runtime.evaluate", params, Duration.ofSeconds(10))
                     : page.session.connection().call("Runtime.evaluate", params, session, Duration.ofSeconds(10));
@@ -2478,14 +2502,16 @@ public final class TargetVerb {
                 if (message.isBlank()) message = details.path("text").asText("JavaScript exception");
                 Outcome failed = fail("eval", "eval failed: " + message);
                 stamp(failed.body(), page.session.connection(), null);
-                if (!session.isBlank()) putEntered(failed.body(), runId, page.session.connection());
+                failed.body().put("frame", frame);
+                failed.body().put("frameTop", frame.equals(top));
                 return failed;
             }
             Map<String, Object> body = base("eval", "cdp", "browser", target);
             body.put("world", world);
             body.put("value", jsonText(value.path("result").path("value")));
             stamp(body, page.session.connection(), null);
-            if (!session.isBlank()) putEntered(body, runId, page.session.connection());
+            body.put("frame", frame);
+            body.put("frameTop", frame.equals(top));
             return ok(body);
         } finally {
             page.release();
@@ -2551,6 +2577,16 @@ public final class TargetVerb {
             if (!blockedBy.isBlank()) return Effect.covered(inputOff ? "js" : "cdp", blockedBy);
         }
         if ("type".equals(kind)) return typeInto(session.connection(), node, value, inputOff);
+        if ("press".equals(kind) && "Enter".equalsIgnoreCase(value)) {
+            if (inputOff) {
+                return Effect.refused("js", "Enter needs real input; CDP input is off");
+            }
+            CdpConnection cdp = session.connection();
+            markActing(cdp, AGENT_ACTING_TAIL_MS, runId, !humanRun(project, runId));
+            if (!focusConfirmed(cdp, node)) return Effect.refused("cdp", "target cannot take focus");
+            PageActions.pressEnter(cdp);
+            return Effect.changed("cdp");
+        }
         if (!framed.isBlank()) return actInFrame(session.connection(), framed, kind, value, node);
         if ("click".equals(kind) && insideFrame(node) && !closedShadow(acted)) {
             return clickInPlace(session.connection(), node);
@@ -3562,11 +3598,12 @@ public final class TargetVerb {
             String query,
             long timeout,
             Map<String, String> flags,
-            String sessionId
+            String sessionId,
+            boolean pageTextOnly
     ) {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeout));
         while (true) {
-            if (conditionMet(cdp, condition, query, flags, sessionId)) return true;
+            if (conditionMet(cdp, condition, query, flags, sessionId, pageTextOnly)) return true;
             if (System.nanoTime() >= deadline) return false;
             sleep(50);
         }
@@ -3578,7 +3615,8 @@ public final class TargetVerb {
             String condition,
             String query,
             Map<String, String> flags,
-            String sessionId
+            String sessionId,
+            boolean pageTextOnly
     ) {
         if (condition.startsWith("title=")) {
             return condition.substring("title=".length()).equals(title(cdp, sessionId));
@@ -3594,9 +3632,12 @@ public final class TargetVerb {
         }
         if (condition.startsWith("text=")) {
             String want = condition.substring("text=".length());
-            if (sessionId != null && !sessionId.isBlank()) return exactVisibleText(cdp, sessionId, want);
+            if (sessionId != null && !sessionId.isBlank()) {
+                return exactVisibleText(cdp, sessionId, want, pageTextOnly);
+            }
             try {
                 DomNode root = tree(cdp);
+                if (pageTextOnly) excludeInjectedUi(root);
                 if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                     root = Frames.scope(root, flags);
                 }
@@ -3610,6 +3651,7 @@ public final class TargetVerb {
         if (text.isBlank() || EVENT_CONDITIONS.contains(text)) return !title(cdp, sessionId).isBlank();
         try {
             DomNode root = tree(cdp);
+            if (pageTextOnly) excludeInjectedUi(root);
             if (flags != null && flags.get("frame") != null && !flags.get("frame").isBlank()) {
                 root = Frames.scope(root, flags);
             }
@@ -3619,9 +3661,19 @@ public final class TargetVerb {
         }
     }
 
+    /** Drop the subtrees before matching so parent text cannot include injected descendants. */
+    private static void excludeInjectedUi(DomNode node) {
+        if (node == null) return;
+        node.children.removeIf(TargetVerb::isInjectedUi);
+        for (DomNode child : node.children) excludeInjectedUi(child);
+        for (DomNode shadow : node.shadowRoots) excludeInjectedUi(shadow);
+    }
+
     /** Direct visible text in the entered frame. Script and style text and another document's name do not match. */
-    private static boolean exactVisibleText(CdpConnection cdp, String sessionId, String want) {
+    private static boolean exactVisibleText(CdpConnection cdp, String sessionId, String want, boolean pageTextOnly) {
         if (want == null || want.isEmpty()) return false;
+        String skipAncestors = "script,style,noscript,head";
+        if (pageTextOnly) skipAncestors += ",[data-pkb-agent],[data-pkb-layer],[data-pkb-record],[data-pkb-meta=\"true\"]";
         ObjectNode params = Jsons.object();
         params.put("returnByValue", true);
         params.put("expression", "(function(){var want=" + jsString(want) + ";"
@@ -3629,7 +3681,7 @@ public final class TargetVerb {
                 + "var all=document.getElementsByTagName('*');"
                 + "for(var i=0;i<all.length;i++){var el=all[i];"
                 + "if(skip[el.tagName])continue;"
-                + "if(el.closest&&el.closest('script,style,noscript,head'))continue;"
+                + "if(el.closest&&el.closest(" + jsString(skipAncestors) + "))continue;"
                 + "var own='';var c=el.firstChild;"
                 + "while(c){if(c.nodeType===3)own+=c.nodeValue;c=c.nextSibling;}"
                 + "if(own.replace(/\\s+/g,' ').trim()===want)return true;}"
@@ -3762,18 +3814,11 @@ public final class TargetVerb {
 
     /** Reuse the surface world on the main frame. {@code Page.createIsolatedWorld} returns the existing name. */
     private static int pkbContext(CdpConnection cdp) {
-        return pkbContext(cdp, "", null);
+        return pkbContext(cdp, "", mainFrameId(cdp));
     }
 
-    /** Surface world of the entered frame when {@code sessionId} is that frame's CDP session. */
-    private static int pkbContext(CdpConnection cdp, String sessionId, String runId) {
-        String frame;
-        if (sessionId == null || sessionId.isBlank()) {
-            frame = mainFrameId(cdp);
-        } else {
-            String token = ENTERED.get(runId == null ? "" : runId);
-            frame = token == null ? "" : resolveFrameId(cdp, token);
-        }
+    /** Opens or reuses the surface world in the requested frame. */
+    private static int pkbContext(CdpConnection cdp, String sessionId, String frame) {
         if (frame.isBlank()) return 0;
         ObjectNode created = Jsons.object();
         created.put("frameId", frame);
@@ -4385,7 +4430,20 @@ public final class TargetVerb {
         // Only pickleball's own panel or chat text matched: the page may still have a control whose name has these words.
         if (query != null && !query.isBlank() && allOwn(hits)) hits.addAll(namedWords(search, query));
         boolean keepText = extra != null && "true".equalsIgnoreCase(blank(extra.get("text-target")));
-        return deepest(controlsFor(search, preferControls(preferBody(preferLinks(hits)), keepText)));
+        List<DomNode> targets = hits.stream().map(TargetVerb::checklistTarget).distinct().toList();
+        return deepest(controlsFor(search, preferControls(preferBody(preferLinks(targets)), keepText)));
+    }
+
+    /** A checklist label and its text name the same control as the checkbox inside the row. */
+    private static DomNode checklistTarget(DomNode node) {
+        for (DomNode row = node; row != null; row = row.parent) {
+            if (!row.attributes.containsKey("data-pkb-check")) continue;
+            for (DomNode child : row.children) {
+                if (child.attributes.containsKey("data-pkb-check-input")) return child;
+            }
+            break;
+        }
+        return node;
     }
 
     /** Package entry for a fixture tree. {@code text-target=true} keeps a document or edit. */
@@ -4875,12 +4933,15 @@ public final class TargetVerb {
             row.put("role", roleName);
             row.put("type", tag.isBlank() ? roleName : tag);
             row.put("name", name(node));
+            putBounds(row, node);
             row.put("handle", node.backendNodeId);
             row.put("visible", layoutShown && cover.isBlank());
             if (!cover.isBlank()) row.put("coveredBy", cover);
             if (collapsed) row.put("collapsed", true);
             row.put("enabled", enabled);
             row.put("interactive", interactive);
+            String selected = attr(node, "aria-selected");
+            if ("true".equals(selected) || "false".equals(selected)) row.put("selected", Boolean.parseBoolean(selected));
             row.put("frame", frame);
             String via = graftViaOf(node);
             if (!via.isBlank()) row.put("via", via);
@@ -5064,6 +5125,7 @@ public final class TargetVerb {
         if (row.get("coveredBy") != null) line.append(" coveredBy=").append(jsString(row.get("coveredBy").toString()));
         if (row.get("enabled") != null) line.append(" enabled=").append(row.get("enabled"));
         if (row.get("interactive") != null) line.append(" interactive=").append(row.get("interactive"));
+        if (row.get("selected") != null) line.append(" selected=").append(row.get("selected"));
         Object frame = row.get("frame");
         line.append(" frame=").append(frame == null || String.valueOf(frame).isBlank() ? "top" : LineView.token(String.valueOf(frame)));
         for (String key : CollabRows.KEYS) {
@@ -5728,13 +5790,16 @@ public final class TargetVerb {
         for (DomNode shadow : node.shadowRoots) indexBackend(shadow, byId);
     }
 
-    private static void collectSnap(DomNode node, boolean insidePkb, List<DomNode> into) {
-        if (node == null) return;
-        boolean pkb = insidePkb
-                || node.attributes.containsKey("data-pkb-agent")
+    private static boolean isInjectedUi(DomNode node) {
+        return node.attributes.containsKey("data-pkb-agent")
                 || node.attributes.containsKey("data-pkb-layer")
                 || node.attributes.containsKey("data-pkb-record")
                 || "true".equals(node.attributes.get("data-pkb-meta"));
+    }
+
+    private static void collectSnap(DomNode node, boolean insidePkb, List<DomNode> into) {
+        if (node == null) return;
+        boolean pkb = insidePkb || isInjectedUi(node);
         if (!pkb && node.nodeType == 1) {
             String tag = node.tag();
             if (!"script".equals(tag) && !"style".equals(tag) && !"noscript".equals(tag)) {

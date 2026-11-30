@@ -93,6 +93,31 @@ class DocGapsTest {
         assertTrue(help.contains("--query is not a type flag"), help);
     }
 
+    @Test
+    void pwHelpDocumentsAtFilesAndBothStepShapes() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int code = WorkbenchAgentCommands.run(new String[]{"help", "pw"},
+                new PrintStream(output, true, StandardCharsets.UTF_8), System.err);
+        String help = output.toString(StandardCharsets.UTF_8);
+        assertEquals(0, code, help);
+        assertTrue(help.contains("@file"), help);
+        assertTrue(help.contains("{area, action, flags}"), help);
+        assertTrue(help.contains("Flat flag keys"), help);
+    }
+
+    @Test
+    void selectorOnlyUploadNamesTheMissingProtocol() throws Exception {
+        Path file = Files.writeString(temp.resolve("upload.txt"), "upload");
+        for (Capture reply : new Capture[]{
+                run("upload", "--selector=#files", "--file=" + file),
+                run("upload", "--selector=#files")}) {
+            String output = reply.out + reply.err;
+            assertTrue(output.contains("upload --selector requires --via"), output);
+            assertEquals(2, reply.code, output);
+            assertFalse(output.contains("act requires --query or --ref"), output);
+        }
+    }
+
     private Capture cdp(String paramsFlag) {
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         ByteArrayOutputStream stderr = new ByteArrayOutputStream();

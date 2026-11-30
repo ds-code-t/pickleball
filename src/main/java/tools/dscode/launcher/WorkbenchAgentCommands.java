@@ -2,6 +2,7 @@ package tools.dscode.launcher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import tools.dscode.common.agentcontrol.AgentControl;
 import tools.dscode.common.agentfast.CompactReply;
 import tools.dscode.common.coordination.AgentCoordination;
@@ -58,16 +59,51 @@ public final class WorkbenchAgentCommands {
     private WorkbenchAgentCommands() {
     }
 
+    private static boolean agentControlCommand(String command) {
+        if (command == null) return false;
+        return switch (command) {
+            case "observe", "launch", "windows", "tabs",
+                 "chat-send", "chat-history", "chat-poll", "chat-read",
+                 "highlight", "unhighlight",
+                 "overlay", "overlay-poll", "overlay-remove",
+                 "label", "unlabel", "border", "unborder",
+                 "arrow", "unarrow", "step-badge", "unstep-badge",
+                 "magnifier", "unmagnifier", "spotlight", "unspotlight",
+                 "html-write", "html-replace", "html-insert", "html-remove", "html-cleanup",
+                 "popup-open", "popup-status", "popup-close",
+                 "ui-apply", "ui-poll", "ui-catalog",
+                 "guide", "guide-next", "guide-back", "guide-done", "ask", "ask-answer",
+                 "panel-open", "panel-close", "panel-state",
+                 "capture-scenario",
+                 "capture-steps",
+                 "record",
+                 "screenshot", "selftest",
+                 "snap", "find", "act", "form-fill", "wait", "wait-for", "watch", "explain", "capture", "attach", "eval", "frame", "upload", "navigate",
+                 "ask-and-wait", "answer-wait", "wait-any", "pin", "toast", "checklist", "ui", "ref",
+                 "chat-turn", "ui-verify" -> true;
+            default -> false;
+        };
+    }
+
     /** The CLI-side human-lock gate; AgentControl applies the same check to MCP and Workbench calls. */
-    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed) {
+    private static String humanLockRefusal(WorkbenchCommandLine.Parsed parsed, String[] argv, boolean auditOverride) {
+        return humanLockRefusal(parsed.project(), parsed, argv, auditOverride);
+    }
+
+    static String humanLockRefusal(Path project, WorkbenchCommandLine.Parsed parsed, String[] argv, boolean auditOverride) {
         String command = parsed.command();
         if (command == null || "start".equals(command)) return null;
         Map<String, String> args = new LinkedHashMap<>();
         String kind = flag(parsed, "--kind");
         if (kind != null) args.put("kind", kind);
+        if ("input".equals(command)) {
+            // Use the same --actions value that ProtoVerbs will execute.
+            String actions = PwCommand.flags(argv).get("actions");
+            if (actions != null) args.put("actions", actions);
+        }
         String override = flag(parsed, "--human-override");
         if (override != null) args.put("human-override", override);
-        return tools.dscode.common.agentcontrol.HumanLock.check(parsed.project(), parsed.coordination().runId(), command, args, agentIdOf(parsed));
+        return tools.dscode.common.agentcontrol.HumanLock.check(project, parsed.coordination().runId(), command, args, agentIdOf(parsed), auditOverride);
     }
 
     private static boolean humanRequested(WorkbenchCommandLine.Parsed parsed) {
@@ -171,7 +207,18 @@ public final class WorkbenchAgentCommands {
         RunVarOverrides.publish(parsed.project(), parsed.runVars());
         PrintStream safeOut = OutputFormatter.wrap(out);
         PrintStream safeErr = OutputFormatter.wrap(err);
-        String humanRefusal = humanLockRefusal(parsed);
+        // E8: find --role on a CDP or BiDi endpoint, act --aria-ref, and snap --aria go to the protocol host.
+        // A live start host (browser:auto) keeps find --role on the page tree so the hit id is a short id.
+        String routed = "find".equals(parsed.command()) && hasFlagOrValue(args, "--role") && protocolLocator(args) ? "find-role"
+                : "act".equals(parsed.command()) && hasFlagOrValue(args, "--aria-ref") ? "aria-act"
+                : "snap".equals(parsed.command()) && hasFlagOrValue(args, "--aria") ? "aria-snap" : null;
+        boolean protocolUpload = "upload".equals(parsed.command())
+                && java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"));
+        boolean attachRoute = "attach".equals(parsed.command()) && BrowserAttach.handles(args);
+        boolean uiPage = "ui".equals(parsed.command()) && hasToken(parsed.forwarded(), "page");
+        boolean dispatcherAudits = agentControlCommand(parsed.command())
+                && routed == null && !protocolUpload && !attachRoute && !uiPage;
+        String humanRefusal = humanLockRefusal(parsed, args, !dispatcherAudits);
         if (humanRefusal != null) {
             safeErr.println(humanRefusal);
             return 2;
@@ -179,7 +226,7 @@ public final class WorkbenchAgentCommands {
         if ("bidi".equals(parsed.command())) {
             return BidiSessionForward.deliver(parsed.project(), args, safeOut, safeErr);
         }
-        if ("attach".equals(parsed.command()) && BrowserAttach.handles(args)) {
+        if (attachRoute) {
             // D13: --cdp-endpoint, --extension, --endpoint, --selenium, --discover; CDP routes end in attach --target=browser:cdp=.
             return BrowserAttach.run(args, parsed.project(), safeOut, safeErr, next -> run(next, out, err, maven));
         }
@@ -197,11 +244,6 @@ public final class WorkbenchAgentCommands {
                 return 2;
             }
         }
-        // E8: find --role on a CDP or BiDi endpoint, act --aria-ref, and snap --aria go to the protocol host.
-        // A live start host (browser:auto) keeps find --role on the page tree so the hit id is a short id.
-        String routed = "find".equals(parsed.command()) && hasFlagOrValue(args, "--role") && protocolLocator(args) ? "find-role"
-                : "act".equals(parsed.command()) && hasFlagOrValue(args, "--aria-ref") ? "aria-act"
-                : "snap".equals(parsed.command()) && hasFlagOrValue(args, "--aria") ? "aria-snap" : null;
         if (routed != null) {
             String[] hop = args.clone();
             for (int i = 0; i < hop.length; i++) {
@@ -219,8 +261,15 @@ public final class WorkbenchAgentCommands {
             return ProtoVerbs.run(hop, parsed.project(), safeOut, safeErr);
         }
         // E7: upload with --via or --on-dialog goes to the protocol host (BiDi input.setFiles, Playwright setInputFiles, CDP).
-        if ("upload".equals(parsed.command()) && java.util.Arrays.stream(args).anyMatch(a -> a.startsWith("--via=") || a.equals("--on-dialog"))) {
-            return ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
+        if ("upload".equals(parsed.command())) {
+            if (protocolUpload) {
+                return ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
+            }
+            if (flag(parsed, "--selector") != null && flag(parsed, "--query") == null && flag(parsed, "--ref") == null) {
+                safeErr.print(WorkbenchCliHelp.structured("upload --selector requires --via",
+                        "upload --selector=<css> --via=cdp --file=<path>"));
+                return 2;
+            }
         }
         Integer live = forwardLiveControl(parsed, safeOut, safeErr);
         if (live != null) return live;
@@ -231,9 +280,10 @@ public final class WorkbenchAgentCommands {
             if ("lease".equals(parsed.command())) {
                 return leaseCommand(parsed, safeOut, safeErr);
             }
-            if ("ui".equals(parsed.command()) && hasToken(parsed.forwarded(), "page")) {
+            if (uiPage) {
                 return uiPage(parsed, safeOut, safeErr);
             }
+            if (agentControlCommand(parsed.command())) return agentControl(parsed, safeOut, safeErr);
             return switch (parsed.command()) {
                 case "session-mode" -> sessionMode(parsed, safeOut, safeErr);
                 case "inject" -> injectSession(parsed, safeOut, safeErr);
@@ -245,7 +295,7 @@ public final class WorkbenchAgentCommands {
                 case "relaunch-with-debug" -> RelaunchWithDebug.run(parsed, safeOut, safeErr);
                 case "pw", "cdp" -> PwCommand.run(args, parsed.project(), safeOut, safeErr);
                 // proto verbs
-                case "browser-events", "errors", "logpoint", "net", "net-body", "har", "net-route", "net-unroute", "net-block", "net-headers", "net-auth", "ws-route", "net-cache", "security", "csp", "emulate", "clock", "permissions", "context-new", "context-list", "context-close", "tab-new", "tab-activate", "page-history", "print", "storage", "storage-state", "downloads", "dialogs", "drop", "input", "aria-snap", "webauthn", "extension", "webmcp", "perf", "memory", "audits", "sw", "screencast", "share-browser", "optional-install", "optional-uninstall", "optional-list", "audit", "bridge"  -> ProtoVerbs.run(args, parsed.project(), safeOut, safeErr);
+                case "browser-events", "errors", "logpoint", "net", "net-body", "har", "net-route", "net-unroute", "net-block", "net-headers", "net-auth", "ws-route", "net-cache", "security", "csp", "emulate", "clock", "permissions", "context-new", "context-list", "context-close", "tab-new", "tab-activate", "page-history", "print", "storage", "storage-state", "downloads", "dialogs", "drop", "input", "aria-snap", "webauthn", "extension", "webmcp", "perf", "memory", "audits", "sw", "screencast", "share-browser", "optional-install", "optional-uninstall", "optional-list", "audit", "bridge"  -> ProtoVerbs.run(args, parsed.project(), parsed.coordination().runId(), safeOut, safeErr);
                 case "export-guidance" -> exportGuidance(parsed, safeOut, safeErr);
                 case "start" -> {
                     int started = ConsumerReadyCommands.start(parsed, safeOut, safeErr);
@@ -316,26 +366,6 @@ public final class WorkbenchAgentCommands {
                 case "session-info" -> sessionInfo(parsed, safeOut, safeErr);
                 case "session-hold" -> sessionHold(parsed, safeOut, safeErr, true);
                 case "session-release" -> sessionHold(parsed, safeOut, safeErr, false);
-                case "observe", "launch", "windows", "tabs",
-                     "chat-send", "chat-history", "chat-poll", "chat-read",
-                     "highlight", "unhighlight",
-                     "overlay", "overlay-poll", "overlay-remove",
-                     "label", "unlabel", "border", "unborder",
-                     "arrow", "unarrow", "step-badge", "unstep-badge",
-                     "magnifier", "unmagnifier", "spotlight", "unspotlight",
-                     "html-write", "html-replace", "html-insert", "html-remove", "html-cleanup",
-                     "popup-open", "popup-status", "popup-close",
-                     "ui-apply", "ui-poll", "ui-catalog",
-                     "guide", "guide-next", "guide-back", "guide-done", "ask", "ask-answer",
-                     "panel-open", "panel-close", "panel-state",
-                     "capture-scenario",
-                     "capture-steps",
-                     "record",
-                     "screenshot", "selftest",
-                     "snap", "find", "act", "form-fill", "wait", "wait-for", "watch", "explain", "capture", "attach", "eval", "frame", "upload", "navigate",
-                     "ask-and-wait", "answer-wait", "wait-any", "pin", "toast", "checklist", "ui", "ref",
-                     "chat-turn", "ui-verify" ->
-                        agentControl(parsed, safeOut, safeErr);
                 case "help" -> help(args, safeOut, safeErr);
                 default -> {
                     safeErr.print(WorkbenchCliHelp.unknown(parsed.command()));
@@ -930,7 +960,7 @@ public final class WorkbenchAgentCommands {
                 body.put("configs", RunConfigs.files(parsed.project(), runId));
             } else {
                 body.put("error", "No workspace for " + runId);
-                body.put("fix", WorkbenchCliHelp.usage("workspace-seed").strip());
+                body.put("fix", "help workspace-seed");
             }
             out.println(writeJson(body));
         } else {
@@ -1874,12 +1904,11 @@ public final class WorkbenchAgentCommands {
     private static int query(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {
         String op = queryOp(parsed.forwarded());
         if (op == null) {
-            String usage = WorkbenchCliHelp.usage("query");
             err.print(WorkbenchCliHelp.usageError("missing op", "query"));
             out.println(tools.dscode.control.protocol.JsonLite.write(Map.of(
                     "v", 1,
                     "error", "missing op",
-                    "fix", usage.strip()
+                    "fix", "help query"
             )));
             return 2;
         }
@@ -2137,6 +2166,47 @@ public final class WorkbenchAgentCommands {
 
     private static int gcRuns(WorkbenchCommandLine.Parsed parsed, PrintStream out, PrintStream err) {
         boolean dryRun = hasFlag(parsed, "--dry-run");
+        for (String flag : parsed.forwarded()) {
+            if (flag.startsWith("--recordings=") || flag.startsWith("--events=")) {
+                err.print(WorkbenchCliHelp.usageError("cleanup flags do not take values", "gc-runs"));
+                return 2;
+            }
+        }
+        boolean recordings = hasFlag(parsed, "--recordings");
+        boolean events = hasFlag(parsed, "--events");
+        if (recordings || events) {
+            Path project = parsed.project();
+            if (!dryRun && tools.dscode.control.protocol.LiveSessionAttach.current(project).isPresent()) {
+                err.println("error: recorder cleanup needs the live session closed");
+                err.println("fix: live-stop, then retry gc-runs --recordings --events");
+                return 2;
+            }
+            try {
+                if (recordings) {
+                    for (Path path : List.of(tools.dscode.common.recording.RecordingSession.file(project),
+                            tools.dscode.common.recording.InteractionLog.stream(project))) {
+                        if (dryRun && Files.exists(path)) out.println("would-remove=" + path);
+                        if (!dryRun && Files.deleteIfExists(path)) out.println("removed=" + path);
+                    }
+                }
+                if (events) {
+                    if (dryRun) {
+                        for (Path path : tools.dscode.control.protocol.AgentEvents.segments(project)) {
+                            if (Files.exists(path)) out.println("would-remove=" + path);
+                        }
+                    } else {
+                        tools.dscode.control.protocol.AgentEvents.clear(project);
+                        out.println("event-log-cleared=true");
+                    }
+                }
+            } catch (java.io.IOException failure) {
+                err.println("error: recorder cleanup failed: " + failure.getMessage());
+                err.println("fix: close the process using the files and retry gc-runs --recordings --events");
+                return 1;
+            }
+            if (dryRun) out.println("deleted=false");
+            return 0;
+        }
         AgentCoordination.RunSweep sweep = AgentCoordination.sweepRuns(
                 parsed.project(), java.time.Instant.now(), dryRun, out);
         out.println("profiles-removed=" + sweep.profilesRemoved());
@@ -2211,7 +2281,7 @@ public final class WorkbenchAgentCommands {
             if (!KNOWN_FINISH_STATUSES.contains(status)) {
                 err.println(WorkbenchCliHelp.structured(
                         "finish --status must be one of PASSED, FAILED, EMPTY, TIMEOUT, STOPPED: " + status,
-                        WorkbenchCliHelp.usage("finish").strip()
+                        "help finish"
                 ));
                 return 2;
             }
@@ -2770,7 +2840,10 @@ public final class WorkbenchAgentCommands {
             // The Gherkin navigate rules: a URL.* config key, a literal http(s)/file/data/about URL, or fixture:<name>.
             String url = args.get("url");
             if ((url == null || url.isBlank()) && flag(parsed, "--url-key") != null) url = flag(parsed, "--url-key");
-            String resolved = url == null ? null : UrlKeys.resolve(parsed.project(), url);
+            String resolved = tools.dscode.common.agentfast.FixturePages.isFixture(url)
+                    ? url.trim() : UrlKeys.resolve(parsed.project(), url);
+            if (hasFlag(parsed, "--include-data-url")) args.put("include-data-url", "true");
+            copyFlag(args, parsed, "include-data-url");
             if (resolved != null && !resolved.isBlank()) args.put("url", resolved);
             else if (url != null) args.put("url", url);
             if (!args.containsKey("target")) args.put("target", "browser:auto");
@@ -2810,6 +2883,20 @@ public final class WorkbenchAgentCommands {
                 }
             }
             if (!params.isEmpty()) args.put("param", params.toString());
+        }
+        if ("tabs".equals(command) && !args.containsKey("switch") && !args.containsKey("close")) {
+            Path project = parsed.project();
+            String runId = boundRunId(parsed);
+            ObjectNode reply = ProtoVerbs.listTabs(project, args, runId);
+            if (reply != null) {
+                String printed = tools.dscode.common.agentfast.AgentEnvelope.ensure(
+                        reply.toString(), command, 0, project, runId);
+                printAgentReply(out, printed, args.get("format"), compact);
+                if (!reply.path("ok").asBoolean() && !compact) {
+                    err.print(failureLine(reply.path("error").asText("tab enumeration failed"), command));
+                }
+                return reply.path("ok").asBoolean() ? 0 : 1;
+            }
         }
         List<String> extra = new ArrayList<>();
         // extra is filled below; the live-worker post uses the same maps.
@@ -2976,8 +3063,8 @@ public final class WorkbenchAgentCommands {
     }
 
     /**
-     * {@code frame} with no {@code --enter} and no {@code --reset} is the start host's frame list.
-     * Every other page verb still prefers a live isolate worker.
+     * The implicit frame list and operations on its CDP ids use the start host.
+     * An explicit session selects its own browser.
      */
     static java.util.Optional<tools.dscode.control.protocol.LiveBridgeFile.Bridge> pageTargetFor(
             java.nio.file.Path project,
@@ -2987,12 +3074,20 @@ public final class WorkbenchAgentCommands {
     ) {
         String enter = args == null ? null : args.get("enter");
         boolean reset = args != null && "true".equals(args.get("reset"));
-        if ("frame".equals(command) && (enter == null || enter.isBlank()) && !reset) {
+        String frame = args == null ? null : args.get("frame");
+        boolean frameList = "frame".equals(command) && (enter == null || enter.isBlank()) && !reset;
+        boolean listedId = ("frame".equals(command) && cdpFrameId(enter))
+                || (("snap".equals(command) || "eval".equals(command)) && cdpFrameId(frame));
+        if ((sessionId == null || sessionId.isBlank()) && (frameList || listedId)) {
             java.util.Optional<tools.dscode.control.protocol.LiveSessionAttach.Attached> start =
                     tools.dscode.control.protocol.LiveSessionAttach.start(project);
             if (start.isPresent()) return java.util.Optional.of(start.get().bridge());
         }
         return livePageTarget(project, sessionId);
+    }
+
+    private static boolean cdpFrameId(String token) {
+        return token != null && token.matches("[0-9A-Fa-f]{32}");
     }
 
     private static boolean alivePid(long pid) {

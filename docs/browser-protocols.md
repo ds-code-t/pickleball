@@ -26,6 +26,8 @@ Capabilities are probed lazily and cached per session. An "unknown command" or "
 
 Every protocol verb accepts `--via=auto|playwright|bidi|cdp|classic`. `auto` follows the order above. A named backend is used alone: when it cannot serve the capability the reply is `error: unsupported:` and the fix names the backends that can. Every reply says which backend served it, for example `"via":"bidi"`.
 
+For `emulate --network=offline`, automatic selection uses CDP when available to reach both Chromium pages and their attached workers. Without CDP, the usual order applies. Automatic `emulate --network=online` and `emulate --reset` restore the network through the backend that set the active conditions.
+
 ## What is live
 
 ```

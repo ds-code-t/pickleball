@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorkbenchApplicationTest {
@@ -208,6 +209,35 @@ class WorkbenchApplicationTest {
         assertEquals("", stdout.toString(StandardCharsets.UTF_8));
         assertTrue(stderr.toString(StandardCharsets.UTF_8)
                 .contains("Usage: pickleball-workbench mcp <project>"));
+    }
+
+    @Test
+    void mcpHumanTierIsOptInAndUnknownTierIsRejected() {
+        assertEquals("", WorkbenchApplication.mcpTier(new String[]{"mcp", "proj"}, null, null));
+        assertEquals("human", WorkbenchApplication.mcpTier(
+                new String[]{"mcp", "--tier=human", "proj"}, "control", "control"));
+        assertEquals("human", WorkbenchApplication.mcpTier(
+                new String[]{"mcp", "--tier", "human", "proj"}, null, null));
+        assertEquals("human", WorkbenchApplication.mcpTier(new String[]{"mcp", "proj"}, "human", null));
+        assertEquals("human", WorkbenchApplication.mcpTier(new String[]{"mcp", "proj"}, " ", "human"));
+        assertEquals("", WorkbenchApplication.mcpTier(new String[]{"mcp", "--tier=all", "proj"}, "human", null));
+        assertEquals(Path.of("proj"), WorkbenchApplication.mcpProject(new String[]{"mcp", "--tier=human", "proj"}));
+        IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+                () -> WorkbenchApplication.mcpTier(new String[]{"mcp", "--tier=control"}, null, null));
+        assertTrue(unknown.getMessage().contains("unknown MCP tier"), unknown.getMessage());
+
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        int exitCode;
+        try (PrintStream out = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+             PrintStream err = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            exitCode = WorkbenchApplication.runMcpProcess(new String[]{"mcp", "--tier=human"}, out, err);
+        }
+        assertEquals(1, exitCode);
+        assertEquals("", stdout.toString(StandardCharsets.UTF_8));
+        String errText = stderr.toString(StandardCharsets.UTF_8);
+        assertTrue(errText.contains("Usage: pickleball-workbench mcp <project>"), errText);
+        assertFalse(errText.contains("mcp tier=human"), errText);
     }
 
     @Test
