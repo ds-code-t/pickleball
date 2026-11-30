@@ -61,6 +61,15 @@ class EmulateLiveTest {
                 exchange.close();
                 return;
             }
+            if (path.equals("/cached-data")) {
+                byte[] body = "{\"v\":\"real\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.getResponseHeaders().add("Cache-Control", "max-age=3600");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+                return;
+            }
             boolean ua = exchange.getRequestURI().getPath().equals("/ua");
             byte[] body = (ua ? String.valueOf(exchange.getRequestHeaders().getFirst("User-Agent")) : PAGE).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", ua ? "text/plain" : "text/html");
@@ -172,6 +181,21 @@ class EmulateLiveTest {
         assertEquals("offline", eval(p, "fetch('/sw-data?x=' + Date.now()).then(r => r.text()).catch(() => 'offline')"),
                 "the worker's fetch went to the network while the page was offline");
         ok(p, "emulate", "--reset");
+    }
+
+    /** r2 bug 5 (HCR-56): offline let a fresh HTTP-cache hit through, and the auto reply named no backend. */
+    @Test
+    void offlineDoesNotServeAFreshCacheHit() throws Exception {
+        Path p = project("net-cache-offline");
+        go(p);
+        String load = "fetch('/cached-data').then(r => r.text()).catch(() => 'failed')";
+        assertEquals("{\"v\":\"real\"}", eval(p, load));
+        JsonNode offline = ok(p, "emulate", "--network=offline");
+        assertFalse(offline.path("via").asText().isBlank(), offline.toString());
+        assertFalse(offline.path("applied").path("network").asText().isBlank(), offline.toString());
+        assertEquals("failed", eval(p, load), "offline served the cached answer: " + offline);
+        ok(p, "emulate", "--reset");
+        assertEquals("{\"v\":\"real\"}", eval(p, load), "online again after reset");
     }
 
     /** PKB-HCR bug 12: emulate --reset restored the network but did not list it in cleared. */

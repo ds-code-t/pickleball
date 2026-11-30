@@ -400,7 +400,7 @@ final class UiBatch {
         return new AgentControl.Result(0, body);
     }
 
-    private static List<Map<String, Object>> compact(Object raw) {
+    static List<Map<String, Object>> compact(Object raw) {
         List<Map<String, Object>> rows = new ArrayList<>();
         if (!(raw instanceof List<?> list)) return rows;
         for (Object item : list) {

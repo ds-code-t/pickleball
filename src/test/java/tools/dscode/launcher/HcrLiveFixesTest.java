@@ -226,6 +226,20 @@ class HcrLiveFixesTest {
     }
 
     @Test
+    @Timeout(value = 180, unit = TimeUnit.SECONDS)
+    void endInPageFieldIsAppliedWithoutVisibleChange() throws Exception {
+        // r2 bug 16 (HCR-03): End in a text field moved nothing visible and replied "not applied".
+        start("""
+                <input id="note" aria-label="Note" onkeydown="if (event.key === 'End' && event.isTrusted) window.ends++">
+                <script>window.ends = 0;</script>
+                """);
+        reply(helper("act", "--kind=type", "--query=Note", "--value=sample"));
+        Capture pressed = helper("act", "--kind=press", "--query=Note", "--value=End");
+        assertTrue(mainValue("window.ends === 1"), pressed.out + pressed.err);
+        assertTrue(reply(pressed).path("applied").asBoolean(), pressed.out);
+    }
+
+    @Test
     void cardPollExcludesAnUnrelatedGoClick() throws Exception {
         start();
         Path events = temp.resolve(".pickleball/runs/agent/agent/overlay-events.jsonl");

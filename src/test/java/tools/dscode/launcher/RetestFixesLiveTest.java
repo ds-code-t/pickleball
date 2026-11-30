@@ -118,6 +118,36 @@ class RetestFixesLiveTest {
         assertEquals(0, agent("panel-open", "--tab=chat").code);
     }
 
+    /** r2 bug 2 (HCR-20): the helper types Email then clicks Go; the input step's row never reached ui-poll. */
+    @Test
+    void humanInputStepRowReachesUiPollBeforeTheClickStep() throws Exception {
+        String cursor = JSON.readTree(agent("ui-poll", "--after=0").out).path("next").asText();
+        Path steps = temp.resolve("steps-input.json");
+        Files.writeString(steps, "[{\"t\":\"#email\",\"say\":\"Type your email\",\"do\":\"input\"},"
+                + "{\"t\":\"#go\",\"say\":\"Click Go\",\"do\":\"click\"}]");
+        assertEquals(0, agent("guide", "--steps=@" + steps, "--id=g20").code);
+        assertEquals(0, human("act", "--target=browser:auto", "--kind=type", "--query=Email", "--value=person.helper@example.com").code);
+        assertEquals(0, human("act", "--target=browser:auto", "--kind=click", "--query=Go").code);
+        java.util.List<JsonNode> rows = new java.util.ArrayList<>();
+        boolean done = false;
+        for (int i = 0; i < 10 && !done; i++) {
+            JsonNode polled = JSON.readTree(agent("ui-poll", "--after=" + cursor, "--wait=2").out);
+            cursor = polled.path("next").asText(cursor);
+            for (JsonNode item : polled.path("items")) {
+                if (!"g20".equals(item.path("g").asText())) continue;
+                rows.add(item);
+                if ("guide".equals(item.path("type").asText())) done = true;
+            }
+        }
+        JsonNode input = rows.stream().filter(r -> "step".equals(r.path("type").asText()) && "1".equals(r.path("s").asText()))
+                .findFirst().orElse(null);
+        assertTrue(input != null, "step g20 s=1 arrives: " + rows);
+        assertEquals("input", input.path("how").asText(), input.toString());
+        assertEquals("human", input.path("by").asText(), input.toString());
+        assertTrue(rows.stream().anyMatch(r -> "step".equals(r.path("type").asText()) && "2".equals(r.path("s").asText())), rows.toString());
+        assertTrue(done, "guide-done arrives: " + rows);
+    }
+
     /** R6: a chat-turn wait past 60 s and a ui-poll wait past 25 s run their full declared time through the CLI. */
     @Test
     void longWaitsRunTheirDeclaredTimeThroughTheCli() throws Exception {
