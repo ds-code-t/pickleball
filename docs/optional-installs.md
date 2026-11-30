@@ -20,7 +20,7 @@ optional-uninstall axe
 
 - Source: `https://registry.npmjs.org/` only. The registry's `dist.integrity` must equal the pinned (or passed) SHA-512, and the tarball is hashed again before it is unpacked. A mismatch installs nothing.
 - Location: `pkb_optional_dir`, else the user cache dir (`%LOCALAPPDATA%\pickleball\optional` on Windows, `$XDG_CACHE_HOME/pickleball/optional`, else `~/.cache/pickleball/optional`). Never the repository. `optional.lock.json` there records package, version, integrity, tarball and install time.
-- Node: the Node inside Playwright's driver bundle (`PLAYWRIGHT_NODEJS_PATH` overrides). No user Node install is needed.
+- Node: the Node inside Playwright's driver bundle (`PLAYWRIGHT_NODEJS_PATH` overrides). No user Node install is needed. The bridge and add-on commands use the persistent copy under `~/.pickleball/cache/playwright-node` (`pkb_playwright_node_cache=off` disables it), so a printed MCP config still names a file after the CLI exits; Playwright's own extraction is a temporary directory removed at JVM exit and is used only when that copy is unavailable.
 - Lighthouse has npm dependencies, so it is installed with npm (`--ignore-scripts --omit=dev`) and the lock's integrity for `lighthouse` is checked. Playwright's bundle has no npm; set `pkb_optional_npm=<npm or npm-cli.js>`. axe-core and chrome-devtools-mcp have no dependencies and are unpacked from their tarballs directly.
 - `doctor` prints `optional=axe:<version|not-installed> ...` and that installing is an external download.
 

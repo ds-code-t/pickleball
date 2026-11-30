@@ -157,10 +157,16 @@ public final class OptionalAddons {
 
     // ---- node ----
 
-    /** Node from Playwright's driver bundle ({@code PLAYWRIGHT_NODEJS_PATH} wins); never downloads browsers. */
+    /**
+     * Node from Playwright's driver bundle ({@code PLAYWRIGHT_NODEJS_PATH} wins); never downloads browsers.
+     * The persistent copy under {@code ~/.pickleball/cache/playwright-node} comes first: a printed MCP config
+     * outlives this JVM, and the driver's own temp extraction is deleted when the JVM exits.
+     */
     public static Path node() {
         String custom = System.getenv("PLAYWRIGHT_NODEJS_PATH");
         if (custom != null && !custom.isBlank()) return Path.of(custom);
+        java.util.Optional<Path> kept = tools.dscode.browser.PlaywrightNodeCache.node();
+        if (kept.isPresent()) return kept.get();
         Map<String, String> env = new LinkedHashMap<>();
         env.put("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
         Path dir = com.microsoft.playwright.impl.driver.Driver.ensureDriverInstalled(env, false).driverDir();
