@@ -16,6 +16,6 @@ For session-local UI polling, take the overlay baseline with `ui-poll` at the st
 
 For HCR-27, click a checklist item by name and check its state with `snap --include=placements`. For HCR-60, check that clearing local storage removes the page note and preserves the Pickleball dock key.
 
-For HCR-48, HCR-49 and HCR-53, use the same run ID for capture and reads. Scoped browser-event reads return that run's observations from the time it started capturing. Use `--shared` for the combined view across runs or to inspect prior observations from another run.
+For HCR-48, the first `browser-events --follow` observes later page activity for that run. The scoped rows and the `--shared` row for a kind that run subscribed to use the same `run`. Use `--shared` for the combined view or for activity an earlier run already captured. For HCR-49 and HCR-53, read with the same run that started capture.
 
 For HCR-38 and HCR-39, close the live session before running `pkb gc-runs --recordings --events` to clear stale recorder data, collaboration events, session cards, overlay answers, and chat logs. `chat --follow` starts at now; `chat --follow --after=0` replays the stored channel. The chat pane and `snap --include=chat` show this session's newest messages. Use the current shipped `loading.html` for HCR-69. It provides the `mid` frame on `#frames` and the open shadow root on `#shadow`. HCR-47 and HCR-72 run without a project `URL.*` key.

@@ -11,7 +11,7 @@ Schema `urn:pickleball:browser-event:1`. One JSON object per row; fields are omi
 | `seq` | Monotonic per session; the cursor for `--since`. |
 | `at` | ISO-8601 time with offset, when the row was recorded. |
 | `session` | The protocol host session id. |
-| `run` | The run receiving the scoped row. Several runs can observe the same page event with the same `seq`. In the combined view, a page event appears once under the first explicit capture for that kind, or under the host run if there is none. A command-produced measurement such as a vitals sample belongs to its caller. `browser-events --step= --scenario=` sets context for its caller. |
+| `run` | The run receiving the scoped row. Several runs can observe the same page event with the same `seq`. In the combined view that event appears once, with the same `run` as the scoped row of the run that subscribed to that kind. A broad `--start` does not replace a run that named the kind. With no named subscription, the first explicit capture supplies the tag, then the only observing run, then the host run. A command-produced measurement such as a vitals sample belongs to its caller. `browser-events --step= --scenario=` sets context for its caller. |
 | `context` | Tab or target id (CDP target id, BiDi browsing context). |
 | `frame` | Frame id for navigation rows. |
 | `source` | `playwright`, `bidi`, `cdp`, `classic`, or `runtime`. |
@@ -35,7 +35,7 @@ Reads return rows in ascending sequence order. Omit `--limit` to get up to 200 r
 
 `--fields=seq,text` projects the named row keys. Names are case-sensitive, comma-separated, and trimmed. Unknown keys are rejected with an error listing known keys. A known optional field is omitted from a row when absent. The reply stays JSON for reads and NDJSON for follow. The cursor still uses the last delivered event's sequence when you omit `seq` from the projection.
 
-Reads, follow and `errors` use the calling run (`--run-id=<id>`, then `PKB_RUN_ID`, then the protocol host run). Run IDs name directories and follow the platform's path matching rules. For a run without capture settings, a first scoped read or follow starts observing future events on the attached page with all configured kinds. Use `--shared` for the combined view, including earlier activity outside your run's capture. Use the same view and filters when resuming a follow.
+Reads, follow and `errors` use the calling run (`--run-id=<id>`, then `PKB_RUN_ID`, then the protocol host run). Run IDs name directories and follow the platform's path matching rules. A run without an explicit `--start` capture observes the kinds named on a scoped read or follow, or every kind when the read names none. Later page events of those kinds are copied to that run, and the combined view uses the same `run` for a kind that run named. An explicit `--start` keeps its kinds. Use `--shared` for the combined view, including activity captured earlier by another run. Use the same view and filters when resuming a follow.
 
 `--start --kinds=...` sets the run's capture kinds for future events without restarting the backend and returns a start cursor. On a read, `--kinds` filters the reply. `net --capture-bodies`, `logpoint`, `dialogs` and `--dom` add their page event kinds to the caller's capture. `--status` reports the requested run or the first explicit capture, with the original host run in `hostRun`.
 

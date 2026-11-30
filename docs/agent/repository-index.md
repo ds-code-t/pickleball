@@ -160,6 +160,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-for-layer.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129-wait-since.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-chat-history.md`
+- `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-event-attribution.md`
 - `docs/maintainer/3.0.0-hcr-fixes/hcr-1129b-roadmap.md`
 - `docs/maintainer/3.0.0-hcr-fixes/one-card-store.md`
 - `docs/maintainer/3.0.0-hcr-fixes/per-run-streams.md`
@@ -1115,6 +1116,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/browser/proto/CallerRunTest.java`
 - `src/test/java/tools/dscode/browser/proto/ConsumerFixesP2TabTest.java`
 - `src/test/java/tools/dscode/browser/proto/ConsumerFixesP3ProtoTest.java`
+- `src/test/java/tools/dscode/browser/proto/EventAttributionTest.java`
 - `src/test/java/tools/dscode/browser/proto/NetworkTargetsTest.java`
 - `src/test/java/tools/dscode/browser/proto/OwnStorageFilterTest.java`
 - `src/test/java/tools/dscode/browser/proto/RouteModifyBodyTest.java`
