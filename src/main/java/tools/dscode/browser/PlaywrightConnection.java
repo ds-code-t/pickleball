@@ -95,7 +95,7 @@ public final class PlaywrightConnection implements AutoCloseable {
             if (port > 0) DebugPortOwner.attach(port, "playwright", Path.of("").toAbsolutePath());
             Playwright playwright = null;
             try {
-                playwright = Playwright.create(new Playwright.CreateOptions().setEnv(BrowserVersionResolver.playwrightEnv()));
+                playwright = Playwright.create(new Playwright.CreateOptions().setEnv(PlaywrightNodeCache.withNode(BrowserVersionResolver.playwrightEnv())));
                 Browser browser = playwright.chromium().connectOverCDP(key, new BrowserType.ConnectOverCDPOptions().setTimeout(15_000));
                 BrowserLog.info("playwright", "connectOverCDP " + redact(key));
                 PlaywrightConnection made = new PlaywrightConnection(key, playwright, browser, port);
