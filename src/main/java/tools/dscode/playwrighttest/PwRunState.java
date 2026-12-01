@@ -37,6 +37,10 @@ public final class PwRunState {
 
     public record Outcome(String status, int total, int passed, int failed, int skipped, int flaky, int interrupted,
                           String error, String fix) {
+        Outcome failedWith(String why, String what) {
+            return new Outcome("FAILED", total, passed, failed, skipped, flaky, interrupted, why, what);
+        }
+
         public boolean isFailed() {
             return "FAILED".equals(status);
         }

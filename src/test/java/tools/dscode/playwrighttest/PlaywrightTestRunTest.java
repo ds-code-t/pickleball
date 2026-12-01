@@ -1,5 +1,6 @@
 package tools.dscode.playwrighttest;
 
+import io.cucumber.core.runner.StepData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import tools.dscode.store.StoreScope;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -215,6 +217,121 @@ class PlaywrightTestRunTest {
                 new PwRunner.Context(project, null, false, null, null, Map.of()));
         assertEquals("PASSED", result.status(), result.outcome().toString());
         assertTrue(result.notes().stream().anyMatch(note -> note.contains("parent timeout raised to 20500 ms")), result.notes().toString());
+    }
+
+    @Test
+    void aSleepingTestIsStoppedAtThePickleballStepCap() throws Exception {
+        write("playwright.config.ts", """
+                import { defineConfig } from '@playwright/test';
+                export default defineConfig({ testDir: './specs', timeout: 5000 });
+                """);
+        // The test lifts its own timeout at run time, so only the step cap can stop it.
+        write("specs/sleep.spec.ts", """
+                import { test } from '@playwright/test';
+                import fs from 'node:fs';
+                test('sleeps past the step cap', async () => {
+                  test.setTimeout(0);
+                  for (let i = 0; i < 180; i++) {
+                    fs.appendFileSync('heartbeat.txt', 'x');
+                    await new Promise((r) => setTimeout(r, 250));
+                  }
+                });
+                """);
+        long started = System.nanoTime();
+        RunResult result = runCapped(Duration.ofSeconds(15), "When I run playwright tests specs/sleep.spec.ts");
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertEquals(Status.FAILED, result.status(), result.toString());
+        String message = steps(result).getFirst().message();
+        assertTrue(message.contains("error:") && message.contains("pkb_stepMaxTime (15s)"), message);
+        assertTrue(message.contains("fix: raise pkb_stepMaxTime"), message);
+        assertTrue(millis < 30_000, "stopped at the 15 s cap, took " + millis + " ms");
+        long beats = Files.size(project.resolve("heartbeat.txt"));
+        assertTrue(beats > 0, "the test really ran");
+        Thread.sleep(1500);
+        assertEquals(beats, Files.size(project.resolve("heartbeat.txt")), "the runner and its worker were stopped");
+    }
+
+    @Test
+    void aPlaywrightBudgetOverTheStepCapFailsAtOnceAndNamesBothTimeouts() throws Exception {
+        write("playwright.config.ts", """
+                import { defineConfig } from '@playwright/test';
+                export default defineConfig({ testDir: './specs', timeout: 120000 });
+                """);
+        write("specs/long.spec.ts", """
+                import { test } from '@playwright/test';
+                import fs from 'node:fs';
+                test('long budget', async () => {
+                  await new Promise((r) => setTimeout(r, 45000));
+                  fs.writeFileSync('finished.txt', 'x');
+                });
+                """);
+        long started = System.nanoTime();
+        RunResult result = runCapped(Duration.ofSeconds(30), "When I run playwright tests specs/long.spec.ts");
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertEquals(Status.FAILED, result.status(), result.toString());
+        String message = steps(result).getFirst().message();
+        assertTrue(message.contains("error: playwright test needs up to 120000 ms"), message);
+        assertTrue(message.contains("pkb_stepMaxTime (30s)"), message);
+        assertTrue(message.contains("fix: raise pkb_stepMaxTime") && message.contains("Playwright timeout"), message);
+        assertTrue(millis < 25_000, "failed once the budget was known, took " + millis + " ms");
+        assertFalse(Files.exists(project.resolve("finished.txt")));
+    }
+
+    @Test
+    void aTimeoutInTheStepTextOverTheCapFailsBeforeTheRunnerStarts() throws Exception {
+        config("specs");
+        write("specs/never.spec.ts", """
+                import { test } from '@playwright/test';
+                import fs from 'node:fs';
+                fs.writeFileSync('loaded.txt', 'x');
+                test('never', async () => {});
+                """);
+        RunResult result = runCapped(Duration.ofSeconds(60), "When I run playwright tests specs/never.spec.ts with global timeout 90000");
+        assertEquals(Status.FAILED, result.status(), result.toString());
+        String message = steps(result).getFirst().message();
+        assertTrue(message.contains("error: playwright test needs up to 90000 ms"), message);
+        assertTrue(message.contains("pkb_stepMaxTime (1m)"), message);
+        assertTrue(message.contains("before the runner started"), message);
+        assertFalse(Files.exists(project.resolve("loaded.txt")), "no spec file was loaded");
+
+        RunResult retried = runCapped(Duration.ofSeconds(60),
+                "When I run playwright tests specs/never.spec.ts with timeout 40000 with 1 retries");
+        assertEquals(Status.FAILED, retried.status(), retried.toString());
+        assertTrue(steps(retried).getFirst().message().contains("error: playwright test needs up to 80000 ms"),
+                steps(retried).getFirst().message());
+    }
+
+    @Test
+    void timeoutsInsideTheStepCapLetPlaywrightFinishAndReport() throws Exception {
+        write("playwright.config.ts", """
+                import { defineConfig } from '@playwright/test';
+                export default defineConfig({ testDir: './specs', timeout: 6000 });
+                """);
+        write("specs/inside.spec.ts", """
+                import { test } from '@playwright/test';
+                test('sleeps inside its timeout', async () => { await new Promise((r) => setTimeout(r, 2000)); });
+                """);
+        write("specs/own.spec.ts", """
+                import { test } from '@playwright/test';
+                test('passes its own timeout', async () => { await new Promise((r) => setTimeout(r, 30000)); });
+                """);
+        RunResult passed = runCapped(Duration.ofSeconds(30), "When I run playwright tests specs/inside.spec.ts");
+        assertEquals(Status.PASSED, passed.status(), passed.toString());
+        // The budget fits the cap even though budget plus the default 60 s grace does not.
+        RunResult own = runCapped(Duration.ofSeconds(30), "When I run playwright tests specs/own.spec.ts");
+        assertEquals(Status.FAILED, own.status(), own.toString());
+        String message = steps(own).getFirst().message();
+        assertTrue(message.contains("error: 1 of 1 playwright tests failed"), message);
+        assertFalse(message.contains("pkb_stepMaxTime"), message);
+    }
+
+    private RunResult runCapped(Duration cap, String step) {
+        Duration previous = StepData.overrideTimeout(cap);
+        try {
+            return run(step);
+        } finally {
+            StepData.restoreTimeout(previous);
+        }
     }
 
     @Test

@@ -8,6 +8,8 @@ import tools.dscode.store.StoreNestedSteps;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -40,7 +42,8 @@ public final class PwStep {
         StoreNestedSteps store = StoreNestedSteps.forCurrentStep();
         PwRunner.Result result;
         try {
-            result = PwRunner.run(options, new PwRunner.Context(project, endpoint, owned, PwStep::executeStep, store, Map.of()));
+            result = PwRunner.run(options,
+                    new PwRunner.Context(project, endpoint, owned, PwStep::executeStep, store, Map.of(), stepCap()));
         } finally {
             if (store != null) store.close();
         }
@@ -76,6 +79,23 @@ public final class PwStep {
         } catch (RuntimeException | LinkageError failure) {
             return text;
         }
+    }
+
+    /** The cap on the running step, counted from when that step started. */
+    private static PwRunner.StepCap stepCap() {
+        Instant started = Instant.now();
+        Duration own = null;
+        try {
+            io.cucumber.core.runner.CurrentScenarioState state = io.cucumber.core.runner.GlobalState.getCurrentScenarioState();
+            io.cucumber.core.runner.StepExtension step = state == null ? null : state.getCurrentStep();
+            if (step != null) {
+                own = step.stepTimeoutSeconds;
+                if (step.startTime != null) started = step.startTime;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // No running scenario: the run-wide cap still applies.
+        }
+        return PwRunner.StepCap.of(io.cucumber.core.runner.StepData.effectiveTimeout(), own, started);
     }
 
     private static WebDriver currentDriver() {

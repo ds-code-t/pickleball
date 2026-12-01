@@ -12,6 +12,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -35,9 +36,52 @@ public final class PwRunner {
     private PwRunner() {
     }
 
-    /** How the run is attached to pickleball. */
+    /** How the run is attached to pickleball. {@code cap} is the parent step's time limit, or null outside a step. */
     public record Context(Path project, String cdpEndpoint, boolean browserOwned, PwBridge.Executor bridge,
-                          StoreNestedSteps store, Map<String, String> env) {
+                          StoreNestedSteps store, Map<String, String> env, StepCap cap) {
+        public Context(Path project, String cdpEndpoint, boolean browserOwned, PwBridge.Executor bridge,
+                       StoreNestedSteps store, Map<String, String> env) {
+            this(project, cdpEndpoint, browserOwned, bridge, store, env, null);
+        }
+    }
+
+    /**
+     * The pickleball step's own time limit: {@code pkb_stepMaxTime}, or a shorter {@code timeout_seconds} on the
+     * step. The runner is stopped at this limit, so it never runs on under a step that already failed.
+     */
+    public record StepCap(Duration limit, Instant started, String name) {
+        /** The tighter of the two limits, or null when neither applies. A negative limit is unlimited. */
+        static StepCap of(Duration runWide, Duration ownStep, Instant started) {
+            boolean wide = runWide != null && !runWide.isNegative();
+            boolean own = ownStep != null && !ownStep.isNegative();
+            if (own && (!wide || ownStep.compareTo(runWide) < 0)) return new StepCap(ownStep, started, "timeout_seconds");
+            return wide ? new StepCap(runWide, started, "pkb_stepMaxTime") : null;
+        }
+
+        long endsAt() {
+            return started.toEpochMilli() + Math.min(limit.toMillis(), Long.MAX_VALUE / 4);
+        }
+
+        String label() {
+            long millis = limit.toMillis();
+            String text = millis % 1000 != 0 ? millis + "ms" : millis % 60_000 != 0 ? millis / 1000 + "s" : millis / 60_000 + "m";
+            return name + " (" + text + ")";
+        }
+
+        String overBudgetError(long needed, long remaining, String what) {
+            return "error: playwright test needs up to " + needed + " ms (its Playwright timeout), more than the "
+                    + Math.max(0, remaining) + " ms left of " + label() + " for this step; " + what;
+        }
+
+        String reachedError() {
+            return "error: the playwright test run reached the pickleball step cap " + label() + " and was stopped";
+        }
+
+        String fix() {
+            String raise = "pkb_stepMaxTime".equals(name) ? name : name + " (and pkb_stepMaxTime if it is lower)";
+            return "fix: raise " + raise + " above the Playwright timeout, or lower the Playwright timeout or globalTimeout, "
+                    + "or select fewer tests";
+        }
     }
 
     public record Result(PwRunState.Outcome outcome, PwRunState state, int exitCode, Path runDir, Path log,
@@ -94,7 +138,23 @@ public final class PwRunner {
                 : options.timeoutMs != null && options.timeoutMs > 0 ? options.timeoutMs * ((options.retries == null ? 0 : options.retries) + 1L) : 0;
         long allowed = Math.max(configured, known + grace);
         if (allowed > configured) notes.add("parent timeout raised to " + allowed + " ms so it exceeds the Playwright timeouts");
-        long deadline = started + allowed;
+        StepCap cap = context.cap();
+        // Stop just short of the cap, so this run reports why before the step watchdog does.
+        long capDeadline = cap == null ? Long.MAX_VALUE
+                : cap.endsAt() - Math.min(500L, Math.max(0, cap.endsAt() - started) / 20);
+        if (cap != null) {
+            long remaining = cap.endsAt() - started;
+            long global = options.globalTimeoutMs == null ? 0 : options.globalTimeoutMs;
+            if (remaining <= 0 || global > remaining) {
+                String error = global > remaining
+                        ? cap.overBudgetError(global, remaining, "it failed before the runner started")
+                        : "error: no time is left of " + cap.label() + " for this step; it failed before the runner started";
+                return refused(error, cap.fix(), state, runDir, log, command, notes);
+            }
+        }
+        long deadline = Math.min(started + allowed, capDeadline);
+        long overBudget = 0;
+        long overBudgetRemaining = 0;
         boolean timedOut = false;
         int exit;
         PwBridge bridge = null;
@@ -114,10 +174,18 @@ public final class PwRunner {
                 offset = drain(events, offset, partial, state, recorder);
                 if (!budgetSet && state.begun) {
                     budgetSet = true;
-                    long needed = budget(state, options) + grace;
-                    if (needed > deadline - started) {
-                        deadline = started + needed;
-                        notes.add("parent timeout raised to " + needed + " ms so it exceeds the Playwright timeouts");
+                    long playwright = budget(state, options);
+                    long remaining = cap == null ? Long.MAX_VALUE : cap.endsAt() - System.currentTimeMillis();
+                    if (playwright > remaining && !state.tests.isEmpty() && bounded(state, options)) {
+                        overBudget = playwright;
+                        overBudgetRemaining = remaining;
+                        kill(process);
+                        break;
+                    }
+                    long raised = Math.min(started + playwright + grace, capDeadline);
+                    if (raised > deadline) {
+                        deadline = raised;
+                        notes.add("parent timeout raised to " + (raised - started) + " ms so it exceeds the Playwright timeouts");
                     }
                 }
                 if (!process.isAlive()) break;
@@ -144,6 +212,11 @@ public final class PwRunner {
         }
         if (!state.begun) state.appendStderr(tail(log));
         PwRunState.Outcome outcome = state.decide(exit, timedOut, deadline - started, options.failOnFlaky, options.passWithNoTests);
+        if (overBudget > 0) {
+            outcome = outcome.failedWith(cap.overBudgetError(overBudget, overBudgetRemaining, "the runner was stopped"), cap.fix());
+        } else if (timedOut && deadline == capDeadline) {
+            outcome = outcome.failedWith(cap.reachedError(), cap.fix());
+        }
         List<String> artifacts = new ArrayList<>(recorder.artifacts());
         String html = htmlReport(state, started);
         if (html != null) {
@@ -159,6 +232,26 @@ public final class PwRunner {
         }
         writeSummary(runDir, outcome, exit, command, notes, artifacts, state);
         return new Result(outcome, state, exit, runDir, log, artifacts, notes, command);
+    }
+
+    /** A run that failed before the runner was launched. */
+    private static Result refused(String error, String fix, PwRunState state, Path runDir, Path log,
+                                  List<String> command, List<String> notes) {
+        PwRunState.Outcome outcome = new PwRunState.Outcome("FAILED", 0, 0, 0, 0, 0, 0, error, fix);
+        try {
+            Files.writeString(log, error + "\n" + fix + "\n", StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            // The step failure still carries the error and the fix.
+        }
+        writeSummary(runDir, outcome, -1, command, notes, List.of(), state);
+        return new Result(outcome, state, -1, runDir, log, List.of(), notes, command);
+    }
+
+    /** False when Playwright sets no limit (timeout 0 and no globalTimeout), so there is no budget to compare. */
+    private static boolean bounded(PwRunState state, PwOptions options) {
+        if (options.globalTimeoutMs != null && options.globalTimeoutMs > 0 || state.globalTimeout > 0) return true;
+        if (options.timeoutMs != null) return options.timeoutMs > 0;
+        return state.maxTestTimeout > 0;
     }
 
     /** The project's own {@code @playwright/test} when it is the pinned version, else the shipped one. */
