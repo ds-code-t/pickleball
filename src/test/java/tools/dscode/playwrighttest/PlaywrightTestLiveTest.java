@@ -196,6 +196,55 @@ class PlaywrightTestLiveTest {
         PwLiveGlue.driver.getTitle();
     }
 
+    @Test
+    void aFirefoxOrWebkitProjectCannotPassOnTheSharedPickleballChrome() throws Exception {
+        String url = startChrome();
+        write("playwright.config.ts", """
+                import { defineConfig, devices } from '@playwright/test';
+                export default defineConfig({ testDir: './e2e', projects: [
+                  { name: 'chromium', use: { browserName: 'chromium' } },
+                  { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+                  { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+                  { name: 'webkit', use: { browserName: 'webkit' } },
+                  { name: 'moz-channel', use: { channel: 'moz-firefox' } },
+                  { name: 'moz-launch', use: { launchOptions: { channel: 'moz-firefox' } } },
+                  { name: 'firefox-binary', use: { launchOptions: { executablePath: 'C:/browsers/firefox.exe' } } },
+                ] });
+                """);
+        write("e2e/label.spec.ts", """
+                import { test, expect } from '@pickleball/playwright';
+                test('through pkbPage', async ({ pkbPage, pkbVars }) => {
+                  await pkbPage.goto(pkbVars.page);
+                  await expect(pkbPage).toHaveTitle('PwPage');
+                });
+                test('through page', async ({ page, pkbVars }) => {
+                  await page.goto(pkbVars.page);
+                  await expect(page).toHaveTitle('PwPage');
+                });
+                """);
+        String endpoint = tools.dscode.browser.PlaywrightConnection.endpointFor(PwLiveGlue.driver);
+        for (String name : List.of("chromium", "chrome")) {
+            PwRunner.Result result = shared(endpoint, "e2e/label.spec.ts in project " + name + " with var page=" + url);
+            assertEquals("PASSED", result.status(), name + " " + result.outcome());
+            assertEquals(2, result.outcome().passed(), name);
+        }
+        for (String name : List.of("firefox", "webkit", "moz-channel", "moz-launch", "firefox-binary")) {
+            PwRunner.Result result = shared(endpoint, "e2e/label.spec.ts in project " + name + " with var page=" + url);
+            assertEquals("FAILED", result.status(), name + " must not pass on Chrome: " + result.outcome());
+            assertEquals(0, result.outcome().passed(), name + " " + result.outcome());
+            assertTrue(result.outcome().error().startsWith("error: playwright project '" + name + "' asks for "),
+                    name + " " + result.outcome().error());
+            assertTrue(result.outcome().error().contains("pickleball Chrome"), result.outcome().error());
+            assertTrue(result.outcome().fix().startsWith("fix:"), result.outcome().fix());
+        }
+        PwLiveGlue.driver.getTitle();
+    }
+
+    private PwRunner.Result shared(String endpoint, String selection) {
+        return PwRunner.run(PwOptions.parse(selection),
+                new PwRunner.Context(project, endpoint, true, null, null, java.util.Map.of()));
+    }
+
     private List<String> artifacts() throws Exception {
         List<String> found = new ArrayList<>();
         try (tools.dscode.store.StoreDatabase database = tools.dscode.store.StoreDatabase.open(project)) {

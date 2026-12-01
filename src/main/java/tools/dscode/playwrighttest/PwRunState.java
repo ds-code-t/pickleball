@@ -170,6 +170,10 @@ public final class PwRunState {
             return new Outcome("FAILED", total, passed, failed, skipped, flaky, interrupted,
                     "error: Playwright needs a browser that is not installed: " + browser, NO_BROWSER_FIX);
         }
+        String[] refused = sharedBrowserRefusal();
+        if (refused != null) {
+            return new Outcome("FAILED", total, passed, failed, skipped, flaky, interrupted, refused[0], refused[1]);
+        }
         if (failed > 0) {
             String test = firstFailing();
             return new Outcome("FAILED", total, passed, failed, skipped, flaky, interrupted,
@@ -216,6 +220,17 @@ public final class PwRunState {
             }
         }
         return "";
+    }
+
+    /** The error and fix lines when the pickleball fixtures refused a project on the shared Chrome. */
+    private String[] sharedBrowserRefusal() {
+        for (String message : firstError.values()) {
+            int start = message.indexOf("error: playwright project '");
+            if (start < 0 || !message.contains("shares the pickleball Chrome")) continue;
+            String[] lines = message.substring(start).split("\\R");
+            if (lines.length > 1 && lines[1].startsWith("fix:")) return new String[] {lines[0].strip(), lines[1].strip()};
+        }
+        return null;
     }
 
     private String browserMissing() {

@@ -37,11 +37,33 @@ function guard(browser) {
   return browser;
 }
 
+const CHROMIUM_CHANNEL = /^(chromium|chrome|msedge)(-|$)/;
+const OTHER_BINARY = /firefox|webkit|safari|playwright\.(exe|sh|cmd)$/i;
+
+// The shared browser is pickleball's Chrome. A project that asks for another browser would run on that
+// Chrome and report a result under the wrong label, so it fails before connecting.
+function refuseOtherBrowser(project, browserName, channel, launchOptions) {
+  const options = launchOptions || {};
+  let asked = '';
+  if (browserName && browserName !== 'chromium') asked = "browserName '" + browserName + "'";
+  for (const value of [channel, options.channel]) {
+    if (!asked && value && !CHROMIUM_CHANNEL.test(value)) asked = "channel '" + value + "'";
+  }
+  const executable = String(options.executablePath || '').split(/[\\/]/).pop();
+  if (!asked && OTHER_BINARY.test(executable)) asked = "executablePath '" + options.executablePath + "'";
+  if (!asked) return;
+  throw new Error("error: playwright project '" + project + "' asks for " + asked
+    + ', but this run shares the pickleball Chrome over CDP, so its tests would run on that Chrome\n'
+    + 'fix: select a chromium or chrome project (in project <name>), or run this project in a scenario '
+    + 'with no open pickleball browser and no pkb_cdp_endpoint');
+}
+
 const fixtures = {
   pkbVars: [async ({}, use) => { await use(vars); }, { scope: 'worker' }],
   pkbCdpEndpoint: [async ({}, use) => { await use(endpoint); }, { scope: 'worker' }],
-  pkbBrowser: [async ({ playwright }, use) => {
+  pkbBrowser: [async ({ playwright, browserName, channel, launchOptions }, use, workerInfo) => {
     if (!endpoint) throw new Error(NO_ENDPOINT);
+    refuseOtherBrowser(workerInfo.project.name, browserName, channel, launchOptions);
     const browser = await playwright.chromium.connectOverCDP(endpoint);
     if (owned) guard(browser);
     await use(browser);
