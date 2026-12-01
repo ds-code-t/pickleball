@@ -1362,7 +1362,9 @@ def pkbLiveTestClasses = [
     'tools.dscode.launcher.HcrLiveFixesTest',
     'tools.dscode.store.StoreEntityUsageTest',
     // HCR-72 r2: Windows Notepad is single-instance.
-    'tools.dscode.launcher.NotepadSnapLiveTest'
+    'tools.dscode.launcher.NotepadSnapLiveTest',
+    // Playwright Test on a live pickleball Chrome over CDP.
+    'tools.dscode.playwrighttest.PlaywrightTestLiveTest'
 ]
 def pkbLiveTestSimple = pkbLiveTestClasses.collect { String fqcn -> fqcn.substring(fqcn.lastIndexOf('.') + 1) } as Set
 
@@ -1418,7 +1420,7 @@ if (pkbTestForksRaw == null || pkbTestForksRaw.toString().trim().isEmpty()) {
 }
 
 // -Ppkb.test.liveForks is maxParallelForks for :testLive only. Default 1.
-// The 73 live/contention classes must not inherit -Ppkb.test.forks.
+// The 74 live/contention classes must not inherit -Ppkb.test.forks.
 def pkbTestLiveForksRaw = findProperty('pkb.test.liveForks')
 int pkbTestLiveForks
 if (pkbTestLiveForksRaw == null || pkbTestLiveForksRaw.toString().trim().isEmpty()) {
@@ -1546,7 +1548,7 @@ def pkbExclusiveLiveOrSerial = { String pattern ->
 
 tasks.register('testLive', Test) {
     group = 'verification'
-    description = 'Parallel-unsafe live/contention classes (73). Runs after :test at -Ppkb.test.liveForks (default 1).'
+    description = 'Parallel-unsafe live/contention classes (74). Runs after :test at -Ppkb.test.liveForks (default 1).'
     useJUnitPlatform {
         includeEngines 'junit-jupiter'
     }
@@ -1611,7 +1613,7 @@ gradle.taskGraph.whenReady { graph ->
         if (taskPatterns != null) patterns.addAll(taskPatterns)
     }
     if (patterns.isEmpty()) {
-        logger.lifecycle('testLive running the 73 live/contention classes after :test')
+        logger.lifecycle('testLive running the 74 live/contention classes after :test')
         logger.lifecycle('testSerial running SuiteDualRunTest after :testLive')
         return
     }
