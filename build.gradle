@@ -1365,7 +1365,9 @@ def pkbLiveTestClasses = [
     'tools.dscode.launcher.NotepadSnapLiveTest',
     // Playwright Test on a live pickleball Chrome over CDP.
     'tools.dscode.playwrighttest.PlaywrightTestLiveTest',
-    'tools.dscode.launcher.PlaywrightWorkbenchPageTest'
+    'tools.dscode.launcher.PlaywrightWorkbenchPageTest',
+    // Its own headless Chrome keeps writing its profile under load, so temp-dir cleanup fails in the parallel pool.
+    'tools.dscode.launcher.PlaywrightSpecIngestLiveTest'
 ]
 def pkbLiveTestSimple = pkbLiveTestClasses.collect { String fqcn -> fqcn.substring(fqcn.lastIndexOf('.') + 1) } as Set
 

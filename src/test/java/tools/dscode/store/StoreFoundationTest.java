@@ -72,7 +72,7 @@ class StoreFoundationTest {
                     "passed", "failed", "note", "sandbox", "git_commit", "feature_path",
                     "commit_sha", "head_id", "parent_commit", "parent_head_id"
             ), columns(database, "runs"));
-            assertEquals(Set.of("id", "run_id", "logged_at", "entity", "message", "sandbox", "status"),
+            assertEquals(Set.of("id", "run_id", "logged_at", "entity", "message", "sandbox", "status", "step_exec_id", "nested_id"),
                     columns(database, "run_logs"));
             assertTrue(columns(database, "step_definitions").containsAll(Set.of(
                     "definition_id", "language", "pattern", "method_name", "source_path",

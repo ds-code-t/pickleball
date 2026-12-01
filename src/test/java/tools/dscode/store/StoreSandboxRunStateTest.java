@@ -51,6 +51,14 @@ class StoreSandboxRunStateTest {
                     * INFO: amount is 1
                     * ASSERT: "1" equals "1"
                 """);
+        // A Playwright Test step, so the run also writes nested run history.
+        Files.writeString(features.resolve("pay.feature"),
+                "    * I run playwright tests nested.spec.ts\n", java.nio.file.StandardOpenOption.APPEND);
+        Files.writeString(project.resolve("playwright.config.ts"),
+                "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './checks' });\n");
+        Files.createDirectories(project.resolve("checks"));
+        Files.writeString(project.resolve("checks/nested.spec.ts"),
+                "import { test } from '@playwright/test';\ntest('nested row', async () => {});\n");
         assertEquals(0, cli("store", "hydrate", "--project=" + project).code);
         StoreScope.clear();
         assertEquals(0, cli("store", "sandbox", "create", "alpha", "--mode=copy", "--project=" + project).code);
