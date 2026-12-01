@@ -108,4 +108,33 @@ class PlaywrightTestIngestTest {
         String log = Files.readString(project.resolve(".pickleball/engine/engine.log"), StandardCharsets.UTF_8);
         assertTrue(log.contains("playwright spec src/test/resources/features/checkout.spec.ts tests=2"), log);
     }
+
+    @Test
+    void beforeEachAndAfterEachAreKeptAndSkippedTestsAreNotStoredAsRunnable() {
+        PlaywrightTestIngest.Parsed parsed = PlaywrightTestIngest.parse("""
+                test.describe("cart", () => {
+                  test.beforeEach(async ({ page }) => {
+                    await page.goto("https://example.test/cart");
+                  });
+                  test.afterEach(async ({ page }) => {
+                    await page.goto("https://example.test/done");
+                  });
+                  test("adds", async ({ page }) => {
+                    await page.goto("https://example.test/add");
+                  });
+                  test.skip("later", async ({ page }) => {
+                    await page.goto("https://example.test/later");
+                  });
+                  test.fixme("broken", async ({ page }) => {
+                    await page.goto("https://example.test/broken");
+                  });
+                });
+                """);
+        assertEquals(1, parsed.tests().size(), parsed.tests().toString());
+        PlaywrightTestIngest.TestDraft adds = parsed.tests().getFirst();
+        assertEquals("adds", adds.name());
+        assertEquals(List.of("beforeEach", "*", "afterEach"), adds.keywords(), adds.toString());
+        assertTrue(adds.lines().toString().contains("example.test/cart"), adds.lines().toString());
+        assertTrue(adds.lines().toString().contains("example.test/done"), adds.lines().toString());
+    }
 }

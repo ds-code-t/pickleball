@@ -389,12 +389,14 @@ public final class PlaywrightTestIngest {
         if (source.charAt(cursor) == '.') {
             int name = skipTrivia(source, cursor + 1, limit);
             if (memberAt(source, name, "describe")) return followedByParen(source, name + 8, limit) ? "describe" : null;
-            if (memberAt(source, name, "beforeEach")) return followedByParen(source, name + 11, limit) ? "beforeEach" : null;
-            if (memberAt(source, name, "afterEach")) return followedByParen(source, name + 10, limit) ? "afterEach" : null;
+            if (memberAt(source, name, "beforeEach")) return followedByParen(source, name + 10, limit) ? "beforeEach" : null;
+            if (memberAt(source, name, "afterEach")) return followedByParen(source, name + 9, limit) ? "afterEach" : null;
             if (memberAt(source, name, "beforeAll")) return followedByParen(source, name + 9, limit) ? "beforeAll" : null;
             if (memberAt(source, name, "afterAll")) return followedByParen(source, name + 8, limit) ? "afterAll" : null;
             if (memberAt(source, name, "only")) return followedByParen(source, name + 4, limit) ? "test" : null;
-            if (memberAt(source, name, "skip")) return followedByParen(source, name + 4, limit) ? "test" : null;
+            // A skipped or fixme test is not stored as a runnable scenario.
+            if (memberAt(source, name, "skip")) return followedByParen(source, name + 4, limit) ? "skip" : null;
+            if (memberAt(source, name, "fixme")) return followedByParen(source, name + 5, limit) ? "skip" : null;
             return null;
         }
         if (source.charAt(cursor) == '(') return "test";
@@ -831,7 +833,7 @@ public final class PlaywrightTestIngest {
     private record SpecFile(String path, String text, int enabled) {
     }
 
-    private record Line(int line, String text) {
+    record Line(int line, String text) {
     }
 
     private record Hook(String kind, List<Line> lines) {
