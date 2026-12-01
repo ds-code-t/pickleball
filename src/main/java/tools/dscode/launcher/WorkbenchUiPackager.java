@@ -22,12 +22,20 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Copies {@code workbench-ui} into {@code META-INF/pickleball/workbench-ui}.
+ * Copies {@code workbench-ui} into {@code META-INF/pickleball/workbench-ui}, and {@code playwright-test}
+ * into {@code META-INF/pickleball/playwright-test}.
  * An empty lockfile skips npm. A lockfile that names packages runs {@code npm ci}
  * with the driver-bundle Node and a checksum-pinned npm CLI, then checks licenses.
+ * The Playwright Test tree also gets {@code pkb/} as {@code node_modules/@pickleball/playwright},
+ * a check that {@code @playwright/test}, {@code playwright}, and {@code playwright-core} are
+ * {@value #PLAYWRIGHT_VERSION} with no browser inside, and a {@code pkb-tree.sha256} of the copied tree.
  */
 public final class WorkbenchUiPackager {
     static final String NPM_VERSION = "10.9.2";
+    public static final String PLAYWRIGHT_VERSION = "1.65.1";
+    public static final List<String> PLAYWRIGHT_PACKAGES = List.of("@playwright/test", "playwright", "playwright-core");
+    public static final String PLAYWRIGHT_TREE = "playwright-test";
+    public static final String TREE_HASH = "pkb-tree.sha256";
     static final String NPM_SHA256 = "5cd1e5ab971ea6333f910bc2d50700167c5ef4e66da279b2a3efc874c6b116e4";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> ALLOWED = Set.of(
@@ -45,7 +53,9 @@ public final class WorkbenchUiPackager {
             System.exit(2);
         }
         Path cache = args.length >= 3 ? Path.of(args[2]) : Path.of(System.getProperty("user.home", ""), ".gradle");
-        int code = packageUi(Path.of(args[0]), Path.of(args[1]), cache);
+        int code = args.length >= 4 && PLAYWRIGHT_TREE.equals(args[3])
+                ? packagePlaywrightTest(Path.of(args[0]), Path.of(args[1]), cache)
+                : packageUi(Path.of(args[0]), Path.of(args[1]), cache);
         if (code != 0) System.exit(code);
     }
 
@@ -79,6 +89,88 @@ public final class WorkbenchUiPackager {
         }
     }
 
+    /**
+     * Packages {@code playwright-test}: {@code npm ci} of the three pinned packages, the license gate,
+     * the version and no-browser check, the {@code @pickleball/playwright} overlay, and the tree hash.
+     */
+    static int packagePlaywrightTest(Path project, Path output, Path gradleUserHome) {
+        Path source = project.resolve(PLAYWRIGHT_TREE);
+        if (!Files.isRegularFile(source.resolve("package-lock.json")) || !Files.isDirectory(source.resolve("pkb"))) {
+            System.err.println("error: playwright-test/package-lock.json or playwright-test/pkb is missing");
+            System.err.println("fix: keep the playwright-test folder with its lockfile and pkb package in the project");
+            return 2;
+        }
+        Path destination = output.resolve("META-INF").resolve("pickleball").resolve(PLAYWRIGHT_TREE);
+        try {
+            int installed = npmCi(source, gradleUserHome);
+            if (installed != 0) return installed;
+            int licensed = licenses(source.resolve("node_modules"));
+            if (licensed != 0) return licensed;
+            String pinned = checkPlaywrightPackages(source.resolve("node_modules"));
+            if (pinned != null) {
+                System.err.println("error: " + pinned);
+                System.err.println("fix: pin @playwright/test, playwright, and playwright-core to " + PLAYWRIGHT_VERSION
+                        + " in playwright-test/package-lock.json and rerun the build");
+                return 2;
+            }
+            copyTree(source, destination, true);
+            deleteTree(destination.resolve("pkb"));
+            Path overlay = destination.resolve("node_modules").resolve("@pickleball").resolve("playwright");
+            copyTree(source.resolve("pkb"), overlay, true);
+            Files.writeString(destination.resolve(TREE_HASH), treeHash(destination) + "\n", StandardCharsets.UTF_8);
+            return 0;
+        } catch (IOException | InterruptedException | RuntimeException failure) {
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            System.err.println("error: " + (failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage()));
+            System.err.println("fix: run the playwrightTestPackages Gradle task");
+            return 1;
+        }
+    }
+
+    /** Null when the three packages are present at the pinned version and no browser build is inside; otherwise the problem. */
+    public static String checkPlaywrightPackages(Path modules) throws IOException {
+        for (String name : PLAYWRIGHT_PACKAGES) {
+            Path manifest = modules.resolve(name.replace('/', java.io.File.separatorChar)).resolve("package.json");
+            if (!Files.isRegularFile(manifest)) return name + " is not in " + modules;
+            String version = JSON.readTree(Files.readString(manifest, StandardCharsets.UTF_8)).path("version").asText("");
+            if (!PLAYWRIGHT_VERSION.equals(version)) return name + " is " + version + ", not " + PLAYWRIGHT_VERSION;
+        }
+        try (Stream<Path> walk = Files.walk(modules)) {
+            for (Path path : walk.toList()) {
+                String name = path.getFileName() == null ? "" : path.getFileName().toString();
+                if (name.equals("ms-playwright") || name.equals(".local-browsers")
+                        || name.equalsIgnoreCase("chrome.exe") || name.equalsIgnoreCase("headless_shell.exe")
+                        || name.equalsIgnoreCase("firefox.exe")) {
+                    return "a browser build is inside the packaged modules: " + modules.relativize(path);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** SHA-256 over the sorted relative paths and bytes of every file under {@code root}, except the hash file. */
+    public static String treeHash(Path root) throws IOException {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException failure) {
+            throw new IOException("SHA-256 is not available", failure);
+        }
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(root)) {
+            files = walk.filter(Files::isRegularFile)
+                    .filter(path -> !TREE_HASH.equals(root.relativize(path).toString()))
+                    .sorted(Comparator.comparing(path -> root.relativize(path).toString().replace('\\', '/')))
+                    .toList();
+        }
+        for (Path file : files) {
+            digest.update(root.relativize(file).toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(Files.readAllBytes(file));
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
     private static int npmCi(Path source, Path gradleUserHome) throws IOException, InterruptedException {
         Path node = PlaywrightNode.nodeBinary();
         if (node == null) {
@@ -99,6 +191,9 @@ public final class WorkbenchUiPackager {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(source.toFile());
         builder.environment().put("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
+        // The registry certificate may chain to a root only the OS trust store has.
+        String options = builder.environment().getOrDefault("NODE_OPTIONS", "");
+        if (!options.contains("--use-system-ca")) builder.environment().put("NODE_OPTIONS", (options + " --use-system-ca").trim());
         builder.redirectErrorStream(true);
         Process process = builder.start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

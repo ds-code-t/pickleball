@@ -32,6 +32,12 @@ Apache License 2.0:
 - Selenium
 - Playwright for Java and its driver-bundle (depends on; not bundled. The driver-bundle
   includes Node.js under the Node.js license)
+- Playwright Test: @playwright/test, playwright, and playwright-core 1.65.1 (bundled under
+  META-INF/pickleball/playwright-test/node_modules with their own LICENSE, NOTICE, and
+  ThirdPartyNotices.txt; run with the driver-bundle Node above. No browser is bundled.)
+  Playwright: Copyright (c) Microsoft Corporation. This software contains code derived from
+  the Puppeteer project (https://github.com/puppeteer/puppeteer), available under the
+  Apache 2.0 license.
 - Google Guava
 - Jackson Databind
 - Apache POI

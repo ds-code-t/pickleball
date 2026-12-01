@@ -851,6 +851,27 @@ tasks.register('verifyPlaywrightPackaging') {
             if (hit != null) {
                 throw new GradleException('Consumer shadow JAR must not ship Playwright or its driver bundle: ' + hit.name)
             }
+            // Playwright Test: the three npm packages at 1.65.1, @pickleball/playwright, the tree hash, and no browser build.
+            def prefix = 'META-INF/pickleball/playwright-test/'
+            ['@playwright/test', 'playwright', 'playwright-core'].each { pkg ->
+                def entry = zip.getEntry(prefix + 'node_modules/' + pkg + '/package.json')
+                if (entry == null) throw new GradleException('Consumer shadow JAR must ship ' + pkg + ' under ' + prefix)
+                def version = new groovy.json.JsonSlurper().parse(zip.getInputStream(entry)).version
+                if (version != '1.65.1') throw new GradleException(pkg + ' in the shadow JAR is ' + version + ', not 1.65.1')
+            }
+            ['node_modules/@playwright/test/cli.js', 'node_modules/@pickleball/playwright/reporter.js',
+             'node_modules/@pickleball/playwright/index.js', 'node_modules/@pickleball/playwright/resolve-hook.mjs',
+             'node_modules/playwright-core/ThirdPartyNotices.txt', 'pkb-tree.sha256'].each { name ->
+                if (zip.getEntry(prefix + name) == null) throw new GradleException('Consumer shadow JAR is missing ' + prefix + name)
+            }
+            def browser = zip.entries().find { entry ->
+                entry.name.startsWith(prefix) && (entry.name.contains('/ms-playwright/') || entry.name.contains('/.local-browsers/')
+                        || entry.name.toLowerCase().endsWith('/chrome.exe') || entry.name.toLowerCase().endsWith('/headless_shell.exe')
+                        || entry.name.toLowerCase().endsWith('/firefox.exe') || entry.name.endsWith('/node.exe'))
+            }
+            if (browser != null) throw new GradleException('Playwright Test packages must not include a browser or a second Node: ' + browser.name)
+            def size = zip.entries().findAll { it.name.startsWith(prefix) }.sum { it.size } ?: 0
+            logger.lifecycle("verifyPlaywrightPackaging playwright-test=1.65.1 bytes=${size} browsers=0")
         } finally {
             zip.close()
         }
@@ -1641,9 +1662,38 @@ tasks.register('workbenchUi', JavaExec) {
     outputs.dir(workbenchUiOut)
 }
 
+// Playwright Test (@playwright/test, playwright, playwright-core, all 1.65.1, Apache-2.0) plus
+// @pickleball/playwright, packaged into META-INF/pickleball/playwright-test by the same packager.
+// npm ci runs here at build time with the driver-bundle Node. Consumers never run npm.
+def playwrightTestOut = layout.buildDirectory.dir('generated/playwright-test')
+
+tasks.register('playwrightTestPackages', JavaExec) {
+    group = 'build'
+    description = 'npm ci of the pinned Playwright Test packages into META-INF/pickleball/playwright-test (no browser download).'
+    dependsOn tasks.named('ajcMain')
+    classpath = files(sourceSets.main.java.destinationDirectory) + sourceSets.main.compileClasspath
+    mainClass = 'tools.dscode.launcher.WorkbenchUiPackager'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    workingDir = layout.projectDirectory.asFile
+    args layout.projectDirectory.asFile.absolutePath, playwrightTestOut.get().asFile.absolutePath, gradle.gradleUserHomeDir.absolutePath, 'playwright-test'
+    environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+    def npmRegistry = System.getProperty('pkb_npm_registry')
+    if (npmRegistry) systemProperty 'pkb_npm_registry', npmRegistry
+    def npmRegistryEnv = System.getenv('PKB_NPM_REGISTRY')
+    if (npmRegistryEnv) environment 'PKB_NPM_REGISTRY', npmRegistryEnv
+    inputs.files(fileTree('playwright-test') {
+        exclude 'node_modules/**'
+    })
+    outputs.dir(playwrightTestOut)
+}
+
 tasks.named('processResources').configure {
     dependsOn tasks.named('workbenchUi')
     from(workbenchUiOut)
+    dependsOn tasks.named('playwrightTestPackages')
+    from(playwrightTestOut)
 }
 
 configurations.named("testRuntimeClasspath") {

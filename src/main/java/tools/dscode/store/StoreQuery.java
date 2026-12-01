@@ -64,9 +64,18 @@ public final class StoreQuery {
             String name,
             int line,
             String tags,
-            String description
+            String description,
+            String project,
+            String testKey,
+            boolean enabled
     ) {
+        public ScenarioRow(String path, int ord, String keyword, String name, int line, String tags, String description) {
+            this(path, ord, keyword, name, line, tags, description, "", "", true);
+        }
     }
+
+    /** Keyword of a {@code playwright_tests} catalog row in scenario listings. */
+    public static final String PLAYWRIGHT_TEST_KEYWORD = "Playwright Test";
 
     public record StepRow(
             String path,
@@ -233,6 +242,11 @@ public final class StoreQuery {
                     found.add(new ScenarioRow(
                             rows.getString(1), rows.getInt(2), rows.getString(3), rows.getString(4),
                             rows.getInt(5), rows.getString(6), rows.getString(7)));
+                }
+                int ord = 0;
+                for (StorePlaywrightCatalog.Entry entry : StorePlaywrightCatalog.entries(project, filter)) {
+                    found.add(new ScenarioRow(entry.filePath(), ++ord, PLAYWRIGHT_TEST_KEYWORD, entry.titlePath(), entry.line(),
+                            entry.tags(), entry.listTitle(), entry.project(), entry.key(), entry.enabled()));
                 }
                 return found;
             }
@@ -406,6 +420,12 @@ public final class StoreQuery {
         node.put("line", scenario.line());
         node.put("tags", scenario.tags() == null ? "" : scenario.tags());
         node.put("description", scenario.description() == null ? "" : scenario.description());
+        if (PLAYWRIGHT_TEST_KEYWORD.equals(scenario.keyword())) {
+            node.put("kind", "playwright-test");
+            node.put("project", scenario.project());
+            node.put("testKey", scenario.testKey());
+            node.put("enabled", scenario.enabled());
+        }
         return node;
     }
 

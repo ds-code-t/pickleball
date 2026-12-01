@@ -27,7 +27,7 @@ public final class SqlDialect {
             "runs", "run_logs", "scenario_executions", "step_executions", "entity_usages",
             "log_entity_links", "artifacts", "sandboxes",
             "run_snapshots", "run_snapshot_entities", "run_attributes", "snap_find_index",
-            "delta_archive");
+            "delta_archive", "nested_steps");
 
     /** The eleven {@code setAutoCommit(false)} sites, plus the schema commit. */
     public static final List<String> TRANSACTIONS = List.of(
@@ -414,6 +414,29 @@ public final class SqlDialect {
                 kind TEXT,
                 payload_json TEXT,
                 head_id TEXT
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS nested_steps (
+                nested_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                step_exec_id TEXT,
+                parent_id TEXT,
+                ord INTEGER NOT NULL,
+                depth INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                project TEXT NOT NULL DEFAULT '',
+                file_path TEXT NOT NULL DEFAULT '',
+                line INTEGER,
+                status TEXT NOT NULL,
+                error TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                sandbox TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (nested_id),
+                FOREIGN KEY (run_id) REFERENCES runs (run_id) ON DELETE CASCADE
             )
             """);
 

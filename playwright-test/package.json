@@ -1,0 +1,11 @@
+{
+  "name": "pickleball-playwright-test",
+  "private": true,
+  "version": "3.0.0",
+  "description": "Playwright Test packages that pickleball ships and runs with the driver-bundle Node. End users do not run npm.",
+  "dependencies": {
+    "@playwright/test": "1.65.1",
+    "playwright": "1.65.1",
+    "playwright-core": "1.65.1"
+  }
+}

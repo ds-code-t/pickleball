@@ -30,6 +30,16 @@ The following components are licensed under the Apache License 2.0:
 - com.microsoft.playwright:playwright:1.65.1, com.microsoft.playwright:driver:1.65.1, com.microsoft.playwright:driver-bundle:1.65.1
   (normal POM dependencies, not shaded into the pickleball jar; driver-bundle carries a Node.js binary under the
   Node.js license, https://github.com/nodejs/node/blob/main/LICENSE, with Node's own bundled third-party notices)
+- @playwright/test 1.65.1, playwright 1.65.1, and playwright-core 1.65.1 (npm, Apache-2.0,
+  https://github.com/microsoft/playwright/blob/main/LICENSE), packaged at
+  `META-INF/pickleball/playwright-test/node_modules/` inside the pickleball jar and run with the driver-bundle Node
+  above (no second copy of Node and no browser is packaged). Each package keeps its own `LICENSE`, `NOTICE`
+  ("This software contains code derived from the Puppeteer project, available under the Apache 2.0 license"), and
+  `ThirdPartyNotices.txt`. The npm packages that Playwright inlines into its bundles are listed, with their full
+  license texts, in the sidecar files shipped beside them: `playwright-core/lib/utilsBundle.js.LICENSE`,
+  `playwright-core/lib/serverRegistry.js.LICENSE`, `playwright-core/lib/webp_codec.LICENSE`,
+  `playwright/lib/matchers/expect.js.LICENSE`, `playwright/lib/transform/babelBundle.js.LICENSE`, and
+  `playwright/lib/transform/esmLoader.js.LICENSE`.
 - typescript 5.6.3, packaged at `META-INF/pickleball/workbench-ui/node_modules/typescript/` inside the pickleball jar
   (Apache-2.0, https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt). The Node binary stays in driver-bundle
   and is not copied into the jar.

@@ -22,7 +22,7 @@ public final class StoreCli {
             "history", "entity", "feature", "category", "file", "glue", "files", "features",
             "scenario", "scenarios", "step", "steps", "conflicts", "pin", "delta", "head",
             "enable", "tag", "var", "query", "sql", "timeline", "retain", "run", "run-classpath",
-            "report", "diff"
+            "report", "diff", "playwright"
     );
 
     private StoreCli() {
@@ -116,6 +116,7 @@ public final class StoreCli {
                 case "run" -> runCommand(project, tokens, stdout, stderr);
                 case "report" -> reportCommand(project, tokens, stdout, stderr);
                 case "diff" -> diffCommand(project, tokens, stdout, stderr);
+                case "playwright" -> tools.dscode.playwrighttest.PwStoreCli.execute(project, tokens, stdout, stderr);
                 case "run-classpath" -> runClasspath(tokens, stdout, stderr);
                 default -> {
                     stderr.println("error: Unknown Store command: " + command);
@@ -214,6 +215,12 @@ public final class StoreCli {
                 Usage: store features show <relative-path> [--project=<dir>] [--json]
                 Usage: store scenarios list [--feature=<relative-path>] [--project=<dir>] [--json]
                 Usage: store steps list [--feature=<relative-path>] [--scenario=<ord-or-name>] [--project=<dir>] [--json]
+                Usage: store playwright list [--refresh] [--file=<path>] [--name=<text>] [--project-name=<name>] [--json]
+                Usage: store playwright refresh [--config=<file>]
+                Usage: store playwright run [--key=<testKey> | --file=<path> [--line=<n>] | --all] [--project-name=<name>] [--grep=<regex>] [--tag=@x] [--workers=<n>] [--headed] [--last-failed] [--verbose] [--trace=<mode>]
+                Usage: store playwright show <path>
+                Usage: store playwright put <path> (--text=<source> | --file=<local file>)
+                Usage: store playwright enable <testKey|path|folder> --on|--off
                 Usage: store conflicts [--project=<dir>] [--json]
                 Usage: store conflicts show <relative-path> [--json] [--project=<dir>]
                 Usage: store conflicts choose <relative-path> --keep=db|file [--json] [--project=<dir>]
@@ -715,6 +722,11 @@ public final class StoreCli {
             else {
                 out.println("scenarios " + scenarios.size());
                 for (StoreQuery.ScenarioRow scenario : scenarios) {
+                    if (StoreQuery.PLAYWRIGHT_TEST_KEYWORD.equals(scenario.keyword())) {
+                        out.println(scenario.path() + "  " + scenario.ord() + "  " + scenario.keyword() + "  " + scenario.description()
+                                + (scenario.enabled() ? "" : "  enabled=0"));
+                        continue;
+                    }
                     out.println(scenario.path() + "  " + scenario.ord() + "  " + scenario.keyword() + "  " + scenario.name());
                 }
             }

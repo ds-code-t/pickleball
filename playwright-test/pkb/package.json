@@ -1,0 +1,19 @@
+{
+  "name": "@pickleball/playwright",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Pickleball fixtures (pkbPage, pkbContext, pkbVars, pkb.step) and the pickleball reporter for Playwright Test.",
+  "license": "Apache-2.0",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs",
+      "require": "./index.js",
+      "default": "./index.js"
+    },
+    "./reporter": "./reporter.js",
+    "./package.json": "./package.json"
+  }
+}

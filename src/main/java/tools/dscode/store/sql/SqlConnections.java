@@ -79,6 +79,9 @@ public final class SqlConnections {
             addOptionalColumn(statement, "scenario_executions", "launch_id", "TEXT");
             addOptionalColumn(statement, "scenario_executions", "launch_name", "TEXT");
             addOptionalColumn(statement, "run_logs", "status", "TEXT NOT NULL DEFAULT ''");
+            addOptionalColumn(statement, "run_logs", "step_exec_id", "TEXT");
+            addOptionalColumn(statement, "run_logs", "nested_id", "TEXT");
+            addOptionalColumn(statement, "artifacts", "nested_id", "TEXT");
             markRunSnapshots(borrowed.connection());
             markExceptionClusters(borrowed.connection());
         } finally {

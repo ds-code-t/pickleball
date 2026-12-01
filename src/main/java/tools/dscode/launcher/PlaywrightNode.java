@@ -14,7 +14,7 @@ import java.util.Optional;
  * ({@code Driver.ensureDriverInstalled(env, installBrowsers=false)}). Pickleball never needs a user Node install.
  * Runtime routes do not run npm. The workbench UI packager runs npm at build time with this same binary.
  */
-final class PlaywrightNode {
+public final class PlaywrightNode {
     private PlaywrightNode() {
     }
 
@@ -28,7 +28,7 @@ final class PlaywrightNode {
     }
 
     /** The driver-bundle {@code node} binary, or null when the driver is not installed. */
-    static Path nodeBinary() {
+    public static Path nodeBinary() {
         Optional<Path> driver = locate();
         if (driver.isEmpty()) return null;
         List<String> command = command(driver.get(), List.of());
