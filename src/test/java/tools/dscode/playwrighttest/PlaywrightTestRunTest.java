@@ -325,6 +325,34 @@ class PlaywrightTestRunTest {
         assertFalse(message.contains("pkb_stepMaxTime"), message);
     }
 
+    @Test
+    void theRunnerGetsItsOwnNodeOptionsAndTheUsersAreNeverPassedOnOrChanged() throws Exception {
+        PwPackages.Located packages = PwPackages.locate();
+        String parentBefore = System.getenv("NODE_OPTIONS");
+        String user = "--max-old-space-size=123 --require=C:/does-not-exist/user-hook.js";
+        Map<String, String> env = new java.util.HashMap<>(Map.of("NODE_OPTIONS", user));
+        PwRunner.environment(env, packages, packages.cli(), project.resolve("events.jsonl"), project, new PwOptions(), null,
+                new PwRunner.Context(project, null, false, null, null, Map.of()), null);
+        String hookOnly = "--import=" + packages.hook().toUri();
+        assertEquals(hookOnly, env.get("NODE_OPTIONS"));
+        assertEquals(parentBefore, System.getenv("NODE_OPTIONS"), "the Java process environment is not changed");
+
+        config("specs");
+        write("specs/options.spec.ts", """
+                import { test, expect, pkb } from '@pickleball/playwright';
+                test('runner node options', async ({ pkbVars }) => {
+                  expect(pkbVars.who).toBe('dan');
+                  expect(process.env.NODE_OPTIONS).toBe(pkbVars.expected);
+                });
+                """);
+        Map<String, String> supplied = Map.of("NODE_OPTIONS", user);
+        PwOptions options = PwOptions.parse("specs/options.spec.ts with var who=dan");
+        options.vars.put("expected", hookOnly);
+        PwRunner.Result result = PwRunner.run(options, new PwRunner.Context(project, null, false, null, null, supplied));
+        assertEquals("PASSED", result.status(), result.outcome() + "\n" + Files.readString(result.log()));
+        assertEquals(user, supplied.get("NODE_OPTIONS"));
+    }
+
     private RunResult runCapped(Duration cap, String step) {
         Duration previous = StepData.overrideTimeout(cap);
         try {

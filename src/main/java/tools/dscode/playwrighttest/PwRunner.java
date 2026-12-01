@@ -122,6 +122,10 @@ public final class PwRunner {
             throw new IllegalStateException("error: could not create " + runDir + ": " + failure.getMessage()
                     + "\nfix: make the project's .pickleball folder writable", failure);
         }
+        String userNodeOptions = System.getenv("NODE_OPTIONS");
+        if (userNodeOptions != null && !userNodeOptions.isBlank()) {
+            notes.add("NODE_OPTIONS from the environment is not passed to the Playwright runner");
+        }
         List<String> command = new ArrayList<>();
         command.add(node.toString());
         command.add(cli.toString());
@@ -286,9 +290,6 @@ public final class PwRunner {
         String nodePath = env.getOrDefault("NODE_PATH", "");
         env.put("NODE_PATH", nodePath.isBlank() ? packages.modules().toString()
                 : packages.modules() + java.io.File.pathSeparator + nodePath);
-        String hook = packages.hook().toUri().toString();
-        String nodeOptions = env.getOrDefault("NODE_OPTIONS", "");
-        env.put("NODE_OPTIONS", (nodeOptions + " --import=" + hook).trim());
         Path vars = runDir.resolve("vars.json");
         ObjectNode json = JSON.createObjectNode();
         options.vars.forEach(json::put);
@@ -307,6 +308,9 @@ public final class PwRunner {
             env.put("PKB_BRIDGE_TOKEN", bridge.token());
         }
         if (context.env() != null) env.putAll(context.env());
+        // The runner's NODE_OPTIONS is pickleball's alone: the hook that resolves the shipped packages. Playwright's
+        // workers need it. The user's NODE_OPTIONS is neither passed on nor added to.
+        env.put("NODE_OPTIONS", "--import=" + packages.hook().toUri());
     }
 
     private static long drain(Path events, long offset, ByteArrayOutputStream partial, PwRunState state, PwRecorder recorder)
