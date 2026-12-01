@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * {@code store playwright list|refresh|run|show|put|enable}. Workbench, MCP, and Gradle forward here.
@@ -239,7 +240,7 @@ public final class PwStoreCli {
     }
 
     private static int put(Path project, List<String> tokens, PrintStream out, PrintStream err) {
-        Path file = specPath(project, positional(tokens));
+        Path file = writableSpecPath(project, positional(tokens));
         String text = option(tokens, "--text=");
         String from = option(tokens, "--file=");
         try {
@@ -295,6 +296,37 @@ public final class PwStoreCli {
             throw new IllegalArgumentException("error: " + relative + " is a feature file\nfix: use store feature put for Gherkin");
         }
         return file;
+    }
+
+    /** Playwright Test's default testMatch: {@code **}{@code /*.@(spec|test).?(c|m)[jt]s?(x)}. */
+    private static final Pattern DEFAULT_SPEC = Pattern.compile(".+\\.(spec|test)\\.[cm]?[jt]sx?");
+    private static final Pattern SCRIPT = Pattern.compile(".+\\.[cm]?[jt]sx?");
+
+    /**
+     * The path {@code put} may write: a file the catalog would accept. That is a name Playwright's default
+     * testMatch selects, or a JavaScript or TypeScript file the project's own testMatch already put in the catalog.
+     * Anything else is refused before a byte is written.
+     */
+    static Path writableSpecPath(Path project, String relative) {
+        Path file = specPath(project, relative);
+        Path root = project.toAbsolutePath().normalize();
+        String path = root.relativize(file).toString().replace('\\', '/');
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        boolean dependency = ("/" + path.toLowerCase(Locale.ROOT)).contains("/node_modules/");
+        if (!dependency && (DEFAULT_SPEC.matcher(name).matches() || SCRIPT.matcher(name).matches() && catalogued(root, path))) {
+            return file;
+        }
+        throw new IllegalArgumentException("error: " + relative + " is not a Playwright spec file, so it was not written\n"
+                + "fix: save a *.spec.* or *.test.* JavaScript or TypeScript file, or a file your playwright.config testMatch "
+                + "already put in the catalog (store playwright list --refresh)");
+    }
+
+    private static boolean catalogued(Path project, String path) {
+        try {
+            return StorePlaywrightCatalog.entries(project, path).stream().anyMatch(entry -> entry.filePath().equals(path));
+        } catch (java.sql.SQLException failure) {
+            return false;
+        }
     }
 
     private static String positional(List<String> tokens) {

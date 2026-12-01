@@ -153,6 +153,50 @@ class PlaywrightCatalogTest {
         assertTrue(rows.contains("e2e/cart.spec.ts:3:6 › two"), rows);
     }
 
+    @Test
+    void putRefusesEveryPathThatIsNotASpecFileAndWritesNothing() throws Exception {
+        write("src/main/java/App.java", "class App {}\n");
+        write("playwright.config.ts", "export default {};\n");
+        for (String path : List.of("src/main/java/App.java", "README.md", "package.json", "playwright.config.ts",
+                "e2e/helper.ts", "e2e/cart.spec.ts.bak", "e2e/cart.spec.java", "notes.spec.md", ".env",
+                "node_modules/pkg/inside.spec.js", "e2e/../src/main/java/App.java", "../outside.spec.ts")) {
+            Path target = project.resolve(path).normalize();
+            byte[] before = Files.isRegularFile(target) ? Files.readAllBytes(target) : null;
+            ByteArrayOutputStream err = new ByteArrayOutputStream();
+            int code = StoreCli.execute(new String[] {"store", "playwright", "put", path, "--text=overwritten", "--project=" + project},
+                    System.out, new PrintStream(err, true, StandardCharsets.UTF_8));
+            String message = err.toString(StandardCharsets.UTF_8);
+            assertEquals(1, code, path + " " + message);
+            assertTrue(message.contains("error:") && message.contains("fix:"), path + " " + message);
+            if (before == null) assertFalse(Files.exists(target), path + " was written");
+            else assertArrayEquals(before, Files.readAllBytes(target), path + " was changed");
+        }
+        // Without a config, put does not refresh the catalog, so this half checks only which names are accepted.
+        Files.delete(project.resolve("playwright.config.ts"));
+        for (String path : List.of("e2e/a.spec.ts", "e2e/b.test.js", "e2e/c.spec.mts", "e2e/d.test.cjs", "e2e/e.spec.tsx",
+                "e2e/f.test.jsx", "e2e/g.spec.cts", "e2e/h.spec.mjs")) {
+            assertEquals(0, StoreCli.execute(new String[] {"store", "playwright", "put", path, "--text=// spec", "--project=" + project},
+                    System.out, System.err), path);
+            assertEquals("// spec", Files.readString(project.resolve(path), StandardCharsets.UTF_8), path);
+        }
+    }
+
+    @Test
+    void putAcceptsACataloguedFileOfACustomTestMatch() throws Exception {
+        write("playwright.config.ts", "import { defineConfig } from '@playwright/test';\n"
+                + "export default defineConfig({ testDir: './e2e', testMatch: '**/*.e2e.ts' });\n");
+        write("e2e/cart.e2e.ts", "import { test } from '@playwright/test';\ntest('one', async () => {});\n");
+        write("e2e/helper.ts", "export const value = 1;\n");
+        PwCatalog.refresh(project, List.of());
+        String edited = "import { test } from '@playwright/test';\ntest('renamed', async () => {});\n";
+        assertEquals(0, StoreCli.execute(new String[] {"store", "playwright", "put", "e2e/cart.e2e.ts", "--text=" + edited,
+                "--project=" + project}, System.out, System.err));
+        assertEquals(edited, Files.readString(project.resolve("e2e/cart.e2e.ts"), StandardCharsets.UTF_8));
+        assertEquals(1, StoreCli.execute(new String[] {"store", "playwright", "put", "e2e/helper.ts", "--text=x",
+                "--project=" + project}, System.out, System.err));
+        assertEquals("export const value = 1;\n", Files.readString(project.resolve("e2e/helper.ts"), StandardCharsets.UTF_8));
+    }
+
     private void write(String relative, String text) throws Exception {
         Path file = project.resolve(relative);
         Files.createDirectories(file.getParent());
