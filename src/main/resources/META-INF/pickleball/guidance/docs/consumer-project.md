@@ -59,7 +59,7 @@ Its runner starts a loopback-only local test site so scenarios can exercise Sele
 
 A Gradle project uses the same runner and features. The Pickleball repository's `gradle-consumer-project` folder is a small Gradle example (dependency, Selenium pin, JUnit Platform test task); see [Getting Started](getting-started.md#gradle-dependency).
 
-Pickleball does not run Playwright Test. A consumer's `*.spec.ts` and `*.spec.js` files are not executed with `@playwright/test` or `npx playwright test`; Pickleball re-runs only `page.goto` / `page.navigate`, `locator(...).textContent()`, and `toHaveTitle` lines from them and fails on any other line. See [Playwright](playwright.md#spec-ingest).
+A consumer project can run its Playwright Test specs from a pickleball step, such as `When I run playwright tests e2e/checkout.spec.ts`. Pickleball ships `@playwright/test` 1.65.1 and runs it with the driver-bundle Node, so the project needs no npm install, and no browser is downloaded. See [Playwright Test](playwright.md#playwright-test).
 
 ## Requirements and run
 

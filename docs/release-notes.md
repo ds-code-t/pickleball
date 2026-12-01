@@ -2,6 +2,10 @@
 
 ## 3.0.0
 
+Playwright Test. `When I run playwright tests ...` runs real `@playwright/test` 1.65.1, shipped inside pickleball and run with the driver-bundle Node, as one parent step with nested run history, shared-Chrome or standalone browsers, `@pickleball/playwright` fixtures and `pkb.step`, a `--list` catalog, `store playwright` commands, Workbench and Store tab list, filter, run, and spec editing, and dashboard links to traces and each run's HTML report. This replaces the earlier 3.0.0 statement that pickleball does not run Playwright Test; spec ingest, which re-runs three kinds of source line, is unchanged and is not Playwright Test. See [Playwright Test](playwright.md#playwright-test).
+
+Store window fixes. `store playwright run --project` and `engine run --project` run Playwright in that project and record history there, not in the working directory. The Workbench Store tab's child JVM now writes UTF-8, so non-ASCII text is no longer garbled on Windows.
+
 Redirected iframes. Out-of-process frames resume before the surface probe runs on a separate thread. Frame URL lookup skips unloaded placeholders.
 
 Live browser navigation. The host allows 15 seconds for the DevTools navigation call, matching BrowserSession.

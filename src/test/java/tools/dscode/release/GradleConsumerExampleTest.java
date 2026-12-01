@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The Gradle consumer example and the consumer docs match what this build
  * publishes: the Pickleball coordinate, one Selenium pin equal to the
- * published Selenium version, and the plain statement that Pickleball does not
- * run Playwright Test.
+ * published Selenium version, the Playwright Test description, and the plain
+ * statement that spec ingest is not Playwright Test.
  */
 class GradleConsumerExampleTest {
     private static final Path ROOT = Path.of("").toAbsolutePath();
@@ -43,14 +43,23 @@ class GradleConsumerExampleTest {
     }
 
     @Test
-    void docsSayPlaywrightTestIsNotRunNatively() throws Exception {
+    void docsDescribePlaywrightTestAndKeepSpecIngestApart() throws Exception {
         String playwright = read("docs/playwright.md");
-        assertTrue(playwright.contains("Pickleball does **not** run Playwright Test"), "docs/playwright.md");
-        assertTrue(playwright.contains("npx playwright test"));
+        assertTrue(playwright.contains("## Playwright Test"), "docs/playwright.md");
+        assertTrue(playwright.contains("Pickleball runs real Playwright Test."));
+        assertTrue(playwright.contains("When I run playwright tests e2e/checkout.spec.ts"));
+        assertTrue(playwright.contains("pickleball never downloads a browser"));
+        assertTrue(playwright.contains("is not Playwright Test"), "spec ingest is not Playwright Test");
         assertTrue(playwright.contains("`page.goto` / `page.navigate`, `locator(...).textContent()`, and `toHaveTitle`"));
         assertTrue(playwright.contains("`test.use` is ignored"));
         String consumer = read("docs/consumer-project.md");
-        assertTrue(consumer.contains("Pickleball does not run Playwright Test."), "docs/consumer-project.md");
+        assertTrue(consumer.contains("When I run playwright tests e2e/checkout.spec.ts"), "docs/consumer-project.md");
+        for (String page : new String[] {"docs/playwright.md", "docs/consumer-project.md",
+                "src/main/resources/META-INF/pickleball/guidance/docs/playwright.md",
+                "src/main/resources/META-INF/pickleball/guidance/docs/consumer-project.md"}) {
+            String text = read(page).replace("**", "");
+            assertTrue(!text.contains("does not run Playwright Test"), page + " still says Playwright Test is not run");
+        }
     }
 
     private static String read(String relative) throws Exception {

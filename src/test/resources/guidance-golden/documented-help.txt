@@ -356,6 +356,7 @@ Unavailable in batch:
   store hydrate-out - unavailable (uses a standalone CLI route)
   store migrate - unavailable (uses a standalone CLI route)
   store pin - unavailable (uses a standalone CLI route)
+  store playwright - unavailable (uses a standalone CLI route)
   store query - unavailable (uses a standalone CLI route)
   store report - unavailable (uses a standalone CLI route)
   store retain - unavailable (uses a standalone CLI route)

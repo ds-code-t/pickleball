@@ -88,6 +88,10 @@ This file maps consumer-visible capabilities to implementation anchors, executab
 
 For live `page-history` reload behavior, see `ContextCommands.history` for protocol dispatch and `UiState`, `PageSurfaces.replayAfterNavigation`, and `pkb-runtime.js` for layer restoration. `HcrLiveFixesTest` verifies both reload flags with an open panel, toolbar, pin and active guide. `ContextLiveTest` covers the protocol commands.
 
+## Playwright Test
+
+`PlaywrightTestSteps` and `PwStep` (the parent step), `PwOptions` (phrase words), `PwRunner` (CLI launch, timeouts, step cap, HTML report copy), `PwRunState` (status table), `PwRecorder` and `StoreNestedSteps` (nested history), `PwPackages` and `playwright-test/` (shipped packages, `@pickleball/playwright` fixtures and reporter), `PwBridge` (`pkb.step`), `PwCatalog` and `StorePlaywrightCatalog` (`--list`), `PwStoreCli` (`store playwright`), `SqliteDashboardSource` and `DashboardHtml` (nested rows), `workbench-ui/pages/index.html`, `StorePanel`, and `StoreBrowser` (Workbench). Tests: `PlaywrightTestRunTest`, `PwRunStateTest`, `PlaywrightCatalogTest`, `PlaywrightTestLiveTest`, `PlaywrightDashboardTest`, `PlaywrightWorkbenchPageTest`, `PlaywrightStoreTabTest`. Docs: [Playwright Test](../playwright.md#playwright-test).
+
 ## Live Playwright verbs
 
 `PwCommand` sends `pw` and `cdp` targeting the live `start` browser through `LiveBrowserHost`. The host uses one serialized Playwright connection and closes it when the browser stops. `LiveStopVerbTest` checks separate CLI clients, command results, and reconnect after restart. `PwCdpTimeoutTest` checks the timeout contract. See [Playwright verbs](../playwright.md#playwright-verbs).

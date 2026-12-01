@@ -284,6 +284,7 @@ MCP-only count: 0
 | store hydrate-out | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
 | store migrate | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
 | store pin | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
+| store playwright | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
 | store query | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
 | store report | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |
 | store retain | store | cli | tools.dscode.store.StoreCli.execute | unavailable (uses a standalone CLI route) |

@@ -594,6 +594,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/coredefinitions/ModularScenarios.java`
 - `src/main/java/tools/dscode/coredefinitions/NavigationSteps.java`
 - `src/main/java/tools/dscode/coredefinitions/ObjectRegistrationSteps.java`
+- `src/main/java/tools/dscode/coredefinitions/PlaywrightTestSteps.java`
 - `src/main/java/tools/dscode/coredefinitions/ReportingSteps.java`
 - `src/main/java/tools/dscode/coredefinitions/RunRowCondition.java`
 - `src/main/java/tools/dscode/coredefinitions/ServiceCallSteps.java`
@@ -734,6 +735,15 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/parallelutilities/ParallelCountEstimator.java`
 - `src/main/java/tools/dscode/parallelutilities/Stagger.java`
 - `src/main/java/tools/dscode/pickleruntime/CucumberOptionResolver.java`
+- `src/main/java/tools/dscode/playwrighttest/PwBridge.java`
+- `src/main/java/tools/dscode/playwrighttest/PwCatalog.java`
+- `src/main/java/tools/dscode/playwrighttest/PwOptions.java`
+- `src/main/java/tools/dscode/playwrighttest/PwPackages.java`
+- `src/main/java/tools/dscode/playwrighttest/PwRecorder.java`
+- `src/main/java/tools/dscode/playwrighttest/PwRunner.java`
+- `src/main/java/tools/dscode/playwrighttest/PwRunState.java`
+- `src/main/java/tools/dscode/playwrighttest/PwStep.java`
+- `src/main/java/tools/dscode/playwrighttest/PwStoreCli.java`
 - `src/main/java/tools/dscode/PrefixValue.java`
 - `src/main/java/tools/dscode/registry/GlobalRegistry.java`
 - `src/main/java/tools/dscode/release/WorkingTreeDiffHash.java`
@@ -798,7 +808,9 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/main/java/tools/dscode/store/StoreLog.java`
 - `src/main/java/tools/dscode/store/StoreMerge.java`
 - `src/main/java/tools/dscode/store/StoreMigrate.java`
+- `src/main/java/tools/dscode/store/StoreNestedSteps.java`
 - `src/main/java/tools/dscode/store/StorePaths.java`
+- `src/main/java/tools/dscode/store/StorePlaywrightCatalog.java`
 - `src/main/java/tools/dscode/store/StoreQuery.java`
 - `src/main/java/tools/dscode/store/StoreRefs.java`
 - `src/main/java/tools/dscode/store/StoreRun.java`
@@ -1255,6 +1267,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/PlacementNowTest.java`
 - `src/test/java/tools/dscode/launcher/PlaywrightSpecHostTest.java`
 - `src/test/java/tools/dscode/launcher/PlaywrightSpecIngestLiveTest.java`
+- `src/test/java/tools/dscode/launcher/PlaywrightWorkbenchPageTest.java`
 - `src/test/java/tools/dscode/launcher/PolishRoadmapTest.java`
 - `src/test/java/tools/dscode/launcher/PopupVerbCoverageTest.java`
 - `src/test/java/tools/dscode/launcher/PwCdpTimeoutTest.java`
@@ -1335,6 +1348,12 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/launcher/WorkspaceLaunchForkTest.java`
 - `src/test/java/tools/dscode/optional/OptionalAddonsTest.java`
 - `src/test/java/tools/dscode/parallelutilities/ParallelCountEstimatorTest.java`
+- `src/test/java/tools/dscode/playwrighttest/liveglue/PwLiveGlue.java`
+- `src/test/java/tools/dscode/playwrighttest/PlaywrightCatalogTest.java`
+- `src/test/java/tools/dscode/playwrighttest/PlaywrightDashboardTest.java`
+- `src/test/java/tools/dscode/playwrighttest/PlaywrightTestLiveTest.java`
+- `src/test/java/tools/dscode/playwrighttest/PlaywrightTestRunTest.java`
+- `src/test/java/tools/dscode/playwrighttest/PwRunStateTest.java`
 - `src/test/java/tools/dscode/release/GradleConsumerExampleTest.java`
 - `src/test/java/tools/dscode/release/PackagedJarBuildIdTest.java`
 - `src/test/java/tools/dscode/release/Release217ReportedBugsTest.java`
@@ -1486,6 +1505,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/untilpass/UntilPassBrowserSteps.java`
 - `src/test/java/tools/dscode/untilpass/UntilPassChromeLookupTest.java`
 - `src/test/java/tools/dscode/warmglue/WarmGlueSteps.java`
+- `src/test/java/tools/dscode/workbench/ui/PlaywrightStoreTabTest.java`
 - `src/test/resources/architecture/cucumber-runtime-allowlist.txt`
 - `src/test/resources/element-batch/edge.html`
 - `src/test/resources/element-snapshot/fixture.html`

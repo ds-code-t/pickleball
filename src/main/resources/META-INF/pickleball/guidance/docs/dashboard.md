@@ -36,6 +36,8 @@ Dashboard polish adds the recorded start and elapsed time to run details. Durati
 
 Run details group tracked steps by scenario execution. A failure marker or an artifact's **Show step** button opens the recorded step, with its status, elapsed time when available, linked artifacts, and entity filters. Imported screenshots with only a run association appear under Artifacts. Run logs show the 50 newest retained entries for the selected run, with message previews up to 500 characters and recorded entity links. Exception signature, scope, and severity appear on the run when recorded.
 
+A step that ran [Playwright Test](playwright.md#playwright-test) shows its nested run history under it: tests, attempts, `test.step` and hooks (and `expect` and `pw:api` leaves of a verbose run), each with its status, error (up to 500 characters), and linked attachments, up to 1,000 rows per step. The run's artifacts link its traces, its runner log, and the run's own copy of the Playwright HTML report. Nested rows are history, not an editor.
+
 Feature links include root-level `.spec.ts` and `.spec.js` test scripts. Report HTML export reads legacy Store files without initializing or upgrading them.
 
 Timeline markers are ordered by instant. Equivalent timestamp spellings share a rewind position. The Data group includes source files for entities linked by step usage or through a run log. The entity filter compares types without case and matches IDs exactly.
