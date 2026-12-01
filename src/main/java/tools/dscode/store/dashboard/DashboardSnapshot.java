@@ -85,7 +85,12 @@ public record DashboardSnapshot(
     public record ArtifactView(String path, String at, String stepId) {}
 
     public record StepView(String id, String scenarioId, String scenario, String text, String status, String startedAt,
-            String finishedAt, List<String> entities, List<String> artifacts) {
+            String finishedAt, List<String> entities, List<String> artifacts, List<NestedView> nested) {
+    }
+
+    /** One run-history row nested under a step, such as a Playwright test or test.step. */
+    public record NestedView(int depth, String kind, String title, String status, String error,
+            List<String> artifacts) {
     }
 
     public record LogView(String message, String at, List<String> entities, String status) {

@@ -12,6 +12,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -161,6 +162,7 @@ public final class PwRunner {
         long overBudgetRemaining = 0;
         boolean timedOut = false;
         int exit;
+        Map<String, String> builderEnv;
         PwBridge bridge = null;
         try {
             if (context.bridge() != null) bridge = PwBridge.start(configured);
@@ -170,6 +172,7 @@ public final class PwRunner {
             builder.redirectErrorStream(true);
             builder.redirectOutput(log.toFile());
             if (context.store() != null) context.store().log(null, "playwright", "run " + String.join(" ", options.arguments()));
+            builderEnv = builder.environment();
             Process process = builder.start();
             long offset = 0;
             ByteArrayOutputStream partial = new ByteArrayOutputStream();
@@ -222,7 +225,8 @@ public final class PwRunner {
             outcome = outcome.failedWith(cap.reachedError(), cap.fix());
         }
         List<String> artifacts = new ArrayList<>(recorder.artifacts());
-        String html = htmlReport(state, started);
+        Path report = htmlReport(state, project, builderEnv, started);
+        String html = report == null ? null : recorder.recorded(keepReport(report, runDir, notes));
         if (html != null) {
             artifacts.add(html);
             if (context.store() != null) context.store().artifact(null, "playwright-html", html);
@@ -281,6 +285,7 @@ public final class PwRunner {
     static void environment(Map<String, String> env, PwPackages.Located packages, Path cli, Path events, Path runDir,
                             PwOptions options, String endpoint, Context context, PwBridge bridge) throws IOException {
         env.put("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
+        env.put("PLAYWRIGHT_HTML_OPEN", "never");
         env.remove("NO_COLOR");
         env.put("FORCE_COLOR", "0");
         env.put("PKB_PW_ROOT", packages.root().toString());
@@ -361,21 +366,58 @@ public final class PwRunner {
         }
     }
 
-    private static String htmlReport(PwRunState state, long started) {
+    /**
+     * The {@code index.html} this run's HTML reporter wrote, or null. The folder follows Playwright's own rule:
+     * {@code PLAYWRIGHT_HTML_OUTPUT_DIR} or {@code PLAYWRIGHT_HTML_REPORT} (from the working directory), else the
+     * reporter's {@code outputFolder} (from the config folder), else {@code playwright-report} beside the nearest
+     * {@code package.json} at or above the config folder, else in the working directory.
+     */
+    static Path htmlReport(PwRunState state, Path project, Map<String, String> env, long started) {
         try {
-            Path base = state.rootDir.isBlank() ? null : Path.of(state.rootDir);
-            if (state.configFile != null && !state.configFile.isBlank()) base = Path.of(state.configFile).getParent();
-            if (base == null) return null;
-            String folder = null;
+            String configured = null;
             for (String[] reporter : state.reporters) {
-                if ("html".equals(reporter[0])) folder = reporter[1].isBlank() ? "playwright-report" : reporter[1];
+                if ("html".equals(reporter[0])) configured = reporter[1];
             }
-            if (folder == null) return null;
-            Path index = base.resolve(folder).resolve("index.html").normalize();
+            if (configured == null) return null;
+            Path configDir = state.configFile == null || state.configFile.isBlank()
+                    ? project : Path.of(state.configFile).getParent();
+            Path folder = null;
+            for (String key : List.of("PLAYWRIGHT_HTML_OUTPUT_DIR", "PLAYWRIGHT_HTML_REPORT")) {
+                String value = env.get(key);
+                if (folder == null && value != null && !value.isEmpty()) folder = project.resolve(value);
+            }
+            if (folder == null && !configured.isBlank()) folder = configDir.resolve(configured);
+            if (folder == null) {
+                Path base = configDir;
+                while (base != null && !Files.exists(base.resolve("package.json"))) base = base.getParent();
+                folder = (base == null ? project : base).resolve("playwright-report");
+            }
+            Path index = folder.resolve("index.html").toAbsolutePath().normalize();
             if (!Files.isRegularFile(index) || Files.getLastModifiedTime(index).toMillis() + 2000 < started) return null;
-            return index.toAbsolutePath().toString();
+            return index;
         } catch (IOException | RuntimeException failure) {
             return null;
+        }
+    }
+
+    /**
+     * Copies the report folder under the run folder, because the next run replaces the original. Returns the copied
+     * {@code index.html}, or the original when the folder holds the run folder or the copy fails.
+     */
+    private static Path keepReport(Path index, Path runDir, List<String> notes) {
+        Path source = index.getParent();
+        if (runDir.startsWith(source)) return index;
+        Path target = runDir.resolve("playwright-report");
+        try (var walk = Files.walk(source)) {
+            for (Path from : walk.toList()) {
+                Path to = target.resolve(source.relativize(from));
+                if (Files.isDirectory(from)) Files.createDirectories(to);
+                else Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return target.resolve("index.html");
+        } catch (IOException failure) {
+            notes.add("the HTML report was not copied into the run folder: " + failure.getMessage());
+            return index;
         }
     }
 

@@ -440,6 +440,32 @@ public final class DashboardHtml {
                   host.appendChild(details);
                   return list;
                 }
+                function renderNested(host, rows) {
+                  if (!rows.length) return;
+                  const list = evidenceList(host, "Nested run history (" + rows.length + ")");
+                  for (const nested of rows) {
+                    const item = document.createElement("li");
+                    item.style.marginLeft = (nested.depth * 14) + "px";
+                    const title = document.createElement("div");
+                    title.textContent = styleFor(nested.status).icon + " " + nested.kind + " " + nested.title;
+                    title.style.color = styleFor(nested.status).ink;
+                    item.appendChild(title);
+                    if (nested.error) {
+                      const error = document.createElement("div");
+                      error.className = "meta";
+                      error.textContent = nested.error;
+                      item.appendChild(error);
+                    }
+                    for (const path of nested.artifacts) {
+                      if (local(path)) {
+                        const link = document.createElement("div");
+                        link.appendChild(openLink(local(path), path));
+                        item.appendChild(link);
+                      }
+                    }
+                    list.appendChild(item);
+                  }
+                }
                 function renderEvidence(detail, run) {
                   if (Object.keys(run.exception).length) {
                     const heading = document.createElement("h3");
@@ -470,6 +496,7 @@ public final class DashboardHtml {
                         row.appendChild(link);
                       }
                     }
+                    renderNested(row, step.nested || []);
                     entityButtons(row, step.entities);
                     scenarios.get(step.scenarioId).appendChild(row);
                   }
@@ -678,7 +705,19 @@ public final class DashboardHtml {
                         .append("\",\"status\":\"").append(esc(step.status()))
                         .append("\",\"durationMs\":").append(durationMs(step.startedAt(), step.finishedAt()))
                         .append(",\"entities\":").append(array(step.entities()))
-                        .append(",\"artifacts\":").append(array(step.artifacts())).append('}');
+                        .append(",\"artifacts\":").append(array(step.artifacts()))
+                        .append(",\"nested\":[");
+                for (int n = 0; n < step.nested().size(); n++) {
+                    if (n > 0) out.append(',');
+                    var row = step.nested().get(n);
+                    out.append("{\"depth\":").append(row.depth())
+                            .append(",\"kind\":\"").append(esc(row.kind()))
+                            .append("\",\"title\":\"").append(esc(row.title()))
+                            .append("\",\"status\":\"").append(esc(row.status()))
+                            .append("\",\"error\":\"").append(esc(row.error()))
+                            .append("\",\"artifacts\":").append(array(row.artifacts())).append('}');
+                }
+                out.append("]}");
             }
         }
         out.append("],\"logs\":[");

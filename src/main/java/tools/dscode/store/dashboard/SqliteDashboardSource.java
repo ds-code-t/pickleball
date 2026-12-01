@@ -145,6 +145,7 @@ public final class SqliteDashboardSource implements DashboardSource {
                         + "JOIN " + r + "artifacts a ON a.step_exec_id = st.step_exec_id "
                         + "AND a.run_id = se.run_id WHERE " + selected + " ORDER BY a.path", ids)
                 : Map.of();
+        Map<String, List<DashboardSnapshot.NestedView>> nested = nestedEvidence(open, ids);
         Map<String, List<DashboardSnapshot.StepView>> steps = new LinkedHashMap<>();
         String finished = tableHas(open.connection(), r, "step_executions", "finished_at") ? "st.finished_at" : "''";
         String order = tableHas(open.connection(), r, "step_executions", "step_ord") ? "st.step_ord" : "st.started_at";
@@ -160,7 +161,8 @@ public final class SqliteDashboardSource implements DashboardSource {
                             new DashboardSnapshot.StepView(step, text(rows.getString(8)),
                                     text(rows.getString(2)), masked(rows.getString(4)),
                                     text(rows.getString(5)), text(rows.getString(6)), text(rows.getString(7)),
-                                    stepEntities.getOrDefault(step, List.of()), stepArtifacts.getOrDefault(step, List.of())));
+                                    stepEntities.getOrDefault(step, List.of()), stepArtifacts.getOrDefault(step, List.of()),
+                                    nested.getOrDefault(step, List.of())));
                 }
             }
         }
@@ -174,6 +176,37 @@ public final class SqliteDashboardSource implements DashboardSource {
                     artifacts.getOrDefault(id, List.of())));
         }
         return found;
+    }
+
+    private static final int MAX_NESTED_PER_STEP = 1000;
+
+    /** Nested rows by parent step, in the order they were recorded. A store without the table has none. */
+    private Map<String, List<DashboardSnapshot.NestedView>> nestedEvidence(DashboardAccess.Open open, List<String> ids)
+            throws SQLException {
+        String r = open.runs();
+        if (!tableHas(open.connection(), r, "nested_steps", "nested_id")) return Map.of();
+        Map<String, List<String>> files = tableHas(open.connection(), r, "artifacts", "nested_id")
+                ? columnLists(open, "SELECT nested_id, path FROM " + r + "artifacts WHERE nested_id IS NOT NULL AND run_id IN ("
+                        + marks(ids.size()) + ") ORDER BY path", ids)
+                : Map.of();
+        Map<String, List<DashboardSnapshot.NestedView>> nested = new LinkedHashMap<>();
+        try (PreparedStatement query = open.connection().prepareStatement(
+                "SELECT step_exec_id, nested_id, depth, kind, title, status, error FROM " + r + "nested_steps WHERE run_id IN ("
+                        + marks(ids.size()) + ") ORDER BY step_exec_id, ord")) {
+            bind(query, ids);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    List<DashboardSnapshot.NestedView> list = nested.computeIfAbsent(rows.getString(1), ignored -> new ArrayList<>());
+                    if (list.size() >= MAX_NESTED_PER_STEP) continue;
+                    String error = masked(rows.getString(7));
+                    if (error.length() > 500) error = error.substring(0, 500) + "…";
+                    list.add(new DashboardSnapshot.NestedView(rows.getInt(3), text(rows.getString(4)),
+                            masked(rows.getString(5)), text(rows.getString(6)), error,
+                            files.getOrDefault(rows.getString(2), List.of())));
+                }
+            }
+        }
+        return nested;
     }
 
     private Map<String, List<DashboardSnapshot.ArtifactView>> artifactEvidence(DashboardAccess.Open open,
