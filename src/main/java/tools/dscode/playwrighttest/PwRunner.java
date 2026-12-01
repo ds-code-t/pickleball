@@ -90,7 +90,11 @@ public final class PwRunner {
         long started = System.currentTimeMillis();
         long configured = longSetting(TIMEOUT_PROPERTY, DEFAULT_TIMEOUT_MS);
         long grace = longSetting(GRACE_PROPERTY, 60_000L);
-        long deadline = started + configured;
+        long known = options.globalTimeoutMs != null && options.globalTimeoutMs > 0 ? options.globalTimeoutMs
+                : options.timeoutMs != null && options.timeoutMs > 0 ? options.timeoutMs * ((options.retries == null ? 0 : options.retries) + 1L) : 0;
+        long allowed = Math.max(configured, known + grace);
+        if (allowed > configured) notes.add("parent timeout raised to " + allowed + " ms so it exceeds the Playwright timeouts");
+        long deadline = started + allowed;
         boolean timedOut = false;
         int exit;
         PwBridge bridge = null;
@@ -111,7 +115,7 @@ public final class PwRunner {
                 if (!budgetSet && state.begun) {
                     budgetSet = true;
                     long needed = budget(state, options) + grace;
-                    if (needed > configured) {
+                    if (needed > deadline - started) {
                         deadline = started + needed;
                         notes.add("parent timeout raised to " + needed + " ms so it exceeds the Playwright timeouts");
                     }

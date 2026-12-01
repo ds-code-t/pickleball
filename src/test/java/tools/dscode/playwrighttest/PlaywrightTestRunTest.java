@@ -184,6 +184,40 @@ class PlaywrightTestRunTest {
     }
 
     @Test
+    void theParentTimeoutStopsTheRunnerAndFailsTheParent() throws Exception {
+        write("playwright.config.ts", """
+                import { defineConfig } from '@playwright/test';
+                export default defineConfig({ testDir: './specs', timeout: 1000 });
+                """);
+        write("specs/hang.spec.ts", """
+                import { test } from '@playwright/test';
+                test('hangs', async () => { test.setTimeout(0); await new Promise(() => {}); });
+                """);
+        System.setProperty(PwRunner.TIMEOUT_PROPERTY, "4000");
+        System.setProperty(PwRunner.GRACE_PROPERTY, "500");
+        long started = System.nanoTime();
+        RunResult result = run("When I run playwright tests specs/hang.spec.ts");
+        long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started);
+        assertEquals(Status.FAILED, result.status(), result.toString());
+        String message = steps(result).getFirst().message();
+        assertTrue(message.contains("error: the playwright test run passed the parent step timeout of 4000 ms"), message);
+        assertTrue(message.contains("fix: raise pkb_playwright_timeout"), message);
+        assertTrue(seconds < 60, "the runner was stopped, took " + seconds + " s");
+    }
+
+    @Test
+    void theParentTimeoutIsRaisedAboveThePlaywrightTimeouts() throws Exception {
+        config("specs");
+        write("specs/quick.spec.ts", "import { test } from '@playwright/test';\ntest('q', async () => {});\n");
+        System.setProperty(PwRunner.TIMEOUT_PROPERTY, "10");
+        System.setProperty(PwRunner.GRACE_PROPERTY, "500");
+        PwRunner.Result result = PwRunner.run(PwOptions.parse("specs/quick.spec.ts with global timeout 20000"),
+                new PwRunner.Context(project, null, false, null, null, Map.of()));
+        assertEquals("PASSED", result.status(), result.outcome().toString());
+        assertTrue(result.notes().stream().anyMatch(note -> note.contains("parent timeout raised to 20500 ms")), result.notes().toString());
+    }
+
+    @Test
     void retriesNestAttemptsAndAFlakyPassPassesUnlessFailOnFlaky() throws Exception {
         config("specs");
         write("specs/flaky.spec.ts", """
