@@ -154,6 +154,16 @@ class PlaywrightCatalogTest {
     }
 
     @Test
+    void showWritesTheSpecBytesWhateverTheOutputCharsetIs() throws Exception {
+        String source = "// caf\u00e9 \u540d\u524d\n";
+        write("e2e/words.spec.ts", source);
+        ByteArrayOutputStream shown = new ByteArrayOutputStream();
+        assertEquals(0, StoreCli.execute(new String[] {"store", "playwright", "show", "e2e/words.spec.ts", "--project=" + project},
+                new PrintStream(shown, true, java.nio.charset.Charset.forName("windows-1252")), System.err));
+        assertArrayEquals(source.getBytes(StandardCharsets.UTF_8), shown.toByteArray());
+    }
+
+    @Test
     void putRefusesEveryPathThatIsNotASpecFileAndWritesNothing() throws Exception {
         write("src/main/java/App.java", "class App {}\n");
         write("playwright.config.ts", "export default {};\n");

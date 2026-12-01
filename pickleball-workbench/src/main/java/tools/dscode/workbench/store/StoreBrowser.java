@@ -176,6 +176,61 @@ public final class StoreBrowser {
         return force ? List.of("extract", "--force") : List.of("extract");
     }
 
+    /** Catalogued Playwright tests. {@code file} is an exact spec path, {@code name} is part of a title. */
+    public static List<String> playwrightList(String name, String file, String project) {
+        List<String> args = new ArrayList<>(List.of("playwright", "list", "--json"));
+        if (name != null && !name.isBlank()) args.add("--name=" + name.trim());
+        if (file != null && !file.isBlank()) args.add("--file=" + file.trim());
+        if (project != null && !project.isBlank()) args.add("--project-name=" + project.trim());
+        return List.copyOf(args);
+    }
+
+    /** One catalogued test by key, else a spec file, else every enabled test; the last two can name a project. */
+    public static List<String> playwrightRun(String key, String file, String project) {
+        List<String> args = new ArrayList<>(List.of("playwright", "run"));
+        if (key != null && !key.isBlank()) {
+            args.add("--key=" + key);
+            return List.copyOf(args);
+        }
+        if (file != null && !file.isBlank()) args.add("--file=" + file.trim());
+        if (project != null && !project.isBlank()) args.add("--project-name=" + project.trim());
+        return List.copyOf(args);
+    }
+
+    public static List<String> playwrightRefresh() {
+        return List.of("playwright", "refresh");
+    }
+
+    public static List<String> playwrightShow(String path) {
+        return List.of("playwright", "show", path);
+    }
+
+    public static List<String> playwrightPut(String path, Path file) {
+        return List.of("playwright", "put", path, "--file=" + file.toAbsolutePath().normalize());
+    }
+
+    /** One catalog row of {@code store playwright list --json}. */
+    public record PlaywrightRow(String key, String path, int line, String label) {
+    }
+
+    public static List<PlaywrightRow> playwrightRows(String body) {
+        List<PlaywrightRow> rows = new ArrayList<>();
+        try {
+            for (JsonNode test : document(JSON.readTree(body == null ? "" : body.trim())).path("tests")) {
+                String path = test.path("path").asText();
+                int line = test.path("line").asInt();
+                String project = test.path("project").asText();
+                String label = path + ":" + line + (project.isBlank() ? "" : "  [" + project + "]")
+                        + "  " + test.path("titlePath").asText()
+                        + (test.path("enabled").asBoolean(true) ? "" : "  (off)");
+                rows.add(new PlaywrightRow(test.path("key").asText(), path, line, label));
+            }
+        } catch (Exception failure) {
+            return List.of();
+        }
+        return List.copyOf(rows);
+    }
+
     public static List<String> run(boolean dryRun) {
         return dryRun ? List.of("run", "--dry-run") : List.of("run");
     }

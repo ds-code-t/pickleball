@@ -57,6 +57,16 @@ button { margin-right: 8px; }
 <label>X <input id="point-x" type="text"></label>
 <label>Y <input id="point-y" type="text"></label>
 <button id="point" type="button">Point</button>
+<h3>Tests and scenarios</h3>
+<label>Name <input id="filter-name" type="text"></label>
+<label>File <input id="filter-file" type="text"></label>
+<label>Project <input id="filter-project" type="text"></label>
+<button id="pw-refresh" type="button">Refresh Playwright tests</button>
+<button id="pw-run-all" type="button">Run all Playwright tests</button>
+<pre id="pw-output"></pre>
+<label>Spec file <input id="spec-path" type="text"></label>
+<button id="open-spec" type="button">Open spec</button>
+<button id="save-spec" type="button">Save spec</button>
 <div id="scenario-list"></div>
 <div id="step-list"></div>
 <pre id="definition-list"></pre>
@@ -192,8 +202,8 @@ function filterDocument(out, text, key) {
     return JSON.stringify(body[key].filter(function (row) { return keepRow(row, text); }));
 }
 function editorLanguage(path) {
-    if (path.endsWith(".ts")) return "typescript";
-    if (path.endsWith(".js")) return "javascript";
+    if (/\.[cm]?tsx?$/.test(path)) return "typescript";
+    if (/\.[cm]?jsx?$/.test(path)) return "javascript";
     return "java";
 }
 function paint(name) {
@@ -263,6 +273,7 @@ async function setEditor(path, value) {
     if (model && window.monaco.editor.setModelLanguage) window.monaco.editor.setModelLanguage(model, name);
 }
 document.getElementById("open-definition").addEventListener("click", async function () {
+    openedSpec = null;
     const path = document.getElementById("definition-path").value;
     const result = await callStore(["glue", "show", "--path=" + path, "--json"].concat(sandboxArg()));
     const message = document.getElementById("definition-message");
@@ -369,19 +380,105 @@ document.getElementById("var-set").addEventListener("click", async function () {
     showCli(document.getElementById("definition-message"), result);
     await loadVars(document.getElementById("search").value);
 });
+let listedScenarios = [];
 function renderScenarios(out) {
     const body = payload(out);
-    const scenarios = body && Array.isArray(body.scenarios) ? body.scenarios : [];
+    listedScenarios = body && Array.isArray(body.scenarios) ? body.scenarios : [];
+    paintScenarios();
+}
+function matchesFilters(scenario) {
+    function holds(id, value) {
+        const field = document.getElementById(id);
+        const want = ((field && field.value) || "").trim().toLowerCase();
+        return !want || String(value || "").toLowerCase().indexOf(want) >= 0;
+    }
+    return holds("filter-name", scenario.name) && holds("filter-file", scenario.path)
+        && holds("filter-project", scenario.project);
+}
+function paintScenarios() {
     const list = document.getElementById("scenario-list");
     list.textContent = "";
-    scenarios.forEach(function (scenario) {
+    listedScenarios.filter(matchesFilters).forEach(function (scenario) {
+        const playwright = scenario.kind === "playwright-test";
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = (scenario.keyword || "Scenario") + " " + (scenario.name || "");
-        button.addEventListener("click", async function () { await expandScenario(scenario); });
+        button.textContent = (scenario.keyword || "Scenario") + " " + (scenario.name || "")
+            + (playwright ? "  " + (scenario.project ? "[" + scenario.project + "] " : "") + scenario.path + ":" + scenario.line
+                + (scenario.enabled === false ? " (off)" : "") : "");
+        button.addEventListener("click", async function () {
+            if (playwright) await openSpec(scenario.path);
+            else await expandScenario(scenario);
+        });
         list.appendChild(button);
+        if (!playwright) return;
+        const run = document.createElement("button");
+        run.type = "button";
+        run.className = "pw-run";
+        run.textContent = "Run " + (scenario.name || "");
+        run.addEventListener("click", function () { return runPlaywright(["--key=" + scenario.testKey]); });
+        list.appendChild(run);
     });
 }
+async function loadScenarios() {
+    const result = await callStore(["scenarios", "list", "--json"]);
+    if (result.out) renderScenarios(result.out);
+    return result;
+}
+["filter-name", "filter-file", "filter-project"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", paintScenarios);
+});
+function pwShow(result) {
+    document.getElementById("pw-output").textContent = (result.out || "") + (result.err || "");
+}
+async function runPlaywright(selection) {
+    document.getElementById("pw-output").textContent = "running";
+    pwShow(await callStore(["playwright", "run"].concat(selection)));
+}
+document.getElementById("pw-run-all").addEventListener("click", function () {
+    const name = (document.getElementById("filter-project").value || "").trim();
+    return runPlaywright(name ? ["--project-name=" + name] : []);
+});
+document.getElementById("pw-refresh").addEventListener("click", async function () {
+    pwShow(await callStore(["playwright", "refresh"]));
+    await loadScenarios();
+});
+// The spec file as loaded, and as the editor showed it, so an unedited save writes the same bytes.
+let openedSpec = null;
+async function openSpec(path) {
+    document.getElementById("spec-path").value = path;
+    const result = await callStore(["playwright", "show", path]);
+    if (result.code !== 0) {
+        openedSpec = null;
+        pwShow(result);
+        return;
+    }
+    try {
+        await setEditor(path, result.out);
+        openedSpec = { path: path, text: result.out, shown: definitionEditor.getValue() };
+        document.getElementById("pw-output").textContent = "opened " + path;
+    } catch (failure) {
+        openedSpec = null;
+        document.getElementById("pw-output").textContent = "monaco did not load";
+    }
+}
+document.getElementById("open-spec").addEventListener("click", function () {
+    return openSpec(document.getElementById("spec-path").value.trim());
+});
+document.getElementById("save-spec").addEventListener("click", async function () {
+    const path = document.getElementById("spec-path").value.trim();
+    if (!openedSpec || openedSpec.path !== path) {
+        document.getElementById("pw-output").textContent = "error: open the spec before saving it\nfix: Open spec";
+        return;
+    }
+    let text = definitionEditor.getValue();
+    if (text === openedSpec.shown) text = openedSpec.text;
+    else if (openedSpec.text.charCodeAt(0) === 0xfeff && text.charCodeAt(0) !== 0xfeff) text = "﻿" + text;
+    const result = await callStore(["playwright", "put", path, "--text=" + text]);
+    pwShow(result);
+    if (result.code !== 0) return;
+    openedSpec = { path: path, text: text, shown: definitionEditor.getValue() };
+    await loadScenarios();
+});
 async function expandScenario(scenario) {
     const feature = scenario.path || "";
     const which = scenario.ord != null ? String(scenario.ord) : (scenario.name || "");
@@ -418,6 +515,7 @@ async function expandStep(step) {
         }
     }
     if (!matched) return;
+    openedSpec = null;
     document.getElementById("definition-path").value = matched;
     try {
         await setEditor(matched, source);
@@ -521,11 +619,8 @@ callStore(["pin", "show", "--json"]).then(function (result) {
     const body = payload(result.out || "");
     if (body && body.branch) paint(body.branch);
 });
-callStore(["scenarios", "list", "--json"]).then(function (result) {
-    if (result.out) {
-        renderScenarios(result.out);
-        document.getElementById("scenario-body").textContent = result.out;
-    }
+loadScenarios().then(function (result) {
+    if (result.out) document.getElementById("scenario-body").textContent = result.out;
 });
 loadVars("");
 loadFiles("");

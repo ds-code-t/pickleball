@@ -105,6 +105,20 @@ class PlaywrightTestRunTest {
     }
 
     @Test
+    void theRunnerUsesTheEngineRunsProjectWhenNoProjectPropertyIsSet() throws Exception {
+        System.clearProperty("pkb_store_project");
+        System.clearProperty(PwStep.PROJECT_PROPERTY);
+        config("specs");
+        write("specs/own.spec.ts", """
+                import { test } from '@playwright/test';
+                test('own project', async () => {});
+                """);
+        RunResult result = run("When I run playwright tests specs/own.spec.ts");
+        assertEquals(Status.PASSED, result.status(), result.toString());
+        assertTrue(Files.isDirectory(project.resolve(".pickleball/playwright-test")), "the run folder is in the engine project");
+    }
+
+    @Test
     void verboseRecordsExpectLeaves() throws Exception {
         config("specs");
         write("specs/v.spec.ts", """

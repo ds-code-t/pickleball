@@ -353,6 +353,8 @@ class WorkbenchPagesTest {
                     "point-session", "point-handle", "point-x", "point-y", "sql-body",
                     "fork", "fork-run", "promote", "promote-logs", "promote-to", "link-off", "link-parent",
                     "tree", "tree-file", "tree-body", "tab-map", "tab-logs", "tab-screenshots",
+                    "filter-name", "filter-file", "filter-project", "pw-refresh", "pw-run-all", "pw-output",
+                    "spec-path", "open-spec", "save-spec",
                     "map-show", "map-set", "map-step", "map-key", "map-value", "map-body",
                     "logs-body", "screenshots-body"]) {
                 make(id);

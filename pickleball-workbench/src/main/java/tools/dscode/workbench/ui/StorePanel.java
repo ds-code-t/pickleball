@@ -34,8 +34,15 @@ final class StorePanel extends JPanel {
     private final Supplier<Path> project;
     private final Forwarder forwarder;
     private final JComboBox<String> view = new JComboBox<>(new String[] {
-            "Files", "Features", "Scenarios", "Steps", "Entities", "History"
+            "Files", "Features", "Scenarios", "Steps", "Entities", "History", "Playwright"
     });
+    private final JTextField testName = new JTextField(10);
+    private final JTextField testProject = new JTextField(8);
+    private final JButton saveSpec = WorkbenchTheme.flatButton("Save spec",
+            "store playwright put of the editor text, then the catalog refreshes");
+    private final JButton refreshTests = WorkbenchTheme.flatButton("Refresh tests", "store playwright refresh");
+    private List<StoreBrowser.PlaywrightRow> tests = List.of();
+    private String openedSpec = "";
     private final JComboBox<String> sandbox = new JComboBox<>(new String[] {"main"});
     private final JTextField sandboxName = new JTextField(12);
     private final JTextField featurePath = new JTextField(28);
@@ -73,7 +80,7 @@ final class StorePanel extends JPanel {
         north.add(button("Hydrate", "store hydrate", () -> run(StoreBrowser.hydrate(false), false)));
         north.add(button("Extract", "store extract", () -> run(StoreBrowser.extract(false), false)));
         north.add(button("Conflicts", "store conflicts", () -> run(StoreBrowser.conflicts(), true)));
-        north.add(button("Run", "store run", () -> run(StoreBrowser.run(false), false)));
+        north.add(button("Run", "store run; in the Playwright view, store playwright run", this::runSelection));
         north.add(view);
         north.add(new JLabel("Sandbox"));
         north.add(sandbox);
@@ -120,6 +127,14 @@ final class StorePanel extends JPanel {
         north.add(scenario);
         north.add(refresh);
         refresh.addActionListener(event -> refreshView());
+        north.add(new JLabel("Test name"));
+        north.add(testName);
+        north.add(new JLabel("Test project"));
+        north.add(testProject);
+        north.add(refreshTests);
+        refreshTests.addActionListener(event -> run(StoreBrowser.playwrightRefresh(), false, result -> {
+            if (result.exit() == 0) listTests();
+        }));
         JPanel editorBar = new JPanel(new FlowLayout(FlowLayout.LEFT));
         editorBar.add(new JLabel("Entity"));
         editorBar.add(entityType);
@@ -129,6 +144,8 @@ final class StorePanel extends JPanel {
         editorBar.add(load);
         editorBar.add(saveFeature);
         editorBar.add(saveEntity);
+        editorBar.add(saveSpec);
+        saveSpec.addActionListener(event -> saveSpec());
         load.addActionListener(event -> loadEditor());
         saveFeature.addActionListener(event -> saveFeature());
         saveEntity.addActionListener(event -> saveEntity());
@@ -143,7 +160,79 @@ final class StorePanel extends JPanel {
         add(south, BorderLayout.SOUTH);
     }
 
+    private boolean playwrightView() {
+        return "Playwright".equals(view.getSelectedItem());
+    }
+
+    private void listTests() {
+        run(StoreBrowser.playwrightList(testName.getText(), featurePath.getText(), testProject.getText()), false,
+                result -> {
+                    if (result.exit() != 0) return;
+                    tests = StoreBrowser.playwrightRows(result.out());
+                    rows.clear();
+                    for (StoreBrowser.PlaywrightRow test : tests) rows.addElement(test.label());
+                    if (tests.isEmpty()) rows.addElement("Playwright tests: none (Refresh tests reads playwright --list)");
+                });
+    }
+
+    private StoreBrowser.PlaywrightRow selectedTest() {
+        int index = list.getSelectedIndex();
+        return index >= 0 && index < tests.size() ? tests.get(index) : null;
+    }
+
+    private void runSelection() {
+        if (!playwrightView()) {
+            run(StoreBrowser.run(false), false);
+            return;
+        }
+        StoreBrowser.PlaywrightRow test = selectedTest();
+        if (test == null && !testName.getText().isBlank()) {
+            status.setText("Select a test to run, or clear Test name");
+            return;
+        }
+        run(StoreBrowser.playwrightRun(test == null ? "" : test.key(), featurePath.getText(), testProject.getText()), false);
+    }
+
+    private void loadSpec() {
+        StoreBrowser.PlaywrightRow test = selectedTest();
+        String path = test != null ? test.path() : featurePath.getText().trim();
+        if (path.isEmpty()) {
+            status.setText("Select a test, or enter a spec path in Feature");
+            return;
+        }
+        openedSpec = "";
+        run(StoreBrowser.playwrightShow(path), false, result -> {
+            if (result.exit() != 0) return;
+            openedSpec = path;
+            editor.setEditable(true);
+            editor.setText(result.out());
+            status.setText("opened " + path);
+        });
+    }
+
+    private void saveSpec() {
+        String path = openedSpec;
+        if (path.isEmpty()) {
+            status.setText("Load a spec in the Playwright view before saving it");
+            return;
+        }
+        try {
+            Path file = Files.createTempFile("store-spec", ".txt");
+            Files.writeString(file, editor.getText(), StandardCharsets.UTF_8);
+            // put writes these bytes to the spec as they are, then refreshes the --list catalog.
+            run(StoreBrowser.playwrightPut(path, file), false, result -> {
+                if (result.exit() == 0 && playwrightView()) listTests();
+            });
+        } catch (Exception failure) {
+            status.setText("error: " + failure.getMessage());
+        }
+    }
+
     private void refreshView() {
+        if (playwrightView()) {
+            listTests();
+            return;
+        }
         String selected = String.valueOf(view.getSelectedItem());
         List<String> args = switch (selected) {
             case "Features" -> StoreBrowser.features();
@@ -157,6 +246,11 @@ final class StorePanel extends JPanel {
     }
 
     private void loadEditor() {
+        if (playwrightView()) {
+            loadSpec();
+            return;
+        }
+        openedSpec = "";
         String type = entityType.getText().trim();
         String id = entityId.getText().trim();
         if (!type.isEmpty() && !id.isEmpty()) {
@@ -209,6 +303,11 @@ final class StorePanel extends JPanel {
     }
 
     private void run(List<String> args, boolean conflictsView) {
+        run(args, conflictsView, null);
+    }
+
+    private void run(List<String> args, boolean conflictsView,
+                     java.util.function.Consumer<StoreCliForwarder.Result> after) {
         List<String> forwarded = StoreBrowser.withSandbox(args, String.valueOf(sandbox.getSelectedItem()));
         boolean sandboxList = args.size() >= 2 && "sandbox".equals(args.get(0)) && "list".equals(args.get(1));
         setBusy(true);
@@ -224,7 +323,12 @@ final class StorePanel extends JPanel {
             protected void done() {
                 setBusy(false);
                 try {
-                    show(get(), conflictsView, sandboxList);
+                    StoreCliForwarder.Result result = get();
+                    boolean spec = args.size() > 1 && "playwright".equals(args.get(0)) && "show".equals(args.get(1));
+                    // A spec's text goes to the editor only; it is not a list of rows or a JSON document.
+                    if (!spec || result.exit() != 0) show(result, conflictsView, sandboxList);
+                    else status.setText("exit 0");
+                    if (after != null) after.accept(result);
                 } catch (Exception failure) {
                     String message = "error: " + failure.getMessage() + " (exit 1)";
                     rows.clear();
@@ -312,6 +416,8 @@ final class StorePanel extends JPanel {
         load.setEnabled(!busy);
         saveFeature.setEnabled(!busy);
         saveEntity.setEnabled(!busy);
+        saveSpec.setEnabled(!busy);
+        refreshTests.setEnabled(!busy);
         sandboxes.setEnabled(!busy);
         createSandbox.setEnabled(!busy);
         dropSandbox.setEnabled(!busy);

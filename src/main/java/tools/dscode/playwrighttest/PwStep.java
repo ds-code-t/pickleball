@@ -65,10 +65,13 @@ public final class PwStep {
         }
     }
 
+    /** {@code pkb_playwright_project}, else {@code pkb_store_project}, else the engine run's project, else the working directory. */
     static Path project() {
         String override = PwPackages.setting(PROJECT_PROPERTY);
         if (override != null) return Path.of(override).toAbsolutePath().normalize();
-        return StoreConfig.project();
+        String stored = System.getProperty("pkb_store_project");
+        Path engine = stored == null || stored.isBlank() ? tools.dscode.engine.match.ForeignStepHosts.project() : null;
+        return engine != null ? engine : StoreConfig.project();
     }
 
     static String resolve(String text) {

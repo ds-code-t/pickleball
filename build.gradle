@@ -1364,7 +1364,8 @@ def pkbLiveTestClasses = [
     // HCR-72 r2: Windows Notepad is single-instance.
     'tools.dscode.launcher.NotepadSnapLiveTest',
     // Playwright Test on a live pickleball Chrome over CDP.
-    'tools.dscode.playwrighttest.PlaywrightTestLiveTest'
+    'tools.dscode.playwrighttest.PlaywrightTestLiveTest',
+    'tools.dscode.launcher.PlaywrightWorkbenchPageTest'
 ]
 def pkbLiveTestSimple = pkbLiveTestClasses.collect { String fqcn -> fqcn.substring(fqcn.lastIndexOf('.') + 1) } as Set
 

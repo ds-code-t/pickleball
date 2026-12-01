@@ -290,6 +290,10 @@ public final class WorkbenchUiServer {
             return true;
         }
         String action = positionals.size() > 1 ? positionals.get(1) : "";
+        if ("playwright".equals(family)) {
+            // A run executes tests and records history, and a refresh rewrites the catalog.
+            return "put".equals(action) || "enable".equals(action) || "refresh".equals(action) || "run".equals(action);
+        }
         if ("branch".equals(family)) {
             return "fork".equals(action) || "discard".equals(action) || "promote".equals(action) || "link".equals(action);
         }

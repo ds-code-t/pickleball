@@ -177,11 +177,16 @@ public final class PwStoreCli {
                 + "\n    When " + step + "\n";
         String previousTrack = System.getProperty("pkb_store_track");
         if (previousTrack == null || previousTrack.isBlank()) System.setProperty("pkb_store_track", "true");
+        // --project is where the tests run and where the run history is recorded, whatever the working directory is.
+        String previousProject = System.getProperty("pkb_store_project");
+        System.setProperty("pkb_store_project", project.toAbsolutePath().normalize().toString());
         RunResult result;
         try {
             result = PickleballEngine.run(feature, EngineOptions.of().project(project).scenario(""));
         } finally {
             if (previousTrack == null) System.clearProperty("pkb_store_track");
+            if (previousProject == null) System.clearProperty("pkb_store_project");
+            else System.setProperty("pkb_store_project", previousProject);
         }
         for (ScenarioResult scenario : result.scenarios()) {
             out.println("scenario " + scenario.status() + " " + scenario.name());
@@ -231,7 +236,10 @@ public final class PwStoreCli {
     private static int show(Path project, List<String> tokens, PrintStream out, PrintStream err) {
         Path file = specPath(project, positional(tokens));
         try {
-            out.print(Files.readString(file, StandardCharsets.UTF_8));
+            // The bytes themselves: a forwarding window reads this stream as UTF-8, whatever the console code page is.
+            byte[] bytes = Files.readAllBytes(file);
+            out.write(bytes, 0, bytes.length);
+            out.flush();
             return 0;
         } catch (IOException failure) {
             printFailure(err, "error: could not read " + file + ": " + failure.getMessage(), "store playwright list");

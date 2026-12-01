@@ -52,7 +52,10 @@ public final class StoreCliForwarder {
             );
         }
         List<String> command = command(jar, root, storeArgs);
-        ProcessBuilder builder = new ProcessBuilder(command);
+        // The child's streams are read as UTF-8 below; without these a Windows child writes the console code page.
+        List<String> launch = new ArrayList<>(command);
+        launch.addAll(1, List.of("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
+        ProcessBuilder builder = new ProcessBuilder(launch);
         builder.directory(root.toFile());
         try {
             Process process = builder.start();
