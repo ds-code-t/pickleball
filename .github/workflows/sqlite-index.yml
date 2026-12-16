@@ -6,7 +6,7 @@ on:
     branches:
       - master
       - 2.1.19
-      - 2.20.0
+      - 2.2.1
   workflow_dispatch:
 
 permissions:
