@@ -87,6 +87,11 @@ public final class InternalFrameworkTestSteps {
         runAndAssert(AreaBControlFlowChecks.class);
     }
 
+    @Given("^RUN STEP TIMEOUT JAVA TESTS$")
+    public static void runStepTimeoutJavaTests() {
+        runAndAssert(StepTimeoutChecks.class);
+    }
+
     @Given("^RUN AREA C JAVA TESTS$")
     public static void runAreaCJavaTests() {
         runAndAssert(AreaCElementChecks.class);

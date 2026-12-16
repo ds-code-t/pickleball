@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import static io.cucumber.core.runner.GlobalState.getCurrentScenarioState;
 import static tools.dscode.coredefinitions.BrowserSteps.getCurrentDriverForNonUse;
 
 public class SeleniumUtils {
@@ -54,6 +55,11 @@ public class SeleniumUtils {
         try {
             Thread.sleep(milliseconds);
         } catch (InterruptedException e) {
+            // The step-timeout watchdog already recorded the hard failure and
+            // interrupted this sleep. Do not throw a second "sleep interrupted"
+            // failure over that message.
+            var active = getCurrentScenarioState();
+            if (active != null && active.isScenarioComplete()) return;
             throw new RuntimeException(e);
         }
     }
@@ -86,6 +92,8 @@ public class SeleniumUtils {
                 }
 
                 while (totalSeconds > 30) {
+                    var active = getCurrentScenarioState();
+                    if (active != null && active.isScenarioComplete()) return;
                     Thread.sleep(Duration.ofSeconds(30));
                     totalSeconds -= 30;
 
@@ -102,6 +110,8 @@ public class SeleniumUtils {
             System.out.flush();
 
         } catch (InterruptedException e) {
+            var active = getCurrentScenarioState();
+            if (active != null && active.isScenarioComplete()) return;
             Thread.currentThread().interrupt();
             throw new RuntimeException("Sleep interrupted", e);
         }

@@ -8,7 +8,7 @@ This page lists behavior that is not a feature. Do not document it as syntax.
 
 ## Hung step watchdog
 
-A non-repeating step never samples `pkb_stepMaxTime`. Only a block `until` and an element `wait` do. There is no watchdog that fails one hung non-repeating step. One should check about once a minute and fail that step. A hung Selenium call on the step thread may keep running after the watchdog fires.
+`pkb_stepTimeout` (default 5 minutes) is the v1 watchdog. It interrupts the scenario thread and hard-fails that step. A block `until` and an element `wait` also stop once the scenario is complete. A Selenium call or other step that does not honor interruption can keep running after the timer fires. That remainder is still best-effort.
 
 ## Accepted steps that do nothing
 

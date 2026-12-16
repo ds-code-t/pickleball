@@ -327,6 +327,10 @@ Feature: Area B control flow
       : * , ensure "<areaBHardStill>" equals "still"
       : * , ensure "<areaBSibling>" equals "untouched"
 
+  @all @area-b @area-b-step-timeout
+  Scenario: A step timeout fails a wait, skips the next step, and still runs ALWAYS RUN
+    * RUN STEP TIMEOUT JAVA TESTS
+
   Rule: Area B called targets
 
     Background:

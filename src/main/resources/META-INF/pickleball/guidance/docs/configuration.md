@@ -423,6 +423,7 @@ Missing or blank `pkb_configpath` uses the classpath resource root `configs`. Pi
 | `pkb_parallel` | `4`, `auto` | parallel scenario count; `auto` resolves at run start to a conservative JVM estimate and stamps the integer into `pkb_run_profile` |
 | `stepRepeatMaxCount` | `100` | run-wide block-until pass limit; element waits do not use it; see [Repeat ceilings](#repeat-ceilings) |
 | `stepMaxTime` | `60` | run-wide hard-fail cap for block `until` and element `wait`, in minutes, or a unit such as `90s`; see [Repeat ceilings](#repeat-ceilings) |
+| `stepTimeout` | `5m` | per-step watchdog. A bare integer is minutes. Negative is unlimited. Not `stepMaxTime`. See [Repeat ceilings](#repeat-ceilings) |
 | `stepRepeatMaxTime` | deprecated | seconds alias of `stepMaxTime`. A warning is logged. Ignored when `stepMaxTime` is set |
 | `pkb_loglevel` | `debug` | console log level |
 | `pkb_reportingmode` | `diagnostic` | diagnostic evidence pipeline |
@@ -546,7 +547,7 @@ Classpath-cache hits keep a pool of warm JVMs, one run per JVM, under `warm/slot
 
 ## Repeat ceilings
 
-`pkb_stepMaxTime` (default 60 minutes) is the hard-fail time cap for every block `until` and every element `wait`. `pkb_stepRepeatMaxCount` (default 100) is the repeat-count cap for a block `until` only. An element `wait` does not use the count. They are run-wide run vars, read once when the step runtime loads. Resolved names are `pkb_stepmaxtime` and `pkb_steprepeatmaxcount`. There is no per-step ceiling. Workbench `--step-timeout` and `--run-timeout` are not these settings. They apply only to a live Workbench command and record `TIMEOUT`. See [Pickleball Workbench](pickleball-workbench.md).
+`pkb_stepMaxTime` (default 60 minutes) is the hard-fail time cap for every block `until` and every element `wait`. `pkb_stepRepeatMaxCount` (default 100) is the repeat-count cap for a block `until` only. An element `wait` does not use the count. They are run-wide run vars, read once when the step runtime loads. Resolved names are `pkb_stepmaxtime` and `pkb_steprepeatmaxcount`. There is no per-step `pkb_stepMaxTime`. Workbench `--step-timeout` and `--run-timeout` are not these settings. They apply only to a live Workbench command and record `TIMEOUT`. See [Pickleball Workbench](pickleball-workbench.md).
 
 A bare `pkb_stepMaxTime` integer is minutes. A unit is accepted, such as `90s` or `2 minutes`. The failure names the setting, for example `Step exceeded pkb_stepMaxTime (5m)`.
 
@@ -568,6 +569,8 @@ The run-var limit always hard-fails; a longer Gherkin time can't extend it.
 A negative count is unlimited. Zero is already at the limit, so the loop makes no pass and fails with `pkb_stepRepeatMaxCount`.
 
 A negative duration is unlimited. Zero is not unlimited. After the step's start time is set, the limit is exceeded as soon as elapsed time is greater than zero. The failure names `pkb_stepMaxTime`.
+
+`pkb_stepTimeout` (default 5 minutes) is a separate per-step watchdog, read once the same way. Unset or blank stays 5 minutes; it does not use the 60-minute fallback. Parsing matches `pkb_stepMaxTime`: a bare integer is minutes, and a unit such as `90s` is accepted. Negative means no timer. Zero is already due. The failure is `Step exceeded pkb_stepTimeout (5m)`. Ordinary later steps are skipped. `ALWAYS RUN` steps and finalizers still run. It is not `pkb_stepMaxTime` and not Workbench `--step-timeout`. A Selenium call or other step that ignores interruption can keep running; that part is best-effort.
 
 An element `wait` can also stop early without failing. `, or 2 minutes` on that wait is a soft limit, in either order. See [Dynamic Steps](dynamic-steps.md). That soft limit does not raise `pkb_stepMaxTime`.
 

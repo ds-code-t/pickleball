@@ -201,6 +201,8 @@ public enum ActionOperations implements OperationsInterface {
                     boolean waitingOnLoading = html.elementTypes.contains(ElementType.HTML_LOADING);
                     Duration soft = time == null ? null : softDuration(time);
                     while (true) {
+                        CurrentScenarioState active = getCurrentScenarioState();
+                        if (active != null && active.isScenarioComplete()) return true;
                         List<ElementWrapper> wrappers = getWrappedElements(html);
                         if (wrappers.isEmpty()) {
                             if (waitingOnLoading)

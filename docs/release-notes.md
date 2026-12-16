@@ -2,6 +2,8 @@
 
 ## 2.2.1
 
+- `pkb_stepTimeout` (default 5 minutes) hard-fails a step that is still running, then skips ordinary later steps. `ALWAYS RUN` steps and finalizers still run. Negative is unlimited. It is not `pkb_stepMaxTime` and not Workbench `--step-timeout`. A step that ignores interruption can keep running. A normal `mvn test` is affected.
+
 ## 2.2.0
 
 - A plain `attach`, `attaches`, or `create and attach` names `InternalFileInput` again when the phrase does not name an HTML element or the `it` placeholder. `attach the "testFile.pdf" file` uploads that file. Naming `InternalFileInput` yourself is unchanged. A capitalized category such as `File` stays the named element. The lowercase word `file` is not a category. A normal `mvn test` is affected.

@@ -38,6 +38,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -64,6 +68,7 @@ import static tools.dscode.common.util.GeneralUtils.toLongOrZero;
 import static tools.dscode.common.util.Reflect.getProperty;
 import static tools.dscode.common.util.StringUtilities.safeFileName;
 import static tools.dscode.common.variables.PlatformSnapshot.getInitiatorSnapshot;
+import static tools.dscode.common.variables.RunVars.resolveFromVars;
 import static tools.dscode.common.variables.RunVars.resolveFromVarsOrDefault;
 import static tools.dscode.registry.GlobalRegistry.LOCAL;
 import static tools.dscode.testengine.PickleballRunner.getOptionsString;
@@ -494,19 +499,34 @@ public class CurrentScenarioState extends ScenarioMapping {
 
 
         Instant startTime = Instant.now();
-        if (stepExtension.runMethodDirectly) {
-            stepExtension.runPickleStepDefinitionMatch();
-            stepExtension.result = new Result(Status.PASSED, Duration.between(startTime, Instant.now()), null);
-        } else {
-            try {
-                stepExtension.run();
-            } catch (Throwable e) {
-                if (stepExtension.result == null) {
-                    stepExtension.result = new Result(Status.FAILED, Duration.between(startTime, Instant.now()), e);
-                } else if (stepExtension.result.getError() == null) {
-                    stepExtension.result = new Result(stepExtension.result.getStatus(), stepExtension.result.getDuration(), e);
+        StepTimeoutGuard guard = StepTimeoutGuard.start(this, stepExtension);
+        RuntimeException directEscape = null;
+        try {
+            if (stepExtension.runMethodDirectly) {
+                try {
+                    stepExtension.runPickleStepDefinitionMatch();
+                    stepExtension.result = new Result(Status.PASSED, Duration.between(startTime, Instant.now()), null);
+                } catch (RuntimeException thrown) {
+                    directEscape = thrown;
+                }
+            } else {
+                try {
+                    stepExtension.run();
+                } catch (Throwable e) {
+                    if (stepExtension.result == null) {
+                        stepExtension.result = new Result(Status.FAILED, Duration.between(startTime, Instant.now()), e);
+                    } else if (stepExtension.result.getError() == null) {
+                        stepExtension.result = new Result(stepExtension.result.getStatus(), stepExtension.result.getDuration(), e);
+                    }
                 }
             }
+        } finally {
+            guard.close();
+        }
+        if (guard.fired()) {
+            guard.apply(stepExtension, startTime);
+        } else if (directEscape != null) {
+            throw directEscape;
         }
         setDefaultEntry(scenarioLog);
         if (!stepExtension.lineData.inheritancePhrases.isEmpty())
@@ -587,6 +607,8 @@ public class CurrentScenarioState extends ScenarioMapping {
                     if (timingThisLoop) UntilPassTiming.start();
                     try {
                         while (true) {
+                            CurrentScenarioState active = getCurrentScenarioState();
+                            if (active != null && active.isScenarioComplete()) break;
                             boolean overTime = untilCapReached(cloneStartTime);
                             boolean overCount = !overTime && StepData.repetitionLimitReached(
                                     cloneRunCount,
@@ -927,6 +949,107 @@ public class CurrentScenarioState extends ScenarioMapping {
                 .toLowerCase()                 // lowercase
                 .replaceAll("[^a-z0-9._ ]", ""); // remove non-allowed chars
         return returnString.startsWith(normalizationPrefix) ? returnString : normalizationPrefix + returnString;
+    }
+
+    private static final ScheduledExecutorService STEP_TIMEOUTS =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "pkb-step-timeout");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private static final ThreadLocal<Duration> stepTimeoutOverride = new ThreadLocal<>();
+    private static volatile Duration stepTimeoutLimit;
+
+    /** Blank is 5 minutes. Any other value uses {@link StepData#parseStepMaxTime}. */
+    static Duration parseStepTimeout(Object raw) {
+        if (raw == null || String.valueOf(raw).isBlank()) return Duration.ofMinutes(5);
+        return StepData.parseStepMaxTime(raw, null);
+    }
+
+    /** A scenario thread may tighten {@code pkb_stepTimeout}. Null restores the run-wide value. */
+    public static Duration overrideStepTimeout(Duration timeout) {
+        Duration previous = stepTimeoutOverride.get();
+        if (timeout == null) stepTimeoutOverride.remove();
+        else stepTimeoutOverride.set(timeout);
+        return previous;
+    }
+
+    public static void restoreStepTimeout(Duration previous) {
+        if (previous == null) stepTimeoutOverride.remove();
+        else stepTimeoutOverride.set(previous);
+    }
+
+    private static Duration stepTimeoutLimit() {
+        Duration override = stepTimeoutOverride.get();
+        if (override != null) return override;
+        Duration cached = stepTimeoutLimit;
+        if (cached != null) return cached;
+        synchronized (CurrentScenarioState.class) {
+            if (stepTimeoutLimit == null) {
+                stepTimeoutLimit = parseStepTimeout(resolveFromVars("stepTimeout"));
+            }
+            return stepTimeoutLimit;
+        }
+    }
+
+    /**
+     * One-shot interrupt for the step body. The scenario thread keeps running
+     * the step; this only marks the hard failure and interrupts that thread.
+     */
+    private static final class StepTimeoutGuard {
+        private final Object lock = new Object();
+        private boolean ended;
+        private Throwable failure;
+        private ScheduledFuture<?> timer;
+
+        static StepTimeoutGuard start(CurrentScenarioState state, StepExtension step) {
+            StepTimeoutGuard guard = new StepTimeoutGuard();
+            Duration limit = stepTimeoutLimit();
+            if (limit.isNegative()) return guard;
+            Thread scenarioThread = Thread.currentThread();
+            guard.timer = STEP_TIMEOUTS.schedule(
+                    () -> guard.fire(state, step, scenarioThread, limit),
+                    Math.max(0L, limit.toMillis()),
+                    TimeUnit.MILLISECONDS
+            );
+            return guard;
+        }
+
+        private void fire(CurrentScenarioState state, StepExtension step, Thread scenarioThread, Duration limit) {
+            synchronized (lock) {
+                if (ended || state.currentStep != step) return;
+                failure = new RuntimeException(
+                        "Step exceeded pkb_stepTimeout (" + StepData.formatStepMaxTime(limit) + ")");
+                state.recordHardFailure(failure);
+                scenarioThread.interrupt();
+            }
+        }
+
+        boolean fired() {
+            synchronized (lock) {
+                return failure != null;
+            }
+        }
+
+        void close() {
+            synchronized (lock) {
+                ended = true;
+            }
+            if (timer != null) timer.cancel(false);
+            Thread.interrupted();
+        }
+
+        void apply(StepExtension step, Instant started) {
+            Throwable failed;
+            synchronized (lock) {
+                failed = failure;
+            }
+            if (failed == null) return;
+            Duration took = step.result == null
+                    ? Duration.between(started, Instant.now())
+                    : step.result.getDuration();
+            step.result = new Result(Status.FAILED, took, failed);
+        }
     }
 
 }
