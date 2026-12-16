@@ -1,5 +1,6 @@
 package tools.dscode.common.domoperations;
 
+import io.cucumber.core.runner.CurrentScenarioState;
 import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -54,6 +55,8 @@ public class SeleniumUtils {
         try {
             Thread.sleep(milliseconds);
         } catch (InterruptedException e) {
+            RuntimeException timedOut = CurrentScenarioState.stepTimeoutFailure();
+            if (timedOut != null) throw timedOut;
             throw new RuntimeException(e);
         }
     }
@@ -102,6 +105,8 @@ public class SeleniumUtils {
             System.out.flush();
 
         } catch (InterruptedException e) {
+            RuntimeException timedOut = CurrentScenarioState.stepTimeoutFailure();
+            if (timedOut != null) throw timedOut;
             Thread.currentThread().interrupt();
             throw new RuntimeException("Sleep interrupted", e);
         }

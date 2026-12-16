@@ -38,6 +38,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -64,6 +67,7 @@ import static tools.dscode.common.util.GeneralUtils.toLongOrZero;
 import static tools.dscode.common.util.Reflect.getProperty;
 import static tools.dscode.common.util.StringUtilities.safeFileName;
 import static tools.dscode.common.variables.PlatformSnapshot.getInitiatorSnapshot;
+import static tools.dscode.common.variables.RunVars.resolveFromVars;
 import static tools.dscode.common.variables.RunVars.resolveFromVarsOrDefault;
 import static tools.dscode.registry.GlobalRegistry.LOCAL;
 import static tools.dscode.testengine.PickleballRunner.getOptionsString;
@@ -128,7 +132,7 @@ public class CurrentScenarioState extends ScenarioMapping {
         return currentStep;
     }
 
-    private StepExtension currentStep;
+    private volatile StepExtension currentStep;
     public Phrase currentPhrase;
 
     public static boolean logAllSteps = false;
@@ -494,20 +498,26 @@ public class CurrentScenarioState extends ScenarioMapping {
 
 
         Instant startTime = Instant.now();
-        if (stepExtension.runMethodDirectly) {
-            stepExtension.runPickleStepDefinitionMatch();
-            stepExtension.result = new Result(Status.PASSED, Duration.between(startTime, Instant.now()), null);
-        } else {
-            try {
-                stepExtension.run();
-            } catch (Throwable e) {
-                if (stepExtension.result == null) {
-                    stepExtension.result = new Result(Status.FAILED, Duration.between(startTime, Instant.now()), e);
-                } else if (stepExtension.result.getError() == null) {
-                    stepExtension.result = new Result(stepExtension.result.getStatus(), stepExtension.result.getDuration(), e);
+        StepTimeout timeout = StepTimeout.start(this, stepExtension);
+        try {
+            if (stepExtension.runMethodDirectly) {
+                stepExtension.runPickleStepDefinitionMatch();
+                stepExtension.result = new Result(Status.PASSED, Duration.between(startTime, Instant.now()), null);
+            } else {
+                try {
+                    stepExtension.run();
+                } catch (Throwable e) {
+                    if (stepExtension.result == null) {
+                        stepExtension.result = new Result(Status.FAILED, Duration.between(startTime, Instant.now()), e);
+                    } else if (stepExtension.result.getError() == null) {
+                        stepExtension.result = new Result(stepExtension.result.getStatus(), stepExtension.result.getDuration(), e);
+                    }
                 }
             }
+        } finally {
+            timeout.close();
         }
+        timeout.failIfFired(stepExtension, startTime);
         setDefaultEntry(scenarioLog);
         if (!stepExtension.lineData.inheritancePhrases.isEmpty())
             stepExtension.inheritancePhrase = stepExtension.lineData.inheritancePhrases.getFirst();
@@ -927,6 +937,116 @@ public class CurrentScenarioState extends ScenarioMapping {
                 .toLowerCase()                 // lowercase
                 .replaceAll("[^a-z0-9._ ]", ""); // remove non-allowed chars
         return returnString.startsWith(normalizationPrefix) ? returnString : normalizationPrefix + returnString;
+    }
+
+    private static final ScheduledThreadPoolExecutor STEP_TIMERS = new ScheduledThreadPoolExecutor(1, runnable -> {
+        Thread thread = new Thread(runnable, "pkb-step-timeout");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    static {
+        // A cancelled timer must not keep its step and scenario alive until its delay passes.
+        STEP_TIMERS.setRemoveOnCancelPolicy(true);
+    }
+
+    private static volatile Duration stepTimeout;
+
+    /** Blank is 5 minutes. Any other value parses like {@code pkb_stepMaxTime}. Zero or negative is no timer. */
+    static Duration parseStepTimeout(Object raw) {
+        if (raw == null || String.valueOf(raw).isBlank()) return Duration.ofMinutes(5);
+        return StepData.parseStepMaxTime(raw, null);
+    }
+
+    /** {@code pkb_stepTimeout}, read once per run like {@code pkb_stepMaxTime}. */
+    private static Duration stepTimeout() {
+        Duration limit = stepTimeout;
+        if (limit == null) {
+            limit = parseStepTimeout(resolveFromVars("stepTimeout"));
+            stepTimeout = limit;
+        }
+        return limit;
+    }
+
+    private static final ThreadLocal<StepTimeout> activeStepTimeout = new ThreadLocal<>();
+
+    /**
+     * The {@code pkb_stepTimeout} failure once this thread's running step has
+     * timed out, else null. A framework sleep that is interrupted throws it, so
+     * the step fails with the timeout message instead of "sleep interrupted".
+     */
+    public static RuntimeException stepTimeoutFailure() {
+        StepTimeout active = activeStepTimeout.get();
+        return active == null ? null : active.failure();
+    }
+
+    /**
+     * One-shot {@code pkb_stepTimeout} timer for a step's own run. When it fires
+     * it interrupts the scenario thread, and the step then fails the normal way.
+     */
+    private static final class StepTimeout {
+        private final CurrentScenarioState state;
+        private final StepExtension step;
+        private final StepTimeout outer = activeStepTimeout.get();
+        private final Thread thread = Thread.currentThread();
+        private final Duration limit = stepTimeout();
+        private ScheduledFuture<?> timer;
+        private boolean ended;
+        private boolean fired;
+        private RuntimeException failure;
+
+        private StepTimeout(CurrentScenarioState state, StepExtension step) {
+            this.state = state;
+            this.step = step;
+        }
+
+        static StepTimeout start(CurrentScenarioState state, StepExtension step) {
+            StepTimeout timeout = new StepTimeout(state, step);
+            if (timeout.limit.isPositive()) {
+                timeout.timer = STEP_TIMERS.schedule(timeout::fire, timeout.limit.toMillis(), TimeUnit.MILLISECONDS);
+            }
+            activeStepTimeout.set(timeout);
+            return timeout;
+        }
+
+        private synchronized void fire() {
+            // A step that runs other steps in its body (a component scenario) is
+            // not timed while they run: each of them has its own timer.
+            if (ended || state.currentStep != step) return;
+            fired = true;
+            thread.interrupt();
+        }
+
+        synchronized RuntimeException failure() {
+            if (fired && failure == null) {
+                failure = new RuntimeException(
+                        "Step exceeded pkb_stepTimeout (" + StepData.formatStepMaxTime(limit) + ")");
+            }
+            return failure;
+        }
+
+        synchronized void close() {
+            ended = true;
+            if (timer != null) timer.cancel(false);
+            if (fired) Thread.interrupted();
+            if (outer == null) activeStepTimeout.remove();
+            else activeStepTimeout.set(outer);
+        }
+
+        void failIfFired(StepExtension ranStep, Instant started) {
+            RuntimeException timedOut = failure();
+            if (timedOut == null) return;
+            Throwable original = ranStep.result == null ? null : ranStep.result.getError();
+            if (original != null && !causedBy(original, timedOut)) timedOut.addSuppressed(original);
+            ranStep.result = new Result(Status.FAILED, Duration.between(started, Instant.now()), timedOut);
+        }
+
+        private static boolean causedBy(Throwable error, Throwable cause) {
+            for (Throwable current = error; current != null; current = current.getCause()) {
+                if (current == cause) return true;
+            }
+            return false;
+        }
     }
 
 }
