@@ -512,6 +512,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `src/test/java/tools/dscode/common/reporting/diagnostic/DiscoverHintJvmLeakTest.java`
 - `src/test/java/tools/dscode/common/resources/PathListSemanticsTest.java`
 - `src/test/java/tools/dscode/common/servicecalls/JdbcTypeMappingTest.java`
+- `src/test/java/tools/dscode/common/treeparsing/AttachFileInputPhraseTest.java`
 - `src/test/java/tools/dscode/common/treeparsing/PhraseSyntaxTest.java`
 - `src/test/java/tools/dscode/common/treeparsing/preparsing/ConditionalBranchArgumentTest.java`
 - `src/test/java/tools/dscode/common/treeparsing/preparsing/LazyBranchResolutionTest.java`
@@ -1005,6 +1006,7 @@ This inventory helps coding agents discover relevant files. It does not replace 
 - `maven-consumer-project/src/test/resources/features/single-element-condition.feature`
 - `maven-consumer-project/src/test/resources/features/step-override-bridge.feature`
 - `maven-consumer-project/src/test/resources/features/step-state-elements.feature`
+- `maven-consumer-project/src/test/resources/features/step-timeout-check.feature`
 - `maven-consumer-project/src/test/resources/features/syntax-since-2.1.14.feature`
 - `maven-consumer-project/src/test/resources/features/top-level-collection-index.feature`
 - `maven-consumer-project/src/test/resources/features/workbench-cli-fail.feature`

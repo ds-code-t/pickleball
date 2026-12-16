@@ -68,4 +68,15 @@ class StepRepetitionLimitTest {
         assertTrue(pause <= 50, Long.toString(pause));
         assertTrue(pause >= 0, Long.toString(pause));
     }
+
+    @Test
+    void stepTimeoutUnsetIsOffAndSetValuesParseLikeStepMaxTime() {
+        assertEquals(Duration.ZERO, CurrentScenarioState.parseStepTimeout(null));
+        assertEquals(Duration.ZERO, CurrentScenarioState.parseStepTimeout(" "));
+        assertEquals(Duration.ZERO, CurrentScenarioState.parseStepTimeout(0));
+        assertEquals(Duration.ofMinutes(5), CurrentScenarioState.parseStepTimeout(5));
+        assertEquals(Duration.ofMinutes(2), CurrentScenarioState.parseStepTimeout("2m"));
+        assertEquals(Duration.ofSeconds(90), CurrentScenarioState.parseStepTimeout("90s"));
+        assertTrue(CurrentScenarioState.parseStepTimeout("-1").isNegative());
+    }
 }
