@@ -108,6 +108,7 @@ public final class WorkspaceLaunch {
             }
         }
         defaultDiagnosticReporting(workspace);
+        defaultStepTimeoutOff(workspace);
         Map<String, String> beforeEdits = Workspace.readRunVars(workspace);
         Workspace.applyLaunchEdits(workspace, selection, cliRunVars, warnings);
         markChanged(workspace, beforeEdits, Workspace.readRunVars(workspace), "cli/override");
@@ -463,6 +464,22 @@ public final class WorkspaceLaunch {
         Workspace.writeRunVars(workspace, values);
         markChanged(workspace, Map.of(), Map.of(PKB_props.PKB_REPORTING_MODE, "diagnostic"), "default");
     }
+
+    /**
+     * Workbench runs turn {@code pkb_stepTimeout} off unless the project or
+     * {@code --runvar} sets it: a run paused at a breakpoint must not fail.
+     * Workbench {@code --step-timeout} still bounds a step.
+     */
+    private static void defaultStepTimeoutOff(Path workspace) {
+        Map<String, String> values = new LinkedHashMap<>(Workspace.readRunVars(workspace));
+        String stepTimeout = values.get(STEP_TIMEOUT);
+        if (stepTimeout != null && !stepTimeout.isBlank()) return;
+        values.put(STEP_TIMEOUT, "0");
+        Workspace.writeRunVars(workspace, values);
+        markChanged(workspace, Map.of(), Map.of(STEP_TIMEOUT, "0"), "default");
+    }
+
+    private static final String STEP_TIMEOUT = PKB_props.PKB_PREFIX + "steptimeout";
 
     /** Warning text when seed capture used the built-in DefaultDynamicSuite, else null. */
     static String defaultSuiteWarning(Class<?> runnerType) {
