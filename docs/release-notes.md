@@ -2,7 +2,7 @@
 
 ## 2.2.1
 
-- `pkb_stepTimeout` (default 5 minutes) fails a step that is still running, then skips ordinary later steps. `ALWAYS RUN` steps and finalizers still run. A step that legitimately runs longer, such as `, wait 10 minutes`, now fails unless the run var is raised. Zero or negative turns it off. Workbench runs turn it off unless the project or `--runvar` sets it. It is not `pkb_stepMaxTime` and not Workbench `--step-timeout`. A step that ignores interruption can keep running. A normal `mvn test` is affected.
+- `pkb_stepTimeout` (default 5 minutes) fails a step that is still running, then skips ordinary later steps. `ALWAYS RUN` steps and finalizers still run. A step that legitimately runs longer, such as `, wait 10 minutes`, now fails unless the run var is raised. Zero or negative turns it off. Unset, it is off in a Workbench window's worker, which can pause at a breakpoint; a set value still applies there. It is not `pkb_stepMaxTime` and not Workbench `--step-timeout`. A step that ignores interruption can keep running. A normal `mvn test` is affected.
 
 ## 2.2.0
 
