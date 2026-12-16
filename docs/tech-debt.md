@@ -8,7 +8,7 @@ This page lists behavior that is not a feature. Do not document it as syntax.
 
 ## Hung step watchdog
 
-`pkb_stepTimeout` (default 5 minutes) is the v1 watchdog. It interrupts the scenario thread and fails that step the normal way. A Selenium call or other step that does not honor interruption can keep running after the timer fires. That remainder is still best-effort.
+`pkb_stepTimeout` (default off) is the v1 watchdog. It interrupts the scenario thread and fails that step the normal way. A Selenium call or other step that does not honor interruption can keep running after the timer fires. That remainder is still best-effort.
 
 ## Accepted steps that do nothing
 

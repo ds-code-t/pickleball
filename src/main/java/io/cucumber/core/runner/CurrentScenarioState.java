@@ -11,7 +11,6 @@ import org.openqa.selenium.WebDriver;
 import tools.dscode.common.annotations.Phase;
 import tools.dscode.common.domoperations.SeleniumUtils;
 import tools.dscode.common.mappings.MapConfigurations;
-import tools.dscode.control.protocol.ControlProtocol;
 import tools.dscode.common.mappings.NodeMap;
 import tools.dscode.common.mappings.ScenarioMapping;
 import tools.dscode.common.reporting.logging.BaseConverter;
@@ -953,15 +952,9 @@ public class CurrentScenarioState extends ScenarioMapping {
 
     private static volatile Duration stepTimeout;
 
-    /**
-     * Blank is 5 minutes, or off in a Workbench window's worker, which can pause
-     * at a breakpoint. Any other value parses like {@code pkb_stepMaxTime} and
-     * wins everywhere. Zero or negative is no timer.
-     */
-    static Duration parseStepTimeout(Object raw, boolean workbenchSession) {
-        if (raw == null || String.valueOf(raw).isBlank()) {
-            return workbenchSession ? Duration.ZERO : Duration.ofMinutes(5);
-        }
+    /** Blank is off: each project sets its own limit. Any other value parses like {@code pkb_stepMaxTime}. Zero or negative is off. */
+    static Duration parseStepTimeout(Object raw) {
+        if (raw == null || String.valueOf(raw).isBlank()) return Duration.ZERO;
         return StepData.parseStepMaxTime(raw, null);
     }
 
@@ -969,8 +962,7 @@ public class CurrentScenarioState extends ScenarioMapping {
     private static Duration stepTimeout() {
         Duration limit = stepTimeout;
         if (limit == null) {
-            String session = System.getenv(ControlProtocol.SESSION_DIRECTORY_ENV);
-            limit = parseStepTimeout(resolveFromVars("stepTimeout"), session != null && !session.isBlank());
+            limit = parseStepTimeout(resolveFromVars("stepTimeout"));
             stepTimeout = limit;
         }
         return limit;
